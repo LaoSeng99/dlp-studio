@@ -1,0 +1,27 @@
+# dlp-studio
+
+yt-dlp 的本地图形前端。Tauri 2 + React + TypeScript，Rust 后端保持薄。
+
+## Commands
+
+尚未初始化 Tauri 项目。M0 完成后在这里补 dev / build / test 命令。
+
+## Hard rules
+
+1. **参数数组是 single source of truth。** 界面预览和实际 spawn 用同一个 `string[]`，不允许在 Rust 侧偷偷追加用户看不到的参数（隔离参数除外，且预览里要显示）。见 ADR-0002。
+2. **依赖隔离。** yt-dlp / ffmpeg / deno 只用 `%LOCALAPPDATA%\dlp-studio\bin` 下的绝对路径，永远带 `--ignore-config`，不查 PATH。见 ADR-0003。
+3. **法律硬规则。** 不出现有版权内容的示例或截图，不用平台商标和 logo，不碰 DRM。见 ADR-0004。
+4. **不复制 AGPL / GPL 代码**（例如 Open Video Downloader）。见 ADR-0005。
+5. 用一个没在本 repo 验证过的 yt-dlp 参数之前，先跑 `yt-dlp --help` 确认。
+
+## Gotchas
+
+- yt-dlp 2025.11.12 起 YouTube 需要 deno，否则部分格式缺失。
+- 取消下载必须杀整棵进程树，yt-dlp 会启动 ffmpeg 子进程。
+- Windows 下运行中的 yt-dlp.exe 被锁，更新只能在队列空闲时做。
+
+## Docs
+
+- `docs/design.md`：功能、预设、流程、数据模型、边界情况
+- `docs/roadmap.md`：阶段和待办
+- `docs/adr/`：决策记录
