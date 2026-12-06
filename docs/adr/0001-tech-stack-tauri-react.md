@@ -24,7 +24,7 @@
 ## 依据
 
 - Open Video Downloader v3 同样是 yt-dlp GUI，已从 Electron 重写为 Tauri + Vue 3 + Rust（先例，但它是 AGPL，只参考设计不复制代码）。
-- Tauri 内置 sidecar 机制管理外部 exe：https://v2.tauri.app/develop/sidecar
+- 依赖在运行时下载（ADR-0003），所以不用 Tauri sidecar（它管的是打包进安装包的 exe），由 Rust 按绝对路径 spawn。
 
 ## 失效边界
 
