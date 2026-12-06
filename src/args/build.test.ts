@@ -26,9 +26,9 @@ const opts = (o: Partial<PresetOptions>) => seg(single, preset('video-best', o),
 const ISO = [
   '--ignore-config',
   '--no-plugin-dirs',
-  '--ffmpeg-location', paths.bin,
+  '--ffmpeg-location', 'C:\\Users\\u\\AppData\\Local\\dlp-studio\\bin\\ffmpeg',
   '--no-js-runtimes',
-  '--js-runtimes', 'deno:C:\\Users\\u\\AppData\\Local\\dlp-studio\\bin\\deno.exe',
+  '--js-runtimes', 'deno:C:\\Users\\u\\AppData\\Local\\dlp-studio\\bin\\deno\\deno.exe',
   '--cache-dir', paths.cache,
   '--encoding', 'utf-8',
 ];
@@ -40,9 +40,7 @@ describe('isolation', () => {
   });
 
   it('tolerates a trailing separator on bin', () => {
-    expect(isolationArgs({ ...paths, bin: paths.bin + '\\' })).toContain(
-      'deno:C:\\Users\\u\\AppData\\Local\\dlp-studio\\bin\\deno.exe',
-    );
+    expect(isolationArgs({ ...paths, bin: paths.bin + '\\' }).slice(0, 6)).toEqual(ISO.slice(0, 6));
   });
 });
 

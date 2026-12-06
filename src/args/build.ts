@@ -7,9 +7,9 @@ export function isolationArgs(paths: Paths): string[] {
   return [
     '--ignore-config',
     '--no-plugin-dirs',
-    '--ffmpeg-location', paths.bin,
+    '--ffmpeg-location', winJoin(paths.bin, 'ffmpeg'),
     '--no-js-runtimes',
-    '--js-runtimes', `deno:${winJoin(paths.bin, 'deno.exe')}`,
+    '--js-runtimes', `deno:${winJoin(paths.bin, 'deno\\deno.exe')}`,
     '--cache-dir', paths.cache,
     '--encoding', 'utf-8',
   ];

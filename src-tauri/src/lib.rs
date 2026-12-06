@@ -1,3 +1,4 @@
+mod deps;
 mod runner;
 
 #[tauri::command]
@@ -10,7 +11,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(runner::Runner::default())
-        .invoke_handler(tauri::generate_handler![greet, runner::run_job, runner::cancel_job])
+        .manage(deps::DepsState::default())
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            runner::run_job,
+            runner::cancel_job,
+            deps::deps_status,
+            deps::deps_install,
+            deps::deps_latest,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

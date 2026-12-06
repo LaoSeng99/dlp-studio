@@ -15,8 +15,11 @@
   - `--encoding utf-8`：默认 cp1252 会把中文变乱码
 - spawn 时：`CREATE_NO_WINDOW`，`PATH` 设成最小值（不设的话 yt-dlp 会读到系统 PATH 里的 ffmpeg / phantomjs），每个任务一个 Job Object（kill-on-close）。
 - yt-dlp 用 onedir 版（`yt-dlp_win.zip`），启动比 onefile 快 4 倍，进程树也少一层。
-- 来源：yt-dlp 官方 release、deno 官方 release、yt-dlp/FFmpeg-Builds `win64-gpl`（只取 ffmpeg.exe 和 ffprobe.exe）。
-- 更新由 App 自己做：下载 → 校验 GitHub release asset 的 digest → 队列空闲时替换目录（Windows 下运行中的 exe 被锁）。不用 yt-dlp 的 `-U`。
+- 来源：yt-dlp 官方 release、deno 官方 release、yt-dlp/FFmpeg-Builds `win64-gpl-shared`（只取 `ffmpeg.exe`、`ffprobe.exe` 和 DLL）。shared 版 zip 92MB，static 版 206MB，M1 实测合并、转音频、嵌封面都正常。
+- 布局：每个依赖一个子目录，`bin\yt-dlp\`、`bin\ffmpeg\`、`bin\deno\`，版本记在 `bin\versions.json`。
+- 更新由 App 自己做：取 latest release → 下载并校验 asset 的 `digest` → 解压到 `.staging` → 把旧目录改名到 `.old`，再把新目录改名进来。不用 yt-dlp 的 `-U`。
+- 判断有没有更新时比较 digest，不比较 tag。FFmpeg-Builds 的 `latest` 是每天重发的滚动 release，tag 永远是 `latest`。
+- 只在队列空闲时更新。Windows 允许在 exe 运行时给它所在的目录改名，所以替换本身拦不住，要靠互斥检查：安装中不启动任务，有任务时不安装。
 
 ## 为什么首次下载而不是打包
 
@@ -34,6 +37,7 @@ App 没有自己的服务器。但首次下载依赖和更新提醒要访问 Git
 ## 失效边界
 
 - 用户离线首次启动：无法使用，需要明确的引导界面和重试。
-- 上游改了发布资产的文件名：下载器要按 release asset 名匹配，匹配失败要报清楚，不静默失败。
-- 按 release asset 名下载，上游改名就会失败，失败要报清楚。
+- 上游改了发布资产的文件名：下载器按 release asset 名精确匹配，匹配失败要报清楚，不静默失败。
+- GitHub 不再提供 asset 的 `digest` 字段：安装直接报错。到时改用各仓库自带的校验文件（`SHA2-256SUMS`、`.sha256sum`、`checksums.sha256`）。
+- 未登录的 GitHub API 每小时限 60 次请求。每次安装或检查更新用 1 次，正常使用碰不到。
 - Job Object 在 spawn 之后才 assign，子进程理论上可能先派生孙进程（实际风险低，见 m0.md）。

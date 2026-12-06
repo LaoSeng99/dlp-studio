@@ -13,6 +13,8 @@ use tauri::ipc::Channel;
 use tauri::State;
 use win32job::{ExtendedLimitInfo, Job};
 
+use crate::deps::{bin_dir, Dep, DepsState};
+
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -35,15 +37,10 @@ pub enum Tool {
     YtDlp,
 }
 
-fn bin_dir() -> Result<PathBuf, String> {
-    let base = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
-    Ok(PathBuf::from(base).join("dlp-studio").join("bin"))
-}
-
 fn tool_path(tool: Tool) -> Result<PathBuf, String> {
     let bin = bin_dir()?;
     Ok(match tool {
-        Tool::YtDlp => bin.join("yt-dlp.exe"),
+        Tool::YtDlp => Dep::YtDlp.exe_path(&bin),
     })
 }
 
@@ -144,9 +141,16 @@ pub struct Runner {
     jobs: Arc<Mutex<HashMap<String, Arc<JobHandle>>>>,
 }
 
+impl Runner {
+    pub fn is_idle(&self) -> bool {
+        self.jobs.lock().unwrap().is_empty()
+    }
+}
+
 #[tauri::command]
 pub async fn run_job(
     runner: State<'_, Runner>,
+    deps: State<'_, DepsState>,
     id: String,
     tool: Tool,
     args: Vec<String>,
@@ -159,6 +163,9 @@ pub async fn run_job(
 
     // Hold the lock across spawn+insert so a fast Exit cannot remove before insert.
     let mut jobs = runner.jobs.lock().unwrap();
+    if deps.is_busy() {
+        return Err("dependencies are being updated, try again after they finish".into());
+    }
     if jobs.contains_key(&id) {
         return Err(format!("duplicate job id: {id}"));
     }
