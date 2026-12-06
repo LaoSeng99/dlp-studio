@@ -23,7 +23,7 @@ yt-dlp 的本地图形前端。纯本地，无自有服务器，无账号。
 | F7 依赖管理 | 首次启动自动下载 yt-dlp / ffmpeg / deno，与系统隔离（ADR-0003） |
 | F8 更新提醒 | yt-dlp 有新版本时提醒，一键更新。App 自身更新提醒放后期 |
 | F9 支持的平台 | 从 `yt-dlp --list-extractors` 动态生成，可搜索，只显示文字（ADR-0004） |
-| F10 分阶段进度 | 下载视频 / 下载音频 / 合并 / 后处理，每段有自己的进度和动画 |
+| F10 分阶段进度 | 下载视频 / 下载音频有百分比。合并、写元数据等后处理阶段 yt-dlp 只报开始和结束，用不确定进度动画（见 `docs/spikes/m0.md`） |
 
 ## 3. 架构
 
@@ -34,7 +34,7 @@ React UI ──invoke/event──> Rust 后端 ──spawn──> yt-dlp.exe ─
 ```
 
 - 参数构建在前端 TS（纯函数，便于预览和测试）。Rust 只负责按数组 spawn、逐行转发 stdout/stderr、管理进程生命周期。
-- 进程树：yt-dlp 会再启动 ffmpeg。取消或退出时要杀整棵进程树（Windows Job Object），否则 ffmpeg 会成为孤儿进程。
+- 进程树：yt-dlp 会再启动 ffmpeg。取消或退出时要杀整棵进程树（每个任务一个 Windows Job Object，取消 = 关闭 job handle），否则 ffmpeg 会成为孤儿进程。
 - 数据库：SQLite。archive 文件放 `%LOCALAPPDATA%\dlp-studio\archives\<list-id>.txt`。
 
 ## 4. 内置预设
@@ -87,7 +87,7 @@ aria2c 外部下载器不进 v1（多一个依赖），先用 `-N`。
 - `history(id, url, title, uploader, file_path, preset_id, list_id?, status, started_at, finished_at, size_bytes)`
 - `settings(key, value)`
 
-最终文件路径用 `--print after_move:filepath` 获取（M0 验证）。
+最终文件路径用 `--print "after_move:DLPFILE|%(filepath)s"` 获取（M0 已验证）。
 
 ## 7. 边界情况与默认值
 

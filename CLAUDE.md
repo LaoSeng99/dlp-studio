@@ -4,7 +4,14 @@ yt-dlp 的本地图形前端。Tauri 2 + React + TypeScript，Rust 后端保持�
 
 ## Commands
 
-尚未初始化 Tauri 项目。M0 完成后在这里补 dev / build / test 命令。
+```powershell
+npm install
+npm run tauri dev      # 开发模式
+npm run tauri build    # 打包，输出在 src-tauri\target\release\bundle\
+npm run tauri info     # 环境检查
+```
+
+如果 Claude Code 启动早于 Rust 安装，命令前加 `$env:Path = "$HOME\.cargo\bin;$env:Path"`。
 
 ## Hard rules
 
@@ -17,7 +24,9 @@ yt-dlp 的本地图形前端。Tauri 2 + React + TypeScript，Rust 后端保持�
 ## Gotchas
 
 - yt-dlp 2025.11.12 起 YouTube 需要 deno，否则部分格式缺失。
-- 取消下载必须杀整棵进程树，yt-dlp 会启动 ffmpeg 子进程。
+- 取消下载必须用 Job Object 杀整棵进程树。只杀 yt-dlp 的 PID，ffmpeg 会继续跑。
+- 不加 `--encoding utf-8`，stdout 是 cp1252，中文会变乱码。
+- `--print` 隐含 `--quiet`，要同时加 `--progress --newline` 才有进度行。
 - Windows 下运行中的 yt-dlp.exe 被锁，更新只能在队列空闲时做。
 
 ## Docs

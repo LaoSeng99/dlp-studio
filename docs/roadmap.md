@@ -12,19 +12,22 @@
 
 ## B. M0 技术验证（spike）
 
-- [ ] 装 Rust 工具链（rustup + MSVC Build Tools），跑通 Tauri 2 + React 模板
-- [ ] 逐个 `--help` 验证 ADR-0003 的隔离参数，包括 `--no-plugin-dirs`
-- [ ] `--progress-template`：下载和后处理阶段各能拿到哪些字段，能否输出 JSON
-- [ ] `--print after_move:filepath` 拿最终路径
-- [ ] 官方 `yt-dlp.exe` 是否内置 curl_cffi（`--impersonate` 能否直接用）
-- [ ] ffmpeg 选 yt-dlp/FFmpeg-Builds 还是 BtbN GPL 构建，确定下载 URL 和校验方式
-- [ ] deno 的下载与 `--js-runtimes` 调用
-- [ ] Windows Job Object 杀进程树
-- 产出：`docs/spikes/m0.md`，记录每项的结论和命令输出
+已完成，结论见 `docs/spikes/m0.md`。
+
+- [x] 装 Rust 工具链，跑通 Tauri 2 + React 模板
+- [x] 隔离参数
+- [x] `--progress-template` 下载 / 后处理字段，JSON 输出
+- [x] `--print after_move:filepath`
+- [x] `--impersonate`（官方 exe 内置 curl_cffi）
+- [x] ffmpeg 来源与校验方式
+- [x] deno 与 `--js-runtimes`
+- [x] Job Object 杀进程树
+- [x] 额外发现：编码、PATH 泄漏、onefile 三层进程树、onedir 快 4 倍
 
 ## C. M1 核心引擎
 
-- [ ] 依赖管理：首次下载、校验、版本检测、引导页
+- [ ] 依赖管理：首次下载、校验、版本检测、引导页、App 自管更新
+- [ ] 试 `gpl-shared` 版 ffmpeg（体积减半）
 - [ ] 参数构建器（TS 纯函数）+ 单元测试
 - [ ] 任务运行器：spawn、逐行解析、事件推送、取消、并发上限
 - [ ] 内置预设
