@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>V2 Fluent · dlp-studio mock</title>
+<style>
+:root{
+  --mica:linear-gradient(135deg,#eef2f8 0%,#f4f1f4 55%,#eef3f1 100%);
+  --nav:transparent; --card:#ffffffd9; --card-h:#fffffff2; --stroke:#0000000f; --stroke2:#00000024;
+  --text:#1b1b1b; --text2:#5d5d5d; --text3:#8a8a8a; --accent:#0067c0; --accent-t:#fff; --sel:#0000000a;
+  --ok:#0f7b0f; --err:#c42b1c; --track:#00000014; --input:#ffffffb3; --shadow:0 2px 4px #0000000a;
+}
+[data-theme=dark]{
+  --mica:linear-gradient(135deg,#1c2029 0%,#211e24 55%,#1b2220 100%);
+  --card:#ffffff0d; --card-h:#ffffff14; --stroke:#ffffff12; --stroke2:#ffffff24;
+  --text:#fff; --text2:#cfcfcf; --text3:#9a9a9a; --accent:#4cc2ff; --accent-t:#000; --sel:#ffffff0f;
+  --ok:#6ccb5f; --err:#ff99a4; --track:#ffffff1f; --input:#ffffff0f; --shadow:none;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#d9dde3;font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;font-size:14px;color:var(--text);display:flex;align-items:center;justify-content:center}
+body:has([data-theme=dark]){background:#0d0e10}
+.win{color:var(--text);width:1000px;height:680px;background:var(--mica);border:1px solid var(--stroke2);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 64px #0000004d;position:relative}
+.tb{height:44px;display:flex;align-items:center;padding-left:16px;gap:12px;flex-shrink:0;font-size:12px}
+.appic{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#0067c0,#5ac8fa)}
+.sp{flex:1}
+.wc{display:flex;align-self:stretch}.wc span{width:46px;display:flex;align-items:center;justify-content:center;color:var(--text2);font-size:11px}
+.wc span:hover{background:var(--sel)}.wc span:last-child:hover{background:#c42b1c;color:#fff}
+.sw{display:flex;gap:4px}
+.sw button{all:unset;cursor:pointer;font-size:12px;padding:3px 9px;border-radius:4px;color:var(--text2)}
+.sw button.on{background:var(--card);color:var(--text);box-shadow:inset 0 0 0 1px var(--stroke)}
+.body{flex:1;display:flex;min-height:0}
+nav{width:232px;padding:4px 6px;display:flex;flex-direction:column;gap:2px;flex-shrink:0}
+.search{margin:0 6px 10px;height:32px;border-radius:4px;background:var(--input);border:1px solid var(--stroke);border-bottom-color:var(--stroke2);display:flex;align-items:center;padding:0 10px;color:var(--text3);font-size:13px;justify-content:space-between}
+.ni{position:relative;display:flex;align-items:center;gap:12px;height:36px;padding:0 12px;border-radius:4px;cursor:pointer;color:var(--text)}
+.ni:hover{background:var(--sel)}
+.ni.on{background:var(--sel)}
+.ni.on::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}
+.ni .b{margin-left:auto;font-size:11px;min-width:18px;height:16px;border-radius:8px;background:var(--accent);color:var(--accent-t);display:flex;align-items:center;justify-content:center;padding:0 5px}
+.ni .dot{margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.ico{width:16px;height:16px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.content{flex:1;background:color-mix(in srgb,var(--card) 45%,transparent);border-top-left-radius:8px;border:1px solid var(--stroke);border-right:0;border-bottom:0;display:flex;flex-direction:column;min-width:0}
+.page{flex:1;overflow:auto;padding:24px 32px 16px;scrollbar-width:thin;scrollbar-color:var(--stroke2) transparent}
+h1{font-family:"Segoe UI Variable Display","Segoe UI","Microsoft YaHei UI";font-size:28px;font-weight:600;margin-bottom:18px}
+.cmdcard{background:var(--card);border:1px solid var(--stroke);border-radius:8px;padding:16px;box-shadow:var(--shadow)}
+.tbox{display:flex;gap:8px}
+.tbox .in{flex:1;height:36px;border-radius:4px;background:var(--input);border:1px solid var(--stroke);border-bottom:1px solid var(--stroke2);display:flex;align-items:center;padding:0 12px;gap:8px;position:relative}
+.tbox .in:focus-within{border-bottom:2px solid var(--accent);background:var(--card-h)}
+.tbox input{all:unset;flex:1;font-size:14px;color:var(--text)}
+.tbox input::placeholder{color:var(--text3)}
+.btn{all:unset;cursor:pointer;height:34px;padding:0 14px;border-radius:4px;background:var(--card-h);border:1px solid var(--stroke);border-bottom-color:var(--stroke2);display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text);box-sizing:border-box}
+.btn:hover{background:var(--card)}
+.btn.acc{background:var(--accent);color:var(--accent-t);border-color:transparent}
+.btn.acc:hover{filter:brightness(1.08)}
+.btn.sm{height:28px;padding:0 10px;font-size:13px}
+.opts{display:flex;align-items:center;gap:22px;margin-top:14px;font-size:13px;flex-wrap:wrap}
+.opt{display:flex;align-items:center;gap:10px;color:var(--text2)}
+.radios{display:flex;background:var(--input);border:1px solid var(--stroke);border-radius:5px;padding:2px}
+.radios button{all:unset;cursor:pointer;padding:4px 12px;border-radius:3px;color:var(--text);font-size:13px;display:flex;gap:6px;align-items:center}
+.radios button.on{background:var(--card-h);box-shadow:0 0 0 1px var(--stroke2);font-weight:600}
+.radios button.on .ico{color:var(--accent)}
+.out{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--text2)}
+.out code{font-family:"Cascadia Mono",Consolas,monospace;font-size:12px;color:var(--text)}
+.link{color:var(--accent);cursor:pointer}
+.pdesc{margin-top:10px;font-size:12px;color:var(--text3)}
+.sec{display:flex;align-items:baseline;gap:8px;margin:22px 0 8px;font-weight:600;font-size:14px}
+.sec small{font-weight:400;color:var(--text3);font-size:12px}
+.sec .r{margin-left:auto;font-weight:400;font-size:12px;color:var(--text2)}
+.item{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 16px;background:var(--card);border:1px solid var(--stroke);border-radius:6px;margin-bottom:4px;animation:in .3s cubic-bezier(.1,.9,.2,1)}
+.item:hover{background:var(--card-h)}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+.ring{width:32px;height:32px;flex-shrink:0;position:relative;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--sel)}
+.ring svg.r{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring .k{width:18px;height:18px}
+.ring.spin svg.r{animation:spin 1.4s linear infinite}
+@keyframes spin{to{transform:rotate(270deg)}}
+.th{width:80px;height:45px;border-radius:4px;flex-shrink:0;position:relative;background:var(--sel);animation:fade .5s}
+.th.sq{width:45px;margin-right:35px}
+.th svg.sc{width:100%;height:100%;display:block;border-radius:4px}
+.th.sk{background:linear-gradient(90deg,var(--sel),var(--stroke2),var(--sel));background-size:200% 100%;animation:sk 1.2s linear infinite}
+.th.none{display:flex;align-items:center;justify-content:center;color:var(--text3);animation:none}
+.th .bd{position:absolute;right:-6px;bottom:-6px;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;border:2px solid var(--card-h);animation:pop .4s cubic-bezier(.2,1.6,.4,1)}
+.th .bd .ico{width:11px;height:11px;stroke-width:2.6}
+@keyframes fade{from{opacity:0}}
+@keyframes sk{from{background-position:200% 0}to{background-position:-200% 0}}
+@keyframes pop{from{transform:scale(.3)}}
+.it-main{flex:1;min-width:0}
+.it-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it-t.url{font-family:"Cascadia Mono",Consolas,monospace;font-size:13px;color:var(--text2)}
+.it-c{font-size:12px;color:var(--text2);margin-top:2px;display:flex;gap:10px;flex-wrap:wrap}
+.it-c .e{color:var(--err)}
+.prog{width:200px;flex-shrink:0}
+.prog .lab{display:flex;justify-content:space-between;font-size:12px;color:var(--text2);margin-bottom:6px}
+.prog .lab b{color:var(--text);font-weight:600}
+.pt{height:3px;border-radius:2px;background:var(--track);position:relative;overflow:hidden}
+.pf{height:100%;background:var(--accent);border-radius:2px;transition:width .25s linear}
+.pf.ind{position:absolute;width:40%;animation:ind 1.6s cubic-bezier(.4,0,.6,1) infinite}
+@keyframes ind{from{left:-40%}to{left:100%}}
+.acts{display:flex;gap:4px}
+.ib{all:unset;cursor:pointer;width:32px;height:32px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--text2)}
+.ib:hover{background:var(--sel);color:var(--text)}
+.expander{border-top:1px solid var(--stroke);background:var(--card);flex-shrink:0}
+.exh{display:flex;align-items:center;gap:12px;padding:10px 32px;cursor:pointer;font-size:13px}
+.exh .one{flex:1;color:var(--text3);font-family:"Cascadia Mono",Consolas,monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.exh .chev{transition:transform .2s}
+.expander.open .chev{transform:rotate(180deg)}
+.exb{max-height:0;overflow:hidden;transition:max-height .25s}
+.expander.open .exb{max-height:240px;overflow:auto}
+.args{padding:0 32px 14px;font-family:"Cascadia Mono",Consolas,monospace;font-size:12px;line-height:1.8}
+.args .ln{display:flex;gap:12px}
+.args .ln span:first-child{width:130px;color:var(--text3);font-family:"Segoe UI Variable Text","Microsoft YaHei UI";flex-shrink:0}
+.args .v{color:var(--text)}
+.args .ln.iso .v{color:var(--text3)}
+.args .ln.scene .v{color:var(--accent)}
+/* setup */
+.oobe{flex:1;display:flex;flex-direction:column;padding:28px 48px;overflow:auto}
+.oobe h1{margin-bottom:6px}
+.oobe .lead{color:var(--text2);margin-bottom:20px;line-height:1.6;font-size:14px}
+.dep{display:flex;align-items:center;gap:16px;min-height:72px;padding:12px 18px;background:var(--card);border:1px solid var(--stroke);border-radius:6px;margin-bottom:4px}
+.dep .ni2{flex:1}
+.dep .n{font-weight:600}
+.dep .d{font-size:12px;color:var(--text2);margin-top:2px}
+.dep .pp{width:240px}
+.dep .stat{width:110px;text-align:right;font-size:13px}
+.stat.ok{color:var(--ok)}.stat.err{color:var(--err)}
+.ib2{background:var(--card);border:1px solid var(--stroke);border-radius:6px;padding:14px 18px;display:flex;align-items:center;gap:14px;margin-top:12px;font-size:13px;color:var(--text2)}
+.foot{display:flex;justify-content:flex-end;gap:8px;margin-top:auto;padding-top:18px}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.toast{position:absolute;right:24px;bottom:60px;background:var(--card-h);backdrop-filter:blur(20px);border:1px solid var(--stroke2);border-radius:6px;padding:12px 16px;font-size:13px;box-shadow:0 8px 24px #0000002e;transform:translateY(10px);opacity:0;transition:all .25s;pointer-events:none;display:flex;gap:10px;align-items:center}
+.toast.show{opacity:1;transform:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="win" id="win" data-theme="light">
+  <div class="tb">
+    <div class="appic"></div><span>dlp-studio</span>
+    <div class="sp"></div>
+    <div class="sw" id="viewsw"><button data-v="queue">队列</button><button data-v="setup">首次启动</button></div>
+    <div class="sw" id="themesw"><button data-t="light">浅色</button><button data-t="dark">深色</button></div>
+    <div class="wc"><span>—</span><span>☐</span><span>✕</span></div>
+  </div>
+  <div class="body">
+    <nav id="nav">
+      <div class="search">搜索<svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>
+      <div class="ni on"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>下载<span class="b" id="nbadge">4</span></div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>列表</div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>历史</div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg>预设</div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>支持的平台</div>
+      <div style="flex:1"></div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>组件<span class="dot" title="全部最新"></span></div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>设置</div>
+    </nav>
+
+    <div class="content" id="v-queue">
+      <div class="page">
+        <h1>下载</h1>
+        <div class="cmdcard">
+          <div class="tbox">
+            <div class="in"><svg class="ico" viewBox="0 0 24 24" style="color:var(--text3)"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><input id="url" placeholder="粘贴链接。在窗口任意位置按 Ctrl+V 也可以"></div>
+            <button class="btn acc" id="go"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>下载</button>
+          </div>
+          <div class="opts">
+            <div class="opt">类型<div class="radios" data-g="kind"><button data-k="music"><svg class="ico" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>音乐</button><button data-k="video"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>视频</button></div></div>
+            <div class="opt">规格<div class="radios" data-g="qual"><button data-k="compat">车机兼容</button><button data-k="best">最高规格</button></div></div>
+            <div class="out"><svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><code id="outdir">D:\Videos</code><span class="link">更改</span></div>
+          </div>
+          <div class="pdesc" id="pdesc"></div>
+        </div>
+        <div id="secs"></div>
+      </div>
+      <div class="expander" id="exp">
+        <div class="exh" id="exh"><svg class="ico" viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg><span>命令预览</span><span class="one" id="one"></span><svg class="ico chev" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></div>
+        <div class="exb"><div class="args" id="args"></div></div>
+      </div>
+    </div>
+
+    <div class="content" id="v-setup" hidden>
+      <div class="oobe">
+        <h1>欢迎使用 dlp-studio</h1>
+        <div class="lead">开始之前需要下载三个组件。它们和你电脑上已装的版本互不影响，只放在 <code style="font-family:Cascadia Mono,Consolas">%LOCALAPPDATA%\dlp-studio\bin</code>。</div>
+        <div id="deps"></div>
+        <div class="ib2"><svg class="ico" viewBox="0 0 24 24" style="color:var(--accent)"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg>每个文件下载后都会和 GitHub Release 公布的 SHA256 比对，不一致会丢弃并报错。</div>
+        <div class="foot"><button class="btn">稍后</button><button class="btn acc" id="enter" disabled>继续</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const PRESETS={
+  'music-compat':{name:'音乐·车机兼容',desc:'优先拿原生 AAC 流，拿不到才转码成 m4a',args:['-f','bestaudio[ext=m4a]/bestaudio','-x','--audio-format','m4a','--audio-quality','0'],dir:'D:\\Music'},
+  'music-best':{name:'音乐·最高音质',desc:'保留原始编码（通常是 Opus），不转码',args:['-f','bestaudio/best','-x'],dir:'D:\\Music'},
+  'video-compat':{name:'视频·车机兼容',desc:'H.264 + AAC，最高 1080p，MP4 封装',args:['-f','bestvideo[vcodec^=avc1][height<=1080]+bestaudio[acodec^=mp4a]/best[ext=mp4]','--merge-output-format','mp4'],dir:'D:\\Videos'},
+  'video-best':{name:'视频·最高画质',desc:'任意编码，MKV 封装，永远不需要转码',args:['-f','bestvideo+bestaudio/best','--merge-output-format','mkv'],dir:'D:\\Videos'},
+};
+const BIN='%LOCALAPPDATA%\\dlp-studio\\bin';
+const ISO=['--ignore-config','--no-plugin-dirs','--ffmpeg-location',BIN,'--no-js-runtimes','--js-runtimes','deno:'+BIN+'\\deno.exe','--cache-dir','%LOCALAPPDATA%\\dlp-studio\\cache','--encoding','utf-8'];
+const IO=['--progress','--newline','--progress-template','download:DLP|%(progress)j','--progress-template','postprocess:DLPPP|%(progress)j','--print','after_move:DLPFILE|%(filepath)s','--no-playlist'];
+const STAGES={music:[['解析','parse'],['音频','dl'],['转换','pp'],['完成','done']],video:[['解析','parse'],['视频','dl'],['音频','dl'],['合并','pp'],['完成','done']]};
+const SAMPLES=['Cosmos Laundromat','Caminandes 3: Llamigos','Glass Half','Agent 327: Operation Barbershop'];
+let kind='video',qual='best',view=location.hash.slice(1)||'queue',sampleIdx=0,uid=10;
+const tasks=[
+  {id:1,title:'https://example.com/watch?v=bbb',preset:'video-best',kind:'video',status:'queued',stage:0,pct:0},
+  {id:2,title:'Sintel',preset:'video-best',kind:'video',status:'running',stage:1,pct:42,speed:'3.1 MiB/s',eta:'0:12',size:'486 MB',g:1},
+  {id:3,title:'Tears of Steel',preset:'video-compat',kind:'video',status:'running',stage:2,pct:78,speed:'1.8 MiB/s',eta:'0:03',size:'9.4 MB',g:4},
+  {id:4,title:'Elephants Dream',preset:'video-best',kind:'video',status:'running',stage:3,pct:0,size:'301 MB',g:5},
+  {id:5,title:'Spring',preset:'music-compat',kind:'music',status:'done',stage:3,pct:100,size:'7.2 MB',file:'D:\\Music\\Spring.m4a',when:'2 分钟前',g:2},
+  {id:6,title:'https://example.com/watch?v=members-only',preset:'video-best',kind:'video',status:'error',stage:0,err:'需要登录才能观看。v1 暂不支持 cookies'},
+];
+const svg=(p,c='')=>`<svg class="ico ${c}" viewBox="0 0 24 24">${p}</svg>`;
+const I={check:'<path d="m5 12 5 5 9-10"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',alert:'<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.01"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',play:'<path d="m8 5 11 7-11 7z"/>',
+  retry:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  music:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'};
+const pk=()=>`${kind}-${qual}`;
+const quote=t=>/[\s|&<>^()\[\]%+]/.test(t)?`"${t}"`:t;
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function renderPreset(){
+  document.querySelectorAll('.radios').forEach(s=>s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===(s.dataset.g==='kind'?kind:qual))));
+  const p=PRESETS[pk()];
+  document.getElementById('pdesc').innerHTML=`预设「${p.name}」：${p.desc}`;
+  document.getElementById('outdir').textContent=p.dir;
+  const url=document.getElementById('url').value.trim()||'<url>';
+  const all=[...ISO,...IO,...p.args,url];
+  document.getElementById('one').textContent='yt-dlp '+all.map(quote).join(' ');
+  const ln=(label,arr,cls)=>`<div class="ln ${cls}"><span>${label}</span><span class="v">${esc(arr.map(quote).join(' '))}</span></div>`;
+  document.getElementById('args').innerHTML=ln('程序','yt-dlp'.split(' '),'')+ln('隔离（固定，ADR-0003）',ISO,'iso')+ln('进度与输出',IO,'')+ln('预设：'+p.name,p.args,'scene')+ln('URL',[url],'');
+}
+const GRADS=[['#ff9a6b','#ffd36b'],['#7b8cff','#c48bff'],['#3fc5a0','#9be27a'],['#ff7aa8','#ffb36b'],['#5ab0ff','#7be0e0'],['#b48cff','#ff8fb1'],['#ffb05a','#ff6a6a']];
+function scene(g,id){const[a,b]=GRADS[g%GRADS.length];const sx=30+(g*37)%100;
+  return `<svg class="sc" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sg${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="160" height="90" fill="url(#sg${id})"/><circle cx="${sx}" cy="30" r="13" fill="#fff" opacity=".55"/><path d="M0 60 Q40 38 80 56 T160 48 V90 H0Z" fill="#000" opacity=".16"/><path d="M0 72 Q50 56 100 70 T160 66 V90 H0Z" fill="#000" opacity=".3"/></svg>`;}
+const now=()=>performance.now();
+const loop=ms=>`animation-delay:-${(now()%ms)/1000}s`;
+const once=(at,ms)=>{const e=now()-(at??-1e9);return e<ms?`animation-delay:-${e/1000}s`:'animation:none';};
+function patch(box,items,render){
+  const old=new Map([...box.children].map(e=>[e.dataset.id,e]));const frag=document.createDocumentFragment();
+  items.forEach(t=>{const h=render(t),o=old.get(String(t.id));if(o&&o.dataset.h===h){frag.appendChild(o);return;}
+    const tmp=document.createElement('div');tmp.innerHTML=h;const el=tmp.firstElementChild;el.dataset.h=h;frag.appendChild(el);});
+  box.replaceChildren(frag);
+}
+function ring(t){
+  const sq=t.kind==='music'?'sq':'';
+  if(t.g===undefined)return t.status==='running'?`<div class="th sk ${sq}" style="${loop(1200)}"></div>`:`<div class="th none ${sq}">${svg(t.status==='error'?I.alert:I.clock,'k')}</div>`;
+  const bd=t.status==='done'?`<span class="bd" style="background:var(--ok);${once(t.doneAt,400)}">${svg(I.check)}</span>`:t.status==='error'?`<span class="bd" style="background:var(--err)">${svg(I.x)}</span>`:'';
+  return `<div class="th ${sq}" style="${once(t.thAt,500)}">${scene(t.g,t.id)}${bd}</div>`;
+}
+function item(t){
+  const st=STAGES[t.kind][t.stage]||['',''];
+  let cap=`<span>${PRESETS[t.preset].name}</span>`,right='',acts='';
+  if(t.status==='queued'){cap+='<span>等待空位，最多同时下载 2 个</span>';right=`<div class="prog"><div class="lab"><span>排队中</span></div><div class="pt"></div></div>`;acts=`<button class="ib" title="取消" onclick="cancel(${t.id})">${svg(I.x)}</button>`;}
+  else if(t.status==='running'){
+    if(st[1]==='dl'){cap+=`<span>${t.size||''}</span><span>${t.speed||''}</span><span>剩余 ${t.eta||'—'}</span>`;right=`<div class="prog"><div class="lab"><span>第 ${t.stage}/${STAGES[t.kind].length-2} 步 · 下载${st[0]}</span><b>${Math.floor(t.pct)}%</b></div><div class="pt"><div class="pf" style="width:${t.pct}%"></div></div></div>`;}
+    else{cap+=`<span>${t.size||''}</span>`;right=`<div class="prog"><div class="lab"><span>${st[1]==='parse'?'正在解析链接':st[0]+'中（ffmpeg）'}</span></div><div class="pt"><div class="pf ind" style="${loop(1600)}"></div></div></div>`;}
+    acts=`<button class="ib" title="取消" onclick="cancel(${t.id})">${svg(I.x)}</button>`;
+  }
+  else if(t.status==='done'){cap+=`<span>${t.size}</span><span>${t.when||'刚刚'}</span>`;acts=`<button class="btn sm">${svg(I.play)}打开</button><button class="ib" title="在文件夹中显示">${svg(I.folder)}</button><button class="ib">${svg(I.more)}</button>`;}
+  else if(t.status==='error'){cap=`<span class="e">${t.err}</span>`;acts=`<button class="btn sm" onclick="retry(${t.id})">${svg(I.retry)}重试</button><button class="ib">${svg(I.more)}</button>`;}
+  const url=t.title.startsWith('http');
+  return `<div class="item" data-id="${t.id}" style="${once(t.addedAt,300)}">${ring(t)}<div class="it-main"><div class="it-t ${url?'url':''}">${esc(t.title)}</div><div class="it-c">${cap}</div></div>${right}<div class="acts">${acts}</div></div>`;
+}
+function renderList(){
+  const act=tasks.filter(t=>t.status==='running'||t.status==='queued'),fin=tasks.filter(t=>t.status==='done'||t.status==='error');
+  document.getElementById('nbadge').textContent=act.length;
+  const box=document.getElementById('secs');
+  if(!box.children.length)box.innerHTML=`<div class="sec">进行中<small id="nact"></small><span class="r">同时下载 2 个 · <span class="link">全部暂停</span></span></div><div id="lact"></div><div class="sec">已结束<small id="nfin"></small><span class="r"><span class="link">清除已完成</span></span></div><div id="lfin"></div>`;
+  document.getElementById('nact').textContent=act.length;document.getElementById('nfin').textContent=fin.length;
+  patch(document.getElementById('lact'),act,item);patch(document.getElementById('lfin'),fin,item);
+}
+function addTask(url){
+  if(!url)url='https://example.com/watch?v=demo'+(sampleIdx+1);
+  tasks.unshift({id:++uid,title:url,preset:pk(),kind,status:'running',stage:0,pct:0,sim:true,realTitle:SAMPLES[sampleIdx%SAMPLES.length],addedAt:now()});sampleIdx++;
+  if(view!=='queue')setView('queue');renderList();toast(`${svg(I.check)} 已用「${PRESETS[pk()].name}」加入队列`);
+}
+function next(t){t.stage++;t.pct=0;t.elapsed=0;if(STAGES[t.kind][t.stage][1]==='done'){t.status='done';t.when='刚刚';t.doneAt=now();}}
+function tick(){let d=false;tasks.filter(t=>t.sim&&t.status==='running').forEach(t=>{d=true;const st=STAGES[t.kind][t.stage];t.elapsed=(t.elapsed||0)+100;
+  if(st[1]==='parse'&&t.elapsed>1200){t.title=t.realTitle;t.g=t.id;t.thAt=now();t.size=t.kind==='music'?'6.8 MB':'214 MB';next(t);}
+  else if(st[1]==='dl'){t.pct=Math.min(100,t.pct+(t.kind==='music'?5:3.2));t.speed=(2+Math.random()*2).toFixed(1)+' MiB/s';t.eta='0:'+String(Math.max(0,Math.round((100-t.pct)/12))).padStart(2,'0');if(t.pct>=100)next(t);}
+  else if(st[1]==='pp'&&t.elapsed>1600)next(t);});if(d&&view==='queue')renderList();}
+function cancel(id){const i=tasks.findIndex(t=>t.id===id);tasks.splice(i,1);renderList();toast('已取消，相关进程已全部结束');}
+function retry(id){const t=tasks.find(t=>t.id===id);Object.assign(t,{status:'running',stage:0,sim:true,realTitle:'Members-only demo',elapsed:0});renderList();}
+let tt;function toast(m){const e=document.getElementById('toast');e.innerHTML=m;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),1800);}
+
+const DEPS=[
+  {id:'y',nm:'yt-dlp',d:'下载引擎 · 2026.12.06 · 约 20 MB',state:'ok',pct:100},
+  {id:'f',nm:'ffmpeg',d:'合并与转码 · N-129585 win64-gpl · 196 MB',state:'dl',pct:61},
+  {id:'n',nm:'deno',d:'部分网站需要的 JS 运行时 · v2.9.8 · 约 45 MB',state:'err',pct:23,err:'网络超时'},
+];
+function renderDeps(){
+  document.getElementById('deps').innerHTML=DEPS.map(d=>{
+    const bar=d.state==='ok'?`<div class="pt"><div class="pf" style="width:100%;background:var(--ok)"></div></div>`:d.state==='verify'?`<div class="pt"><div class="pf ind"></div></div>`:`<div class="pt"><div class="pf" style="width:${d.pct}%;${d.state==='err'?'background:var(--err)':''}"></div></div>`;
+    const st=d.state==='ok'?`<span class="stat ok">${svg(I.check)} 已校验</span>`:d.state==='dl'?`<span class="stat">${Math.round(d.pct)}%</span>`:d.state==='verify'?'<span class="stat">校验中</span>':`<button class="btn sm" onclick="retryDep('${d.id}')">${svg(I.retry)}重试</button>`;
+    return `<div class="dep"><div class="ring" style="color:var(--accent)">${svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/>','k')}</div><div class="ni2"><div class="n">${d.nm}</div><div class="d">${d.state==='err'?`<span style="color:var(--err)">${d.err}，连接 github.com 失败</span>`:d.d}</div></div><div class="pp">${bar}</div><div class="stat">${st}</div></div>`;}).join('');
+  document.getElementById('enter').disabled=!DEPS.every(d=>d.state==='ok');
+}
+function retryDep(id){const d=DEPS.find(d=>d.id===id);d.state='dl';d.pct=0;renderDeps();}
+setInterval(()=>{if(view!=='setup')return;let c=false;DEPS.forEach(d=>{if(d.state==='dl'){c=true;d.pct=Math.min(100,d.pct+2.5);if(d.pct>=100){d.state='verify';setTimeout(()=>{d.state='ok';renderDeps();},700);}}});if(c)renderDeps();},200);
+
+function setView(v){view=v;document.getElementById('v-queue').hidden=v!=='queue';document.getElementById('v-setup').hidden=v!=='setup';document.getElementById('nav').style.display=v==='setup'?'none':'';document.querySelectorAll('#viewsw button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));history.replaceState(null,'','#'+v+(theme==='dark'?'-dark':''));if(v==='setup')renderDeps();}
+let theme='light';
+if(view.endsWith('-dark')){theme='dark';view=view.replace('-dark','');}
+function setTheme(t){theme=t;document.getElementById('win').dataset.theme=t;document.querySelectorAll('#themesw button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));history.replaceState(null,'','#'+view+(t==='dark'?'-dark':''));}
+document.getElementById('viewsw').onclick=e=>{if(e.target.dataset.v)setView(e.target.dataset.v)};
+document.getElementById('themesw').onclick=e=>{if(e.target.dataset.t)setTheme(e.target.dataset.t)};
+document.querySelectorAll('.radios').forEach(s=>s.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(s.dataset.g==='kind')kind=b.dataset.k;else qual=b.dataset.k;renderPreset();});
+document.getElementById('exh').onclick=()=>document.getElementById('exp').classList.toggle('open');
+const u=document.getElementById('url');u.oninput=renderPreset;
+u.onkeydown=e=>{if(e.key==='Enter'){addTask(u.value.trim());u.value='';renderPreset();}};
+document.getElementById('go').onclick=()=>{addTask(u.value.trim());u.value='';renderPreset();};
+document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key.toLowerCase()==='v'&&e.target.tagName!=='INPUT'&&view==='queue'){e.preventDefault();addTask('');}});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'queue';setTheme(h.endsWith('-dark')?'dark':'light');setView(h.replace('-dark',''));});
+renderPreset();renderList();setTheme(theme);setView(view);setInterval(tick,100);
+</script>
+</body>
+</html>

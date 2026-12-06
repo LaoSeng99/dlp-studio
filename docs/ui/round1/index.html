@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>dlp-studio UI 第一轮</title>
+<style>
+body{margin:0;background:#2a2a2e;color:#eee;font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif}
+header{padding:20px 32px 8px}
+h1{margin:0 0 6px;font-size:20px}
+p{margin:0;color:#aaa;font-size:13px;line-height:1.7}
+nav{display:flex;gap:8px;padding:12px 32px;position:sticky;top:0;background:#2a2a2e;z-index:2;border-bottom:1px solid #3a3a40}
+nav a{color:#ddd;text-decoration:none;padding:6px 14px;border-radius:16px;background:#38383e;font-size:13px}
+nav a:hover{background:#48484f}
+section{padding:24px 32px 8px}
+h2{font-size:16px;margin:0 0 4px}
+.sub{color:#999;font-size:12.5px;margin-bottom:12px}
+iframe{width:1040px;height:720px;border:0;border-radius:12px;background:#111;display:block}
+</style>
+</head>
+<body>
+<header>
+  <h1>dlp-studio · 界面方向第一轮</h1>
+  <p>三个变体的布局和视觉都明显不同，每个都能交互：点「下载」或在窗口里按 Ctrl+V 会新增一个模拟任务，走完 解析 → 下载 → 合并 → 完成。<br>
+  右上角可以切换画面（队列 / 首次启动）。封面是占位插画，标题用的是 Blender 开放电影（CC-BY）。</p>
+</header>
+<nav><a href="#v1">V1 Spotlight</a><a href="#v2">V2 Fluent 外壳</a><a href="#v3">V3 媒体卡片</a></nav>
+<section id="v1"><h2>V1 Spotlight</h2><div class="sub">参考 Raycast / cobalt / Linear。深色，以输入框为中心，列表和历史放在 Ctrl+K 命令面板里。</div><iframe src="v1-spotlight.html"></iframe></section>
+<section id="v2"><h2>V2 Fluent 外壳</h2><div class="sub">参考 Windows 11 设置。左侧导航，M2 的列表、历史、预设页面可以直接放进去。有浅色和深色两套。</div><iframe src="v2-fluent.html"></iframe></section>
+<section id="v3"><h2>V3 媒体卡片</h2><div class="sub">参考 Downie / Seal。暖色毛玻璃，大封面，每张卡片上有阶段时间线。</div><iframe src="v3-cards.html"></iframe></section>
+</body>
+</html>
