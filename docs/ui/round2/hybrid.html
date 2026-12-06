@@ -53,7 +53,8 @@ nav{width:208px;padding:6px 8px 10px;display:flex;flex-direction:column;gap:2px;
 .ni{position:relative;display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;border-radius:8px;cursor:pointer;color:var(--ink2);transition:background .15s,color .15s}
 .ni:hover{background:var(--sel);color:var(--ink)}
 .ni.on{background:var(--glass2);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
-.ni.on::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:3px;border-radius:2px;background:var(--accent)}
+nav{position:relative}
+#navind{position:absolute;left:8px;top:17px;width:3px;height:16px;border-radius:2px;background:var(--accent);transition:top .38s cubic-bezier(.2,1.6,.4,1),opacity .2s;pointer-events:none}
 .ni .b{margin-left:auto;font-size:11px;min-width:18px;height:17px;border-radius:9px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;padding:0 5px;font-weight:600}
 .ni .dot{margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .navsep{flex:1}
@@ -309,6 +310,75 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
 .set h2{font-size:22px;font-weight:750;margin:4px 2px 4px}
 .setcard{border-radius:16px;padding:6px;margin-top:12px}
 .setcard>h4{font-size:12px;color:var(--ink3);font-weight:650;margin:6px 8px 6px}
+/* history + platforms */
+.hbar{display:flex;align-items:center;gap:8px;padding:6px 20px 0 8px;flex-shrink:0}
+.srch{display:flex;align-items:center;gap:8px;height:34px;border-radius:17px;padding:0 12px;flex:1;max-width:300px}
+.srch .ico{color:var(--ink3);width:14px;height:14px}
+.srch input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:12.5px;color:var(--ink)}
+.srch input::placeholder{color:var(--ink3)}
+.hcount{margin-left:auto;font-size:12px;color:var(--ink3)}
+.hlist{border-radius:16px;padding:4px;position:relative}
+.hlist:has(.hmenu){z-index:9}
+.hr{display:flex;align-items:center;gap:12px;padding:7px 8px;border-radius:12px;position:relative}
+.hr:hover,.hr.menu{background:var(--sel)}
+.hth{width:64px;height:36px;border-radius:7px;overflow:hidden;flex-shrink:0;background:linear-gradient(135deg,var(--ph1),var(--ph2));display:flex;align-items:center;justify-content:center;color:var(--err)}
+.hth svg.sc{width:100%;height:100%}
+.hm{flex:1;min-width:0}
+.hm .t{font-size:13px;animation:none}
+.hm .sub{margin-top:1px}
+.hm .sub.e{color:var(--err)}
+.hmeta{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--ink3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hmeta .chip2{font-size:11px;font-weight:600;padding:2px 8px;border-radius:9px;background:var(--sel);color:var(--ink2)}
+.hmeta .sz{width:56px;text-align:right}
+.hmeta .tm{width:44px;text-align:right}
+.hst{width:18px;display:flex;justify-content:center}
+.hst .ico{width:15px;height:15px;stroke-width:2.4}
+.hact{display:flex;gap:4px;width:104px;justify-content:flex-end}
+.hmenu{position:absolute;right:8px;top:calc(100% - 4px);z-index:8;border-radius:12px;padding:4px;width:230px;background:var(--glass2);backdrop-filter:blur(30px);border:1px solid var(--edge);box-shadow:0 12px 32px rgba(0,0,0,.25);animation:rise .2s}
+.hmenu.up{top:auto;bottom:calc(100% - 4px)}
+.win[data-skin=dark] .hmenu{background:#2a2a31f5}
+.hmenu button{all:unset;display:block;width:100%;box-sizing:border-box;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:12.5px}
+.hmenu button:hover{background:var(--sel)}
+.hmenu button small{display:block;color:var(--ink3);font-size:11px;margin-top:1px}
+.hmenu .danger{color:var(--err)}
+.hmenu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.pnote{margin:8px 20px 0 10px;font-size:12px;color:var(--ink3);line-height:1.6;flex-shrink:0}
+.pwrap{flex:1;display:flex;min-height:0;position:relative}
+.ppanel{margin-top:10px;border-radius:16px;padding:4px 16px}
+.pgrp{display:flex;gap:14px;padding:10px 0;border-top:1px solid var(--line);scroll-margin-top:10px}
+.pgrp:first-child{border-top:0}
+.pgrp h4{font-size:15px;font-weight:750;color:var(--accent);width:18px;flex-shrink:0;line-height:1.4}
+.pgrp .pcols{flex:1;min-width:0}
+.pcols{columns:4 140px;column-gap:18px}
+.pcols div{font-size:12.5px;color:var(--ink2);padding:2px 0;break-inside:avoid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcols mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:var(--ink);border-radius:3px;padding:0 1px}
+.rail{width:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding-right:6px;flex-shrink:0}
+.rail button{all:unset;cursor:pointer;font-size:10.5px;font-weight:650;color:var(--ink2);width:18px;text-align:center;border-radius:5px;line-height:1.5}
+.rail button:hover{background:var(--sel);color:var(--accent)}
+.rail button[disabled]{color:var(--line);cursor:default;background:none}
+.pempty{padding:40px 10px;text-align:center;color:var(--ink3);line-height:1.8}
+/* new list */
+.modal.nl{width:560px}
+.fm{display:grid;grid-template-columns:64px 1fr;gap:12px 12px;align-items:start;padding-top:4px}
+.fm>label{font-size:12.5px;color:var(--ink2);padding-top:8px;font-weight:600}
+.fi{font:inherit;font-size:13px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--sel);color:var(--ink);outline:0;width:100%}
+.fi:focus{border-color:var(--accent)}
+select.fi option{background:var(--bg);color:var(--ink)}
+textarea.fi{resize:none;height:70px;font-family:"Cascadia Mono",Consolas,monospace;font-size:12px;line-height:1.5}
+.frow{display:flex;gap:8px;align-items:center}
+.frow .pb{white-space:nowrap;flex-shrink:0}
+.fh .bad{color:var(--err)}
+.fh{font-size:11.5px;color:var(--ink3);margin-top:5px;min-height:16px}
+.fh.err{color:var(--err)}
+.fh code{font-family:"Cascadia Mono",Consolas,monospace;font-size:11px}
+.nlcmd{margin-top:14px;border-radius:12px;background:var(--sel);padding:10px 12px}
+.nlcmd>div:first-child{font-size:11.5px;color:var(--ink3);margin-bottom:6px}
+.nlcmd .code{max-height:84px;font-size:11px;line-height:1.8}
+@media (prefers-reduced-motion:reduce){
+  .card,.modal,.modal-bg,.hmenu{animation-name:fade!important;animation-duration:.15s!important}
+  .thumb .badge,.tl .s.cur .dot{animation:none!important}
+  .sheet,.toast,#navind{transition:opacity .15s!important}
+}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -327,10 +397,10 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
     <nav id="nav">
       <div class="ni" data-v="queue"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>下载<span class="b" id="nbadge"></span></div>
       <div class="ni" data-v="lists"><svg class="ico" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>列表<span id="lbadge" style="margin-left:auto"></span></div>
-      <div class="ni" data-todo><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>历史</div>
+      <div class="ni" data-v="history"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>历史</div>
       <div class="ni" data-v="presets"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg>预设</div>
-      <div class="ni" data-todo><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>支持的平台</div>
-      <div class="navsep"></div>
+      <div class="ni" data-v="platforms"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>支持的平台</div>
+      <div class="navsep"></div><div id="navind"></div>
       <div class="ni" data-todo><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>组件<span class="dot" title="全部最新"></span></div>
       <div class="ni" data-v="settings"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>设置</div>
     </nav>
@@ -353,7 +423,7 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
       <div class="scroll" id="scroll">
         <div class="sec">进行中<small id="nact"></small><span class="r" id="slots"></span></div>
         <div class="grid" id="gact"></div>
-        <div class="sec">已结束<small id="nfin"></small><span class="r"><a>清除已完成</a></span></div>
+        <div class="sec">已结束<small id="nfin"></small><span class="r"><a onclick="clearFinished()">清除已完成</a></span></div>
         <div class="grid" id="gfin"></div>
       </div>
     </main>
@@ -367,11 +437,30 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
           <div class="addch glass"><svg class="ico" viewBox="0 0 24 24" style="color:var(--ink3);width:14px;height:14px"><path d="M12 5v14M5 12h14"/></svg><input id="churl" placeholder="粘贴频道或播放列表链接"><button id="chadd">添加</button></div>
         </div>
         <div class="grid" id="gch"></div>
+        <div class="empty-sec" id="chempty" hidden>还没有频道。在右上角粘贴一个频道或播放列表链接，先检查一下有多少个视频。</div>
       </div>
     </main>
 
     <main id="v-presets" hidden><div class="pg"><div class="plist" id="plist"></div><div class="peditor glass" id="peditor"></div></div></main>
     <main id="v-settings" hidden><div class="set" id="setpage"></div></main>
+
+    <main id="v-history" hidden>
+      <div class="hbar">
+        <div class="srch glass"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="hq" placeholder="搜索标题或上传者"></div>
+        <div class="seg2" id="hst"></div><div class="seg2" id="hsrc"></div>
+        <span class="hcount" id="hcount"></span>
+      </div>
+      <div class="scroll" id="hbody"></div>
+    </main>
+
+    <main id="v-platforms" hidden>
+      <div class="hbar">
+        <div class="srch glass" style="max-width:360px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="pq" placeholder="搜索平台名"></div>
+        <span class="hcount" id="pcount"></span>
+      </div>
+      <div class="pnote">yt-dlp 2026.12.06 自带的解析器列表。在列表里不代表一定能下载（可能要登录、有地区限制）。不在列表里的网站，通用解析器有时也能处理，可以直接粘贴试试。</div>
+      <div class="pwrap"><div class="scroll" id="pbody"></div><div class="rail" id="prail"></div></div>
+    </main>
 
     <div class="sheet glass" id="sheet">
       <h3><svg class="ico" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/></svg><span id="sheettitle">将要执行的命令</span><span style="font-weight:400;color:var(--ink3);font-size:12px" id="argn"></span><button class="cb" id="closesheet"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h3>
@@ -432,8 +521,48 @@ function scene(g,id){const[a,b]=GRADS[g%GRADS.length];const sx=30+(g*37)%100;
 function patch(box,items,render){
   const old=new Map([...box.children].map(e=>[e.dataset.id,e]));const frag=document.createDocumentFragment();
   items.forEach(t=>{const h=render(t),o=old.get(String(t.id));if(o&&o.dataset.h===h){frag.appendChild(o);return;}
-    const tmp=document.createElement('div');tmp.innerHTML=h;const el=tmp.firstElementChild;el.dataset.h=h;frag.appendChild(el);});
+    const tmp=document.createElement('div');tmp.innerHTML=h;const el=tmp.firstElementChild;
+    if(o){o.className=el.className;o.setAttribute('style',el.getAttribute('style')||'');o.innerHTML=el.innerHTML;o.dataset.h=h;frag.appendChild(o);return;}
+    el.dataset.h=h;frag.appendChild(el);});
   box.replaceChildren(frag);
+}
+
+/* ---- motion: page enter = C (spring stagger), remove / reorder = B (FLIP), see docs/ui/style.md ---- */
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const EASE={std:'cubic-bezier(.2,.9,.2,1)',spring:'cubic-bezier(.2,1.3,.4,1)'};
+const ENTER={queue:'#v-queue .top,#syncbar,#v-queue .sec,#gact,#gfin',lists:'#ltabs,#lhead,#v-lists .sec,#gch',history:'#v-history .hbar,#hbody .sec,#hbody .hlist,#hbody .pempty',
+  presets:'#plist,#peditor',platforms:'#v-platforms .hbar,.pnote,.ppanel,.pempty,#prail',settings:'#setpage h2,#setpage .setcard'};
+function pageEnter(v){if(!ENTER[v])return;
+  document.querySelectorAll(ENTER[v]).forEach((e,i)=>e.animate(RM.matches?[{opacity:0},{opacity:1}]:[{opacity:0,transform:'translateY(14px) scale(.96)'},{opacity:1,transform:'none'}],
+    {duration:RM.matches?150:420,delay:RM.matches?0:i*35,easing:EASE.spring,fill:'backwards'}));}
+function navInd(){const on=document.querySelector('#nav .ni.on'),ind=document.getElementById('navind');
+  ind.style.opacity=on?1:0;if(on)ind.style.top=(on.offsetTop+11)+'px';}
+function ghostOut(el){
+  const win=document.getElementById('win'),w=win.getBoundingClientRect(),r=el.getBoundingClientRect(),g=el.cloneNode(true);
+  g.querySelector('.hmenu')?.remove();
+  Object.assign(g.style,{position:'absolute',left:r.left-w.left+'px',top:r.top-w.top+'px',width:r.width+'px',height:r.height+'px',margin:0,zIndex:5,pointerEvents:'none',animation:'none'});
+  win.appendChild(g);
+  g.animate(RM.matches?[{opacity:1},{opacity:0}]:[{opacity:1,transform:'none'},{opacity:0,transform:'translateX(40px)'}],{duration:RM.matches?150:180,easing:'ease-in',fill:'forwards'}).finished.then(()=>g.remove());
+}
+function flipIds(sel,mutate,o){
+  const first=new Map([...document.querySelectorAll(sel)].map(e=>[e.dataset.id,e.getBoundingClientRect()]));
+  mutate();if(RM.matches)return;
+  const els=[...document.querySelectorAll(sel)],d=new Map();
+  els.forEach(e=>{const f=first.get(e.dataset.id);if(!f)return;const l=e.getBoundingClientRect();d.set(e,[f.left-l.left,f.top-l.top]);});
+  els.forEach(e=>{if(!d.has(e))return;let[dx,dy]=d.get(e);const p=e.parentElement.closest(sel);
+    if(p&&d.has(p)){dx-=d.get(p)[0];dy-=d.get(p)[1];}
+    if(Math.abs(dx)>.5||Math.abs(dy)>.5)e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{fill:'backwards',...o});});
+}
+const LAY=new Map();let FLIP_DELAY=0;
+function flipCards(vis){
+  const delay=FLIP_DELAY;FLIP_DELAY=0;
+  document.querySelectorAll('#gact .card,#gfin .card').forEach(e=>{
+    const id=e.dataset.id,lay=`${e.parentElement.id},${e.offsetLeft},${e.offsetTop}`,prev=LAY.get(id);LAY.set(id,lay);
+    if(!prev||prev===lay||!vis.has(id)||RM.matches)return;
+    e._flip?.cancel();
+    const f=vis.get(id),l=e.getBoundingClientRect(),dx=f.left-l.left,dy=f.top-l.top;
+    if(Math.abs(dx)<1&&Math.abs(dy)<1)return;
+    e._flip=e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:Math.min(420,240+Math.hypot(dx,dy)/4),delay,easing:EASE.std,fill:'backwards'});});
 }
 
 function renderPreset(){
@@ -469,7 +598,7 @@ function card(t){
     cls.push('ph');if(t.thumb==='pending')cls.push('loading');
     img=`<div class="phic">${svg(t.kind==='music'?I.music:I.film)}<span>example.com</span></div>`;
   }
-  if(t.status==='running'&&st[1]==='dl'){cls.push('dim');if(t.thumb!=='ok')img='';over=`<div class="big">${Math.floor(t.pct)}<small>%</small></div>`;foot=`<span>${t.speed}</span><span>·</span><span>剩 ${t.eta}</span><span class="sp"></span>${x}`;}
+  if(t.status==='running'&&st[1]==='dl'){cls.push('dim');if(t.thumb!=='ok')img='';over=`<div class="big">${Math.floor(t.pct)}<small>%</small></div>`;foot=`<span>${t.speed||'—'}</span><span>·</span><span>剩 ${t.eta||'—'}</span><span class="sp"></span>${x}`;}
   else if(t.status==='running'&&st[1]==='parse'){cls.push('dim');if(t.thumb!=='ok')img='';over=`<div class="lab">正在启动…</div>`;foot=`<span>读取格式</span><span class="sp"></span>${x}`;}
   else if(t.status==='running'){cls.push('dim');if(t.thumb!=='ok')img='';over=`<div class="shimmer" style="${loop(1600)}"></div><div class="lab">${st[0]}中…</div>`;foot=`<span>ffmpeg 处理中，没有百分比</span><span class="sp"></span>${x}`;}
   else if(t.status==='queued'){const n=tasks.filter(q=>q.status==='queued').indexOf(t)+1;corner=`<span class="q">${svg(I.clock)}排队 #${n}</span>`;foot=`<span>等待空位</span><span class="sp"></span>${t.meta==='ok'?`<button class="pb soft" onclick="openPicker(${t.id})">规格</button>`:''}${x}`;}
@@ -491,7 +620,9 @@ function render(){
   const running=act.filter(t=>t.status==='running').length+activeCh().length,fetching=tasks.filter(t=>t.metaRunning||t.thumbAt).length;
   document.getElementById('nact').textContent=act.length;document.getElementById('nfin').textContent=fin.length;
   document.getElementById('slots').innerHTML=`下载 ${running}/${LIMIT} · 获取预览 ${fetching}/${PREFETCH_LIMIT}`;
+  const vis=new Map([...document.querySelectorAll('#gact .card,#gfin .card')].map(e=>[e.dataset.id,e.getBoundingClientRect()]));
   patch(document.getElementById('gact'),act,card);patch(document.getElementById('gfin'),fin,card);
+  if(view==='queue')flipCards(vis);
 }
 
 /* ---- scheduler: two independent pools ---- */
@@ -538,7 +669,14 @@ function addTask(url){
   if(view!=='queue')setView('queue');
   render();
 }
-function cancel(id){const t=tasks.find(t=>t.id===id);tasks.splice(tasks.indexOf(t),1);render();toast(t.status==='running'?'已取消，相关进程已全部结束':'已从队列移除');}
+function removeCards(ids){
+  ids.forEach(id=>{const el=document.querySelector(`#v-queue .card[data-id="${id}"]`);if(el)ghostOut(el);});
+  ids.forEach(id=>tasks.splice(tasks.findIndex(t=>t.id===id),1));
+  FLIP_DELAY=RM.matches?0:140;render();
+}
+function clearFinished(){const ids=tasks.filter(t=>t.status==='done'||t.status==='error').map(t=>t.id);
+  if(!ids.length){toast('没有已结束的任务');return;}removeCards(ids);toast(`已清除 ${ids.length} 个，历史里还能找到`);}
+function cancel(id){const t=tasks.find(t=>t.id===id);removeCards([id]);toast(t.status==='running'?'已取消，相关进程已全部结束':'已从队列移除');}
 function retry(id){const t=tasks.find(t=>t.id===id);Object.assign(t,{status:'queued',stage:0,pct:0,url:'https://example.com/watch?v=retry-demo',meta:'pending',thumb:'pending',fake:['Members-only demo','5:00','约 120 MB']});render();}
 let tt;function toast(m){const e=document.getElementById('toast');e.textContent=m;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),1700);}
 
@@ -560,9 +698,11 @@ const L=()=>lists.find(l=>l.id===curList);
 const archivePath=l=>`%LOCALAPPDATA%\\dlp-studio\\archives\\${l.id}.txt`;
 const busy=c=>['wait','list','dl'].includes(c.phase);
 const activeCh=()=>lists.flatMap(l=>l.channels).filter(c=>c.phase==='list'||c.phase==='dl');
+const myPreset=id=>PL.find(x=>x.id===id);
+const pName=id=>PRESETS[id]?PRESETS[id].name:myPreset(id).name;
+const pArgs=id=>PRESETS[id]?PRESETS[id].args:presetArgs(myPreset(id));
 function listArgs(l,c){
-  const p=PRESETS[l.preset];
-  return [[ISO,'iso'],[IO.filter(a=>a!=='--no-playlist'),''],[p.args,'scene'],[['-P',l.dir,'-o','%(uploader)s/%(title)s.%(ext)s','-i',...(l.redl?[]:['--download-archive',archivePath(l)])],'list'],[[c?c.url:'<频道链接>'],'url']];
+  return [[ISO,'iso'],[IO.filter(a=>a!=='--no-playlist'),''],[pArgs(l.preset),'scene'],[['-P',l.dir,'-o','%(uploader)s/%(title)s.%(ext)s','-i',...(l.redl?[]:['--download-archive',archivePath(l)])],'list'],[[c?c.url:'<频道链接>'],'url']];
 }
 function syncChannels(l,chs,mode){chs.filter(c=>!busy(c)).forEach(c=>{c.phase='wait';c.mode=mode;c.redl=l.redl;c.err='';});renderLists();}
 function chCard(l,c){
@@ -588,15 +728,16 @@ function renderLists(){
   const l=L();
   document.getElementById('ltabs').innerHTML=lists.map(x=>`<button class="ltab ${x.id===curList?'on':''}" data-l="${x.id}">${esc(x.name)}<small>${x.channels.length}</small>${x.channels.some(busy)?`<i class="mini" style="${loop(800)}"></i>`:''}</button>`).join('')+`<button class="ltab add" id="newlist">${svg('<path d="M12 5v14M5 12h14"/>')}新建列表</button>`;
   const recorded=l.channels.reduce((s,c)=>s+c.done,0),anyBusy=l.channels.some(busy);
-  document.getElementById('lhead').innerHTML=`<div style="min-width:0"><h2>${esc(l.name)}<span class="chip2">${PRESETS[l.preset].name}</span></h2>
+  document.getElementById('lhead').innerHTML=`<div style="min-width:0"><h2>${esc(l.name)}<span class="chip2">${esc(pName(l.preset))}</span></h2>
     <div class="lmeta"><span>保存到 <code>${l.dir}\\&lt;上传者&gt;\\&lt;标题&gt;</code></span><span>archive 已记录 <b style="color:var(--ink2)">${recorded}</b> 个视频 · <code>${archivePath(l).replace('%LOCALAPPDATA%\\dlp-studio\\','')}</code> · 上次同步 ${l.last}</span></div></div>
     <div class="lact"><div class="lbtns"><button class="pb soft" id="lcmd">${svg('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/>')}命令</button><button class="pb soft" id="lcheck" ${anyBusy?'disabled style="opacity:.4"':''}>检查更新</button><button class="pb" id="lsync" ${anyBusy?'disabled style="opacity:.4"':''}>${svg(I.retry)}同步全部</button></div>
     <label class="chk ${l.redl?'on':''}" id="redl"><i>${svg(I.check)}</i>重新下载（忽略 archive，只对下一次同步有效）</label></div>`;
   document.getElementById('lwarn').innerHTML=l.redl?`<div class="warn">${svg('<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.01"/>')}下一次同步不读 archive，${recorded} 个已记录的视频都会再走一遍。硬盘上文件还在的会被跳过，不会覆盖。</div>`:'';
   document.getElementById('nch').textContent=l.channels.length;
   patch(document.getElementById('gch'),l.channels,c=>chCard(l,c));
+  document.getElementById('chempty').hidden=l.channels.length>0;
   document.getElementById('ltabs').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{curList=b.dataset.l;renderLists();});
-  document.getElementById('newlist').onclick=()=>toast('新建列表：填名字、预设和保存位置（第二轮细化）');
+  document.getElementById('newlist').onclick=openNewList;
   document.getElementById('redl').onclick=()=>{l.redl=!l.redl;renderLists();};
   document.getElementById('lsync').onclick=()=>syncChannels(l,l.channels,'sync');
   document.getElementById('lcheck').onclick=()=>syncChannels(l,l.channels,'check');
@@ -633,7 +774,59 @@ function tickLists(){
 }
 function addChannel(){const inp=document.getElementById('churl');const url=inp.value.trim()||'https://example.com/@new-channel-'+(++chUid);const l=L();
   if(l.channels.some(c=>c.url===url)){toast('这个频道已经在列表里了');return;}
-  l.channels.push({id:'c'+(++chUid),name:url.replace(/^https?:\/\/[^/]+\/@?/,''),url,total:null,done:0,phase:'wait',mode:'check',addedAt:now(),last:'从未'});inp.value='';renderLists();toast('已添加，先检查一下有多少个视频');}
+  l.channels.push(newCh(url));inp.value='';renderLists();toast('已添加，先检查一下有多少个视频');}
+const newCh=url=>({id:'c'+(++chUid),name:url.replace(/^https?:\/\/[^/]+\/@?/,''),url,total:null,done:0,phase:'wait',mode:'check',addedAt:now(),last:'从未'});
+
+/* ---- new list ---- */
+let NL=null;
+const isMusic=id=>(PRESETS[id]?id:myPreset(id).base).startsWith('music');
+function nlUrls(){const lines=NL.urls.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const ok=[...new Set(lines.filter(s=>/^https?:\/\//i.test(s)))];return{ok,bad:lines.filter(s=>!/^https?:\/\//i.test(s)).length};}
+function nlDraft(){return{id:'new',name:NL.name.trim(),preset:NL.preset,dir:NL.dir,redl:false};}
+function nlProblem(){const n=NL.name.trim();if(!n)return'填一个名字';if(lists.some(l=>l.name===n))return`已经有叫「${n}」的列表了`;return'';}
+function openNewList(){
+  NL={name:'',preset:'video-best',dir:'D:\\Videos\\',dirTouched:false,urls:''};
+  const opt=(id,name)=>`<option value="${id}" ${id===NL.preset?'selected':''}>${esc(name)}</option>`;
+  document.getElementById('modal').innerHTML=`<div class="modal-bg" id="mbg"><div class="modal nl">
+    <div class="mh"><div><h3>新建列表</h3><small>一个列表记录一组频道，同步时只下载还没下过的视频</small></div><button class="cb" id="mclose">${svg(I.x)}</button></div>
+    <div class="mbody"><div class="fm">
+      <label for="nlname">名字</label><div><input class="fi" id="nlname" placeholder="例如：动画短片" autocomplete="off"><div class="fh" id="nlnameh"></div></div>
+      <label for="nlpreset">预设</label><div><select class="fi" id="nlpreset"><optgroup label="内置">${Object.entries(PRESETS).map(([k,p])=>opt(k,p.name)).join('')}</optgroup><optgroup label="我的">${PL.filter(x=>!x.builtin).map(x=>opt(x.id,x.name)).join('')}</optgroup></select></div>
+      <label for="nldir">保存到</label><div><div class="frow"><input class="fi" id="nldir" style="font-family:Cascadia Mono,Consolas;font-size:12px"><button class="pb soft" id="nlpick">${svg(I.folder)}选择</button></div><div class="fh">文件按 <code>&lt;上传者&gt;\\&lt;标题&gt;</code> 分文件夹。archive 放在 <code>archives\\&lt;列表 id&gt;.txt</code></div></div>
+      <label for="nlurls">频道</label><div><textarea class="fi" id="nlurls" placeholder="每行一个频道或播放列表链接，可以留空，之后再加"></textarea><div class="fh" id="nlurlh"></div></div>
+    </div>
+    <div class="nlcmd"><div id="nlcmdh"></div><div class="code" id="nlcode"></div></div></div>
+    <div class="mfoot"><div class="sum"></div><button class="pb soft" id="mcancel">取消</button><button class="pb" id="mapply">创建</button></div></div></div>`;
+  const $=id=>document.getElementById(id);
+  $('nlname').oninput=e=>{NL.name=e.target.value;nlUpdate();};
+  $('nlpreset').onchange=e=>{NL.preset=e.target.value;nlUpdate();};
+  $('nldir').oninput=e=>{NL.dir=e.target.value;NL.dirTouched=true;nlUpdate();};
+  $('nlurls').oninput=e=>{NL.urls=e.target.value;nlUpdate();};
+  $('nlpick').onclick=()=>toast('会打开系统的选择文件夹对话框');
+  $('mclose').onclick=closeNewList;$('mcancel').onclick=closeNewList;
+  $('mbg').onclick=e=>{if(e.target.id==='mbg')closeNewList();};
+  $('mapply').onclick=createList;
+  nlUpdate();setTimeout(()=>$('nlname')?.focus(),50);
+}
+function nlUpdate(){
+  const $=id=>document.getElementById(id);
+  if(!NL.dirTouched){NL.dir=(isMusic(NL.preset)?'D:\\Music\\':'D:\\Videos\\')+NL.name.trim();$('nldir').value=NL.dir;}
+  const prob=nlProblem(),touched=NL.name.length>0;
+  $('nlnameh').textContent=touched?prob:'';$('nlnameh').className='fh'+(touched&&prob?' err':'');
+  const{ok,bad}=nlUrls();
+  $('nlurlh').innerHTML=[ok.length?`${ok.length} 个频道，创建后会先检查各有多少个视频`:'',bad?`<span class="bad">忽略 ${bad} 行不是 http(s) 链接的内容</span>`:''].filter(Boolean).join(' · ');
+  const groups=listArgs(nlDraft(),ok[0]?{url:ok[0]}:null).map(([a,c])=>[a.map(x=>x.replace('archives\\new.txt','archives\\<列表 id>.txt')),c]);
+  $('nlcmdh').textContent='同步时每个频道跑的命令';
+  $('nlcode').innerHTML='<span>yt-dlp</span>'+groups.map(([arr,c])=>arr.map(a=>`<span class="${c}">${esc(quote(a))}</span>`).join('')).join('');
+  $('mapply').disabled=!!prob;$('mapply').style.opacity=prob?.35:'';$('mapply').style.pointerEvents=prob?'none':'';
+}
+function closeNewList(){NL=null;document.getElementById('modal').innerHTML='';}
+function createList(){
+  if(nlProblem())return;
+  const{ok}=nlUrls(),l={...nlDraft(),id:'l'+(++chUid),dir:NL.dir.trim()||NL.dir,last:'从未',channels:ok.map(newCh)};
+  lists.push(l);curList=l.id;closeNewList();renderLists();
+  toast(ok.length?`已创建「${l.name}」，正在检查 ${ok.length} 个频道`:`已创建「${l.name}」，可以开始添加频道了`);
+}
 
 /* ---- format picker (data comes from the prefetched -J formats array) ---- */
 const VS=[
@@ -799,6 +992,90 @@ function renderSettings(){
   sp.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
 }
 
+/* ---- history ---- */
+const HIST=[
+  {id:1,day:0,tm:'12:01',title:'Sintel',up:'Open Movie Studio',preset:'video-best',size:'486 MB',src:null,ok:true,g:1},
+  {id:2,day:0,tm:'11:40',title:'Spring',up:'CC Music Collective',preset:'music-compat',size:'7.2 MB',src:'l2',ok:true,g:2},
+  {id:3,day:0,tm:'11:02',title:null,url:'https://example.com/watch?v=members-only',up:'',preset:'video-best',src:null,ok:false,err:'需要登录才能观看，v1 暂不支持 cookies'},
+  {id:4,day:0,tm:'09:15',title:'Cosmos Laundromat',up:'Open Movie Studio',preset:'video-best',size:'512 MB',src:'l1',ok:true,g:3},
+  {id:5,day:1,tm:'21:34',title:'Caminandes 3: Llamigos',up:'Open Movie Studio',preset:'video-best',size:'88 MB',src:'l1',ok:true,g:4},
+  {id:6,day:1,tm:'21:32',title:'Glass Half',up:'Short Film Commons',preset:'video-best',size:'104 MB',src:'l1',ok:true,g:5},
+  {id:7,day:1,tm:'21:31',title:'Charge',up:'Short Film Commons',preset:'video-best',size:'131 MB',src:'l1',ok:false,err:'视频已不可用，archive 没有记录它，下次同步会再试'},
+  {id:8,day:1,tm:'18:20',title:'Tears of Steel',up:'Open Movie Studio',preset:'video-compat',size:'9.4 MB',src:null,ok:true,g:6},
+  {id:9,day:2,tm:'12月3日',title:'Big Buck Bunny',up:'Open Movie Studio',preset:'video-compat',size:'263 MB',src:null,ok:true,g:0},
+  {id:10,day:2,tm:'12月3日',title:'Wing It!',up:'Short Film Commons',preset:'video-best',size:'142 MB',src:'l1',ok:true,g:2},
+  {id:11,day:2,tm:'12月2日',title:'Elephants Dream',up:'Open Movie Studio',preset:'music-best',size:'9.9 MB',src:null,ok:true,g:5},
+  {id:12,day:2,tm:'12月1日',title:'Agent 327: Operation Barbershop',up:'Open Movie Studio',preset:'video-best',size:'301 MB',src:null,ok:true,g:1},
+];
+const HDAYS=['今天','昨天','更早'];
+let HF={st:'all',src:'all'},HM=null;
+function renderHistory(){
+  const seg=(id,k,opts)=>document.getElementById(id).innerHTML=opts.map(([v,l])=>`<button data-${k}="${v}" class="${HF[k]===v?'on':''}">${l}</button>`).join('');
+  seg('hst','st',[['all','全部'],['ok','完成'],['err','失败']]);
+  seg('hsrc','src',[['all','全部来源'],['manual','手动'],['list','列表']]);
+  document.querySelectorAll('#hst button,#hsrc button').forEach(b=>b.onclick=()=>{const k=b.dataset.st?'st':'src';HF[k]=b.dataset[k];HM=null;renderHistory();});
+  renderHistoryBody();
+}
+function hRow(h,up){
+  const pv=PRESETS[h.preset],lst=h.src&&lists.find(l=>l.id===h.src);
+  const menu=HM!==h.id?'':`<div class="hmenu ${up?'up':''}">
+    ${h.ok?`<button onclick="hAct(${h.id},'folder')">打开所在文件夹</button>`:''}<button onclick="hAct(${h.id},'copy')">复制链接</button><hr>
+    <button onclick="hAct(${h.id},'rec')">删除记录<small>文件和 archive 都不动</small></button>
+    ${h.ok?`<button class="danger" onclick="hAct(${h.id},'file')">删除记录和文件<small>文件移到回收站</small></button>`:''}
+    ${lst&&h.ok?`<button onclick="hAct(${h.id},'arc')">删除记录，并从 archive 移除<small>下次同步「${esc(lst.name)}」会重新下载它</small></button>`:''}</div>`;
+  return `<div class="hr ${HM===h.id?'menu':''}" data-id="h${h.id}">
+    <div class="hth">${h.ok?scene(h.g,'h'+h.id):svg(I.alert)}</div>
+    <div class="hm"><div class="t ${h.title?'':'url'}">${esc(h.title||h.url)}</div><div class="sub ${h.ok?'':'e'}">${h.ok?esc(h.up)+' · '+(lst?'列表：'+esc(lst.name):'手动'):esc(h.err)}</div></div>
+    <div class="hmeta"><span class="chip2">${pv.short}</span><span class="sz">${h.size&&h.ok?h.size:'—'}</span><span class="tm">${h.tm}</span></div>
+    <div class="hst" style="color:var(--${h.ok?'ok':'err'})">${svg(h.ok?I.check:I.x)}</div>
+    <div class="hact">${h.ok?`<button class="pb soft" onclick="hAct(${h.id},'open')">${svg(I.play)}打开</button>`:`<button class="pb soft" onclick="hAct(${h.id},'retry')">${svg(I.retry)}重试</button>`}<button class="cb" title="更多" onclick="event.stopPropagation();HM=HM===${h.id}?null:${h.id};renderHistoryBody()">${svg('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>')}</button></div>
+    ${menu}</div>`;
+}
+function renderHistoryBody(){
+  const q=document.getElementById('hq').value.trim().toLowerCase();
+  const rows=HIST.filter(h=>(HF.st==='all'||(HF.st==='ok')===h.ok)&&(HF.src==='all'||(HF.src==='list')===!!h.src)&&(!q||(h.title||h.url).toLowerCase().includes(q)||h.up.toLowerCase().includes(q)));
+  document.getElementById('hcount').textContent=rows.length===HIST.length?`共 ${HIST.length} 条`:`${rows.length} / ${HIST.length} 条`;
+  const last=rows.slice(-2).map(h=>h.id);
+  document.getElementById('hbody').innerHTML=rows.length?HDAYS.map((d,i)=>{const r=rows.filter(h=>h.day===i);
+    return r.length?`<div class="sec" data-id="d${i}">${d}<small>${r.length}</small></div><div class="hlist glass" data-id="g${i}">${r.map(h=>hRow(h,last.includes(h.id)&&rows.length>3)).join('')}</div>`:'';}).join('')
+    :`<div class="pempty">没有匹配的记录</div>`;
+}
+function hAct(id,a){
+  const h=HIST.find(x=>x.id===id),lst=h.src&&lists.find(l=>l.id===h.src);HM=null;
+  const msg={open:'用系统默认播放器打开',folder:'在资源管理器里打开并选中文件',copy:'链接已复制',retry:'已用原来的预设重新加入下载队列',
+    rec:'已删除记录，文件和 archive 都没动',file:'已删除记录，文件已移到回收站',arc:`已删除记录，并从「${lst?lst.name:''}」的 archive 移除`}[a];
+  if(['rec','file','arc'].includes(a)){
+    const row=document.querySelector(`#hbody .hr[data-id="h${id}"]`);if(row)ghostOut(row);
+    HIST.splice(HIST.indexOf(h),1);
+    flipIds('#hbody .hr,#hbody .sec,#hbody .hlist',renderHistoryBody,{duration:240,delay:RM.matches?0:140,easing:EASE.std});
+  }else renderHistoryBody();
+  toast(msg);
+}
+document.addEventListener('click',e=>{if(HM!==null&&!e.target.closest('.hmenu')){HM=null;if(view==='history')renderHistoryBody();}});
+
+/* ---- platforms (placeholder names, ADR-0004) ---- */
+const PF=(()=>{const M=['arc','bel','cor','dun','eon','fen','gal','hux','ivo','jor','kel','lum','mor','nim','orb','pel','qua','riv','sol','tor','ulm','vex','wyn','xel','yar','zor'],
+  S=['cast','film','play','reel','media','vid','tv','stream','clips','radio'],X=[':playlist',':user',':live'],out=new Set();
+  M.forEach((m,i)=>{const c=m[0],B=[m,c+'ova',c+'ent',c+'ix'],n=4+(i*7)%5;
+    for(let k=0;k<n;k++){let s=B[k%4]+S[(i*3+k)%10];if(k%3===2)s+=X[i%3];out.add(s);}});
+  return [...out].sort();})();
+function renderPlatforms(){
+  const q=document.getElementById('pq').value.trim().toLowerCase();
+  const hit=PF.filter(n=>!q||n.includes(q));
+  const re=q?new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'):null;
+  const hl=n=>re?esc(n).replace(re,m=>`<mark>${m}</mark>`):esc(n);
+  const L='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),by=Object.fromEntries(L.map(c=>[c,hit.filter(n=>n[0].toUpperCase()===c)]));
+  document.getElementById('pcount').textContent=q?`${hit.length} / ${PF.length} 个`:`共 ${PF.length} 个`;
+  document.getElementById('pbody').innerHTML=hit.length?`<div class="ppanel glass">${L.filter(c=>by[c].length).map(c=>`<div class="pgrp" id="pg-${c}"><h4>${c}</h4><div class="pcols">${by[c].map(n=>`<div title="${n}">${hl(n)}</div>`).join('')}</div></div>`).join('')}</div>`
+    :`<div class="pempty">没有找到「${esc(q)}」<br>不在列表里的网站，通用解析器有时也能处理，可以直接粘贴链接试试</div>`;
+  const rail=document.getElementById('prail');
+  rail.innerHTML=L.map(c=>`<button data-c="${c}" ${by[c].length?'':'disabled'}>${c}</button>`).join('');
+  rail.querySelectorAll('button:not([disabled])').forEach(b=>b.onclick=()=>{const box=document.getElementById('pbody'),g=document.getElementById('pg-'+b.dataset.c);
+    box.scrollTo({top:box.scrollTop+g.getBoundingClientRect().top-box.getBoundingClientRect().top-10,behavior:'smooth'});});
+}
+document.getElementById('hq').oninput=()=>{HM=null;renderHistoryBody();};
+document.getElementById('pq').oninput=renderPlatforms;
+
 /* setup */
 const DEPS=[
   {id:'y',nm:'yt-dlp',d:'下载引擎<br>2026.12.06 · 大小待测',state:'ok',pct:100},
@@ -818,13 +1095,14 @@ function retryDep(id){const d=DEPS.find(d=>d.id===id);d.state='dl';d.pct=0;rende
 setInterval(()=>{if(view!=='setup')return;let c=false;DEPS.forEach(d=>{if(d.state==='dl'){c=true;d.pct=Math.min(100,d.pct+2.5);if(d.pct>=100){d.state='verify';setTimeout(()=>{d.state='ok';renderDeps();},700);}}});if(c)renderDeps();},200);
 
 function syncHash(){history.replaceState(null,'','#'+view+'-'+skin);}
-const VIEWS=['queue','lists','presets','settings','setup'];
-function setView(v){if(!VIEWS.includes(v))v='queue';view=v;VIEWS.forEach(x=>{const el=document.getElementById('v-'+x);if(el)el.hidden=x!==v;});
+const VIEWS=['queue','lists','history','presets','platforms','settings','setup'];
+function setView(v){if(!VIEWS.includes(v))v='queue';const prev=view;view=v;VIEWS.forEach(x=>{const el=document.getElementById('v-'+x);if(el)el.hidden=x!==v;});
   document.getElementById('nav').style.display=v==='setup'?'none':'';
   document.querySelectorAll('#viewsw button').forEach(b=>b.classList.toggle('on',b.dataset.v===(v==='setup'?'setup':'queue')));
   document.querySelectorAll('#nav [data-v]').forEach(n=>n.classList.toggle('on',n.dataset.v===v));
   document.getElementById('sheet').classList.remove('show');syncHash();
-  if(v==='setup')renderDeps();else if(v==='lists')renderLists();else if(v==='presets'&&window.renderPresets)renderPresets();else if(v==='settings'&&window.renderSettings)renderSettings();else render();}
+  if(v==='setup')renderDeps();else if(v==='lists')renderLists();else if(v==='presets'&&window.renderPresets)renderPresets();else if(v==='settings'&&window.renderSettings)renderSettings();else if(v==='history')renderHistory();else if(v==='platforms')renderPlatforms();else render();
+  navInd();if(prev!==v||!setView.done)pageEnter(v);setView.done=true;}
 document.querySelectorAll('#nav [data-v]').forEach(n=>n.onclick=()=>setView(n.dataset.v));
 document.getElementById('chadd').onclick=addChannel;
 document.getElementById('pickfirst').onclick=e=>{e.preventDefault();pickFirst=!pickFirst;e.currentTarget.classList.toggle('on',pickFirst);toast(pickFirst?'之后粘贴的链接会先等你选规格，不会自动开始':'恢复粘贴即下载');};
@@ -841,7 +1119,7 @@ const u=document.getElementById('url');u.oninput=renderPreset;
 const submit=()=>{addTask(u.value.trim());u.value='';renderPreset();};
 u.onkeydown=e=>{if(e.key==='Enter')submit();};
 document.getElementById('go').onclick=submit;
-document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key.toLowerCase()==='v'&&e.target.tagName!=='INPUT'&&view==='queue'){e.preventDefault();addTask('');}if(e.key==='Escape')document.getElementById('sheet').classList.remove('show');});
+document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key.toLowerCase()==='v'&&e.target.tagName!=='INPUT'&&view==='queue'){e.preventDefault();addTask('');}if(e.key==='Escape'){document.getElementById('sheet').classList.remove('show');if(NL)closeNewList();if(HM!==null){HM=null;renderHistoryBody();}}});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1).split('-');if(h[1])setSkin(h[1]);setView(h[0]||'queue');});
 renderPreset();setSkin(skin);setView(view);badges();setInterval(tick,100);
 </script>

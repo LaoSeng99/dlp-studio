@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>动效变体 · 页面切换 / 卡片移除 / 卡片换区 · dlp-studio mock</title>
+<style>
+:root{--bg:#17171c;--glass:rgba(255,255,255,.06);--glass2:rgba(255,255,255,.1);--edge:rgba(255,255,255,.08);--ink:#f2f2f5;--ink2:#c4c4cc;--ink3:#85858f;--line:rgba(255,255,255,.1);--sel:rgba(255,255,255,.07);--accent:#ff8a5c;--ok:#4cc38a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;font-size:12px;background:#0b0b0e;color:var(--ink);padding:18px 20px}
+h1{font-size:17px;font-weight:700}
+.lead{color:var(--ink3);margin:4px 0 12px;line-height:1.6}
+.ctl{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.ctl button{all:unset;cursor:pointer;height:28px;padding:0 12px;border-radius:14px;background:var(--glass2);font-weight:600}
+.ctl button:hover{background:rgba(255,255,255,.16)}
+.ctl button.on{background:var(--accent);color:#111}
+.ctl .sp{flex:1}
+.row{display:flex;gap:18px}
+.col{width:330px}
+.col h3{font-size:14px;margin-bottom:2px}
+.col p{color:var(--ink3);line-height:1.55;min-height:56px;margin-bottom:8px}
+.mw{width:330px;height:400px;border-radius:12px;background:var(--bg);position:relative;overflow:hidden;display:flex;border:1px solid var(--edge);isolation:isolate}
+.mw::before{content:"";position:absolute;width:260px;height:260px;border-radius:50%;background:#2a2c55;filter:blur(70px);opacity:.6;right:-80px;top:80px;z-index:-1}
+.nav{width:78px;padding:10px 6px;display:flex;flex-direction:column;gap:2px;position:relative;flex-shrink:0}
+.ni{height:30px;display:flex;align-items:center;padding-left:12px;border-radius:7px;color:var(--ink2);cursor:pointer}
+.ni.on{background:var(--glass2);color:var(--ink);font-weight:600}
+.ind{position:absolute;left:6px;width:3px;height:14px;border-radius:2px;background:var(--accent);top:18px}
+.stage{flex:1;position:relative;min-width:0}
+.pg{position:absolute;inset:0;padding:10px 10px 10px 2px;overflow:hidden}
+.sec{display:flex;gap:6px;align-items:baseline;font-weight:650;font-size:12.5px;margin:4px 2px 7px}
+.sec small{color:var(--ink3);font-weight:500}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-height:20px;margin-bottom:6px}
+.empty{grid-column:1/-1;color:var(--ink3);font-size:11px;padding:2px}
+.c{border-radius:11px;overflow:hidden;background:var(--glass);border:1px solid var(--edge)}
+.th{height:44px;position:relative}
+.th .ok{position:absolute;inset:0;margin:auto;width:20px;height:20px;border-radius:50%;background:var(--ok);color:#111;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.ci{padding:6px 8px 8px}
+.ci b{display:block;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:3px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.ci small{display:block;color:var(--ok);font-size:10.5px;margin-top:3px}
+.lh{border-radius:11px;background:var(--glass);border:1px solid var(--edge);padding:9px 10px;margin-bottom:8px}
+.lh b{font-size:13px}.lh div{color:var(--ink3);font-size:10.5px;margin-top:3px}
+.hr{display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:var(--glass);margin-bottom:5px}
+.hr .th{width:40px;height:23px;border-radius:5px;flex-shrink:0}
+.hr span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hr em{font-style:normal;color:var(--ok)}
+.note{margin-top:14px;color:var(--ink3);line-height:1.7;max-width:1030px}
+.note b{color:var(--ink2)}
+</style>
+</head>
+<body>
+<h1>动效变体：只覆盖 mock 里还没有动画的三处</h1>
+<div class="lead">页面切换、取消/移除卡片、卡片从「进行中」挪到「已结束」。三栏同时播放同一个动作。入队、进度、完成、错误沿用 hybrid.html 现有动画，不在这里比较。</div>
+<div class="ctl">
+  <button id="bPage">切换页面</button><button id="bCancel">取消一张卡</button><button id="bDone">完成一张卡</button><button id="bReset">重置</button>
+  <span class="sp"></span><button id="bSlow">慢放 ×4</button><button id="bAuto" class="on">自动演示</button>
+</div>
+<div class="row" id="row"></div>
+<div class="note">
+  <b>A 淡入</b>：只动透明度和很小的位移，最快，最像系统自带的设置窗口。剩下的卡片直接补位，不做移动动画。<br>
+  <b>B 方向</b>：页面按导航上下的顺序从对应方向滑入，旧页同时滑出。卡片补位和换区用 FLIP（先记下位置，再从旧位置平滑移到新位置），能看清卡片去了哪里。<br>
+  <b>C 弹性</b>：沿用 hybrid.html 里卡片入场和完成徽章那种带回弹的曲线，新页面的元素依次弹入。最活泼，也最慢。<br>
+  三种都会遵守系统的「减少动画」设置：开启后去掉位移和缩放，只留 150ms 以内的淡入淡出，转圈和进度条照常显示。
+</div>
+<script>
+const GR=[['#7b8cff','#c48bff'],['#3fc5a0','#9be27a'],['#ff7aa8','#ffb36b'],['#5ab0ff','#7be0e0'],['#ff9a6b','#ffd36b'],['#b48cff','#ff8fb1']];
+const TITLES=['Sintel','Tears of Steel','Elephants Dream','Big Buck Bunny','Spring','Cosmos Laundromat'];
+const PAGES=['下载','列表','历史'];
+let SLOW=1;
+const an=(el,kf,o)=>{const a=el.animate(kf,{...o,duration:o.duration*SLOW,delay:(o.delay||0)*SLOW,fill:'both'});a.finished.then(()=>a.cancel(),()=>{});a.done=a.finished.then(()=>{},()=>new Promise(()=>{}));return a;};
+const grad=g=>`background:linear-gradient(135deg,${GR[g%6][0]},${GR[g%6][1]})`;
+function flip(root,mutate,o){
+  const els=[...root.querySelectorAll('.c')],first=new Map(els.map(e=>[e,e.getBoundingClientRect()]));
+  mutate();
+  els.forEach(e=>{if(!e.isConnected)return;const f=first.get(e),l=e.getBoundingClientRect(),dx=f.left-l.left,dy=f.top-l.top;
+    if(dx||dy)an(e,[{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],o);});
+}
+const V={
+  A:{name:'A · 淡入',desc:'180ms 淡入加 8px 上移。移除时淡出加轻微缩小，剩下的卡片直接补位。',ind:'none',
+    page(w,old,nw){old.remove();an(nw,[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:180,easing:'cubic-bezier(.1,.9,.2,1)'});},
+    cancel(w,c){return an(c,[{opacity:1,transform:'none'},{opacity:0,transform:'scale(.95)'}],{duration:140,easing:'ease-in'}).done.then(()=>{c.remove();w.counts();});},
+    done(w,c,to){to.prepend(c);w.counts();an(c,[{opacity:0},{opacity:1}],{duration:200});}},
+  B:{name:'B · 方向',desc:'新页从导航方向滑入，旧页同时滑出（260ms）。卡片向右滑出后，剩下的平滑补位。换区时卡片移动到新位置。',ind:'top .26s cubic-bezier(.2,.9,.2,1)',
+    page(w,old,nw,dir){an(old,[{opacity:1,transform:'none'},{opacity:0,transform:`translateY(${-dir*16}px)`}],{duration:200,easing:'cubic-bezier(.4,0,1,1)'}).done.then(()=>old.remove());
+      an(nw,[{opacity:0,transform:`translateY(${dir*24}px)`},{opacity:1,transform:'none'}],{duration:260,delay:40,easing:'cubic-bezier(.2,.9,.2,1)'});},
+    cancel(w,c){return an(c,[{opacity:1,transform:'none'},{opacity:0,transform:'translateX(40px)'}],{duration:180,easing:'ease-in'}).done.then(()=>{flip(w.root,()=>{c.remove();w.counts();},{duration:240,easing:'cubic-bezier(.2,.9,.2,1)'});});},
+    done(w,c,to){flip(w.root,()=>{to.prepend(c);w.counts();},{duration:360,easing:'cubic-bezier(.2,.9,.2,1)'});}},
+  C:{name:'C · 弹性',desc:'新页元素每隔 35ms 依次弹入（带回弹）。移除时先鼓一下再缩没，剩下的卡片带回弹补位。',ind:'top .38s cubic-bezier(.2,1.6,.4,1)',
+    page(w,old,nw){old.remove();[...nw.querySelectorAll('.sec,.c,.lh,.hr')].forEach((e,i)=>an(e,[{opacity:0,transform:'translateY(14px) scale(.96)'},{opacity:1,transform:'none'}],{duration:420,delay:i*35,easing:'cubic-bezier(.2,1.3,.4,1)'}));},
+    cancel(w,c){return an(c,[{opacity:1,transform:'scale(1)'},{opacity:1,transform:'scale(1.05)',offset:.3},{opacity:0,transform:'scale(.6)'}],{duration:260,easing:'ease-in'}).done.then(()=>{flip(w.root,()=>{c.remove();w.counts();},{duration:380,easing:'cubic-bezier(.2,1.4,.4,1)'});});},
+    done(w,c,to){flip(w.root,()=>{to.prepend(c);w.counts();},{duration:450,easing:'cubic-bezier(.2,1.4,.4,1)'});}},
+};
+class Win{
+  constructor(key){this.v=V[key];this.key=key;
+    const col=document.createElement('div');col.className='col';
+    col.innerHTML=`<h3>${this.v.name}</h3><p>${this.v.desc}</p><div class="mw"><div class="nav">${PAGES.map((p,i)=>`<div class="ni" data-i="${i}">${p}</div>`).join('')}<div class="ind"></div></div><div class="stage"></div></div>`;
+    document.getElementById('row').appendChild(col);this.root=col.querySelector('.mw');
+    this.root.querySelector('.ind').style.transition=this.v.ind;
+    this.root.querySelectorAll('.ni').forEach(n=>n.onclick=()=>this.go(+n.dataset.i));
+    this.reset();}
+  reset(){this.page=0;this.tasks=TITLES.map((t,i)=>({id:i,t,g:i,run:i<4,pct:[42,78,15,63,0,0][i]}));
+    this.root.querySelector('.stage').innerHTML='';this.root.querySelector('.stage').appendChild(this.build(0));this.nav();}
+  nav(){this.root.querySelectorAll('.ni').forEach(n=>n.classList.toggle('on',+n.dataset.i===this.page));this.root.querySelector('.ind').style.top=(18+this.page*32)+'px';}
+  card(k){return `<div class="c" data-id="${k.id}"><div class="th" style="${grad(k.g)}">${k.run?'':'<div class="ok">✓</div>'}</div><div class="ci"><b>${k.t}</b>${k.run?`<div class="bar"><i style="width:${k.pct}%"></i></div>`:'<small>已完成</small>'}</div></div>`;}
+  build(p){const el=document.createElement('div');el.className='pg';
+    if(p===0){const r=this.tasks.filter(k=>k.run),d=this.tasks.filter(k=>!k.run);
+      el.innerHTML=`<div class="sec">进行中<small class="nr">${r.length}</small></div><div class="grid gr">${r.map(k=>this.card(k)).join('')}</div><div class="sec">已结束<small class="nd">${d.length}</small></div><div class="grid gd">${d.map(k=>this.card(k)).join('')}</div>`;}
+    else if(p===1)el.innerHTML=`<div class="lh"><b>动画短片</b><div>3 个频道 · 上次同步 昨天 21:30</div></div>`+[3,0,5].map((g,i)=>`<div class="c" style="margin-bottom:8px"><div class="th" style="${grad(g)};height:30px"></div><div class="ci"><b>${['Open Movie Studio','Short Film Commons','Archive Reels'][i]}</b></div></div>`).join('');
+    else el.innerHTML=`<div class="sec">今天<small>5</small></div>`+TITLES.slice(0,5).map((t,i)=>`<div class="hr"><div class="th" style="${grad(i)}"></div><span>${t}</span><em>✓</em></div>`).join('');
+    return el;}
+  counts(){const r=this.root.querySelector('.gr'),d=this.root.querySelector('.gd');if(!r)return;
+    this.root.querySelector('.nr').textContent=r.querySelectorAll('.c').length;this.root.querySelector('.nd').textContent=d.querySelectorAll('.c').length;
+    r.querySelector('.empty')?.remove();if(!r.querySelector('.c'))r.insertAdjacentHTML('beforeend','<div class="empty">没有进行中的任务</div>');}
+  go(p){if(p===this.page)return;const dir=p>this.page?1:-1,stage=this.root.querySelector('.stage'),old=stage.querySelector('.pg:last-child'),nw=this.build(p);
+    stage.appendChild(nw);this.page=p;this.nav();this.v.page(this,old,nw,dir);}
+  ensureDl(){if(this.page!==0){this.reset();}}
+  cancel(){this.ensureDl();const c=this.root.querySelector('.gr .c');if(!c){this.reset();return;}
+    this.tasks=this.tasks.filter(k=>k.id!==+c.dataset.id);this.v.cancel(this,c);}
+  done(){this.ensureDl();const c=this.root.querySelector('.gr .c');if(!c){this.reset();return;}
+    const k=this.tasks.find(k=>k.id===+c.dataset.id);k.run=false;
+    c.querySelector('.th').insertAdjacentHTML('beforeend','<div class="ok">✓</div>');c.querySelector('.bar').outerHTML='<small>已完成</small>';
+    this.v.done(this,c,this.root.querySelector('.gd'));}
+}
+const W=['A','B','C'].map(k=>new Win(k));
+const all=f=>W.forEach(w=>f(w));
+const ACT={page:()=>all(w=>w.go((w.page+1)%3)),cancel:()=>all(w=>w.cancel()),done:()=>all(w=>w.done()),reset:()=>all(w=>w.reset())};
+let auto=true,step=0;
+const SEQ=['done','done','cancel','page','page','page','reset'];
+setInterval(()=>{if(!auto)return;ACT[SEQ[step%SEQ.length]]();step++;},1400);
+const stopAuto=()=>{auto=false;document.getElementById('bAuto').classList.remove('on');};
+document.getElementById('bPage').onclick=()=>{stopAuto();ACT.page();};
+document.getElementById('bCancel').onclick=()=>{stopAuto();ACT.cancel();};
+document.getElementById('bDone').onclick=()=>{stopAuto();ACT.done();};
+document.getElementById('bReset').onclick=()=>{stopAuto();ACT.reset();};
+document.getElementById('bSlow').onclick=e=>{SLOW=SLOW===1?4:1;e.target.classList.toggle('on',SLOW===4);};
+document.getElementById('bAuto').onclick=e=>{auto=!auto;e.target.classList.toggle('on',auto);};
+window.freeze=(act,ms)=>{stopAuto();document.getAnimations().forEach(a=>a.cancel());ACT.reset();ACT[act]();
+  document.getAnimations().forEach(a=>{a.pause();a.currentTime=ms;});};
+</script>
+</body>
+</html>
