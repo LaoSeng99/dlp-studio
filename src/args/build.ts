@@ -1,0 +1,100 @@
+import { LIST_TEMPLATE, SCENES } from './presets';
+import type { Job, Paths, Preset, PresetOptions, Segment } from './types';
+
+const winJoin = (dir: string, name: string) => `${dir.replace(/[\\/]+$/, '')}\\${name}`;
+
+export function isolationArgs(paths: Paths): string[] {
+  return [
+    '--ignore-config',
+    '--no-plugin-dirs',
+    '--ffmpeg-location', paths.bin,
+    '--no-js-runtimes',
+    '--js-runtimes', `deno:${winJoin(paths.bin, 'deno.exe')}`,
+    '--cache-dir', paths.cache,
+    '--encoding', 'utf-8',
+  ];
+}
+
+export const IO_ARGS: readonly string[] = [
+  '--progress',
+  '--newline',
+  '--progress-template', 'download:DLP|%(progress)j',
+  '--progress-template', 'postprocess:DLPPP|%(progress)j',
+  '--print', 'after_move:DLPFILE|%(filepath)s',
+];
+
+const RATE_RE = /^\d+(\.\d+)?[KMG]?$/;
+
+function assertUrl(url: string) {
+  if (!/^https?:\/\//i.test(url)) throw new Error(`invalid url: ${url}`);
+}
+
+function trim(template: string, on: boolean) {
+  return on ? template.replace(/%\(title\)s/g, '%(title).200s') : template;
+}
+
+function sceneArgs(preset: Preset, formatOverride?: string): string[] {
+  const args = [...SCENES[preset.base].args];
+  if (formatOverride === undefined) return args;
+  const i = args.indexOf('-f');
+  if (i >= 0) args[i + 1] = formatOverride;
+  else args.unshift('-f', formatOverride);
+  return args;
+}
+
+function optionArgs(o: PresetOptions): string[] {
+  const a: string[] = [];
+  if (o.embedMetadata) a.push('--embed-metadata');
+  if (o.embedThumbnail) a.push('--embed-thumbnail');
+  if (o.embedChapters) a.push('--embed-chapters');
+  if (o.embedSubs) {
+    a.push('--embed-subs');
+    if (o.subLangs) a.push('--sub-langs', o.subLangs);
+    if (o.autoSubs) a.push('--write-auto-subs');
+  }
+  if (o.sponsorblockRemove) a.push('--sponsorblock-remove', o.sponsorblockRemove, '--force-keyframes-at-cuts');
+  if (o.splitChapters) a.push('--split-chapters');
+  const n = o.concurrentFragments;
+  if (!Number.isInteger(n) || n < 1 || n > 16) throw new Error(`invalid concurrentFragments: ${n}`);
+  if (n > 1) a.push('-N', String(n));
+  if (o.limitRate) {
+    if (!RATE_RE.test(o.limitRate)) throw new Error(`invalid limitRate: ${o.limitRate}`);
+    a.push('--limit-rate', o.limitRate);
+  }
+  if (o.impersonate) a.push('--impersonate', o.impersonate);
+  if (o.hlsUseMpegts) a.push('--hls-use-mpegts');
+  return a;
+}
+
+export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
+  assertUrl(job.url);
+  const iso: Segment = { tag: 'iso', args: isolationArgs(paths) };
+  const url: Segment = { tag: 'url', args: [job.url] };
+
+  if (job.kind === 'prefetch') {
+    return [iso, { tag: 'mode', args: ['-J', '--no-playlist'] }, url];
+  }
+
+  const o = preset.opts;
+  const scene = sceneArgs(preset, job.kind === 'single' ? job.formatOverride : undefined);
+  const mode =
+    job.kind === 'single'
+      ? ['-P', paths.outputDir, '-o', trim(o.outputTemplate, o.trimTitle), '--no-playlist']
+      : [
+          '-P', paths.outputDir,
+          '-o', trim(LIST_TEMPLATE, o.trimTitle),
+          '-i',
+          ...(job.redownload ? [] : ['--download-archive', winJoin(paths.archivesDir, `${job.listId}.txt`)]),
+        ];
+
+  return [
+    iso,
+    { tag: 'io', args: [...IO_ARGS] },
+    { tag: 'scene', args: scene },
+    { tag: 'opts', args: optionArgs(o) },
+    { tag: 'mode', args: mode },
+    url,
+  ];
+}
+
+export const flatten = (segments: Segment[]): string[] => segments.flatMap((s) => s.args);

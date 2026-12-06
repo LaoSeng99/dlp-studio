@@ -102,7 +102,7 @@ F1 的输入栏有「粘贴后先选规格」开关。打开后新任务停在�
 
 - `lists(id, name, preset_id, output_dir, created_at)`
 - `list_items(id, list_id, url, label, position)`
-- `presets(id, name, builtin, args_json)`
+- `presets(id, name, builtin, base, opts_json)`：存场景 id 和开关，参数由 `src/args/build.ts` 现算
 - `history(id, url, title, uploader, file_path, preset_id, list_id?, status, started_at, finished_at, size_bytes)`
 - `settings(key, value)`
 

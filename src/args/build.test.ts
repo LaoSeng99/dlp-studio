@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import { buildArgs, flatten, IO_ARGS, isolationArgs } from './build';
+import { BUILTIN_PRESETS, defaultOptions } from './presets';
+import type { Job, Paths, Preset, PresetOptions, SceneId } from './types';
+
+const paths: Paths = {
+  bin: 'C:\\Users\\u\\AppData\\Local\\dlp-studio\\bin',
+  cache: 'C:\\Users\\u\\AppData\\Local\\dlp-studio\\cache',
+  outputDir: 'D:\\Videos',
+  archivesDir: 'C:\\Users\\u\\AppData\\Local\\dlp-studio\\archives\\',
+};
+const URL = 'https://example.com/watch?v=bbb';
+const single: Job = { kind: 'single', url: URL };
+const list: Job = { kind: 'list', url: 'https://example.com/@blender', listId: 'l1', redownload: false };
+
+const preset = (base: SceneId = 'video-best', opts: Partial<PresetOptions> = {}): Preset => ({
+  id: 'p',
+  name: 'p',
+  builtin: false,
+  base,
+  opts: { ...defaultOptions(), ...opts },
+});
+const seg = (job: Job, p: Preset, tag: string) => buildArgs(job, p, paths).find((s) => s.tag === tag)?.args;
+const opts = (o: Partial<PresetOptions>) => seg(single, preset('video-best', o), 'opts');
+
+const ISO = [
+  '--ignore-config',
+  '--no-plugin-dirs',
+  '--ffmpeg-location', paths.bin,
+  '--no-js-runtimes',
+  '--js-runtimes', 'deno:C:\\Users\\u\\AppData\\Local\\dlp-studio\\bin\\deno.exe',
+  '--cache-dir', paths.cache,
+  '--encoding', 'utf-8',
+];
+
+describe('isolation', () => {
+  it.each<Job>([single, list, { kind: 'prefetch', url: URL }])('comes first for $kind', (job) => {
+    const segs = buildArgs(job, preset(), paths);
+    expect(segs[0]).toEqual({ tag: 'iso', args: ISO });
+  });
+
+  it('tolerates a trailing separator on bin', () => {
+    expect(isolationArgs({ ...paths, bin: paths.bin + '\\' })).toContain(
+      'deno:C:\\Users\\u\\AppData\\Local\\dlp-studio\\bin\\deno.exe',
+    );
+  });
+});
+
+describe('prefetch', () => {
+  it('is only iso + -J --no-playlist + url', () => {
+    expect(flatten(buildArgs({ kind: 'prefetch', url: URL }, preset('music-best', { embedSubs: true }), paths)))
+      .toEqual([...ISO, '-J', '--no-playlist', URL]);
+  });
+});
+
+describe('single download', () => {
+  it('has the full layout for a default preset', () => {
+    expect(flatten(buildArgs(single, preset(), paths))).toEqual([
+      ...ISO,
+      ...IO_ARGS,
+      '-f', 'bestvideo+bestaudio/best', '--merge-output-format', 'mkv',
+      '-P', 'D:\\Videos', '-o', '%(title)s.%(ext)s', '--no-playlist',
+      URL,
+    ]);
+  });
+
+  it.each<[SceneId, string[]]>([
+    ['music-compat', ['-f', 'bestaudio[ext=m4a]/bestaudio', '-x', '--audio-format', 'm4a', '--audio-quality', '0']],
+    ['music-best', ['-f', 'bestaudio/best', '-x']],
+    ['video-compat', ['-f', 'bestvideo[vcodec^=avc1][height<=1080]+bestaudio[acodec^=mp4a]/best[ext=mp4]', '--merge-output-format', 'mp4']],
+    ['video-best', ['-f', 'bestvideo+bestaudio/best', '--merge-output-format', 'mkv']],
+    ['video-recode', ['--recode-video', 'mp4']],
+  ])('builtin %s scene args', (id, expected) => {
+    const p = BUILTIN_PRESETS.find((x) => x.id === id)!;
+    expect(p.builtin).toBe(true);
+    expect(seg(single, p, 'scene')).toEqual(expected);
+    expect(seg(single, p, 'opts')).toEqual([]);
+  });
+
+  it('formatOverride replaces -f without duplicating it', () => {
+    const args = flatten(buildArgs({ ...single, formatOverride: '303+251' }, preset(), paths));
+    expect(args.filter((a) => a === '-f')).toHaveLength(1);
+    expect(args[args.indexOf('-f') + 1]).toBe('303+251');
+  });
+
+  it('formatOverride adds -f when the scene has none', () => {
+    expect(seg({ ...single, formatOverride: '22' }, preset('video-recode'), 'scene'))
+      .toEqual(['-f', '22', '--recode-video', 'mp4']);
+  });
+
+  it('uses the preset template, trimmed when asked', () => {
+    const p = preset('video-best', { outputTemplate: '%(uploader)s/%(title)s.%(ext)s', trimTitle: true });
+    expect(seg(single, p, 'mode')).toEqual(['-P', 'D:\\Videos', '-o', '%(uploader)s/%(title).200s.%(ext)s', '--no-playlist']);
+  });
+});
+
+describe('list sync', () => {
+  it('uses the fixed template, -i and the list archive', () => {
+    expect(seg(list, preset('video-best', { outputTemplate: '%(id)s.%(ext)s' }), 'mode')).toEqual([
+      '-P', 'D:\\Videos',
+      '-o', '%(uploader)s/%(title)s.%(ext)s',
+      '-i',
+      '--download-archive', 'C:\\Users\\u\\AppData\\Local\\dlp-studio\\archives\\l1.txt',
+    ]);
+  });
+
+  it('redownload drops the archive and never forces overwrites', () => {
+    const args = flatten(buildArgs({ ...list, redownload: true }, preset(), paths));
+    expect(args).not.toContain('--download-archive');
+    expect(args).not.toContain('--force-overwrites');
+    expect(args).toContain('-i');
+  });
+
+  it('never adds --no-playlist', () => {
+    expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--no-playlist');
+  });
+
+  it('trims the title in the fixed template', () => {
+    expect(seg(list, preset('video-best', { trimTitle: true }), 'mode')).toContain('%(uploader)s/%(title).200s.%(ext)s');
+  });
+});
+
+describe('options', () => {
+  it('defaults add nothing', () => {
+    expect(opts({})).toEqual([]);
+  });
+
+  it.each<[Partial<PresetOptions>, string[]]>([
+    [{ embedMetadata: true }, ['--embed-metadata']],
+    [{ embedThumbnail: true }, ['--embed-thumbnail']],
+    [{ embedChapters: true }, ['--embed-chapters']],
+    [{ embedSubs: true }, ['--embed-subs']],
+    [{ embedSubs: true, subLangs: 'en,zh-Hans', autoSubs: true }, ['--embed-subs', '--sub-langs', 'en,zh-Hans', '--write-auto-subs']],
+    [{ sponsorblockRemove: 'default' }, ['--sponsorblock-remove', 'default', '--force-keyframes-at-cuts']],
+    [{ splitChapters: true }, ['--split-chapters']],
+    [{ concurrentFragments: 4 }, ['-N', '4']],
+    [{ limitRate: '2.5M' }, ['--limit-rate', '2.5M']],
+    [{ impersonate: 'chrome:windows' }, ['--impersonate', 'chrome:windows']],
+    [{ hlsUseMpegts: true }, ['--hls-use-mpegts']],
+  ])('%o', (o, expected) => {
+    expect(opts(o)).toEqual(expected);
+  });
+
+  it('subLangs and autoSubs do nothing without embedSubs', () => {
+    expect(opts({ subLangs: 'en', autoSubs: true })).toEqual([]);
+  });
+});
+
+describe('validation', () => {
+  it.each(['example.com/v', '-o evil', 'file:///C:/x', ''])('rejects url %j', (url) => {
+    expect(() => buildArgs({ kind: 'single', url }, preset(), paths)).toThrow(/invalid url/);
+  });
+
+  it.each(['fast', '2MB', '-1', '1.M'])('rejects limitRate %j', (limitRate) => {
+    expect(() => opts({ limitRate })).toThrow(/limitRate/);
+  });
+
+  it.each([0, 17, 2.5, NaN])('rejects concurrentFragments %j', (concurrentFragments) => {
+    expect(() => opts({ concurrentFragments })).toThrow(/concurrentFragments/);
+  });
+});
+
+describe('flatten', () => {
+  it('concatenates segments in order', () => {
+    const segs = buildArgs(list, preset('music-compat', { embedMetadata: true }), paths);
+    expect(flatten(segs)).toEqual(segs.flatMap((s) => s.args));
+    expect(segs.map((s) => s.tag)).toEqual(['iso', 'io', 'scene', 'opts', 'mode', 'url']);
+  });
+});
