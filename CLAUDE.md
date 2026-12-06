@@ -27,10 +27,11 @@ npm run tauri info     # 环境检查
 - 取消下载必须用 Job Object 杀整棵进程树。只杀 yt-dlp 的 PID，ffmpeg 会继续跑。
 - 不加 `--encoding utf-8`，stdout 是 cp1252，中文会变乱码。
 - `--print` 隐含 `--quiet`，要同时加 `--progress --newline` 才有进度行。
-- Windows 下运行中的 yt-dlp.exe 被锁，更新只能在队列空闲时做。
+- 运行中的 exe 文件不能删除或覆盖，但它所在的目录可以改名，所以替换目录拦不住更新。「队列空闲才更新」靠 `run_job` 和 `deps_install` 的互斥检查保证。
 
 ## Docs
 
+- `docs/dev-setup.md`：新机器搭环境、装依赖、跑测试、看 mock
 - `docs/design.md`：功能、预设、流程、数据模型、边界情况
 - `docs/roadmap.md`：阶段和待办
 - `docs/adr/`：决策记录

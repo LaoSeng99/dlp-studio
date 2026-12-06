@@ -29,3 +29,6 @@ src-tauri/binaries/
 .env
 .env.*
 .claude/settings.local.json
+
+# Playwright MCP snapshots
+.playwright-mcp/
