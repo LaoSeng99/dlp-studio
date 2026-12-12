@@ -2,11 +2,6 @@ mod deps;
 mod paths;
 mod runner;
 
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
-
 fn migrations() -> Vec<tauri_plugin_sql::Migration> {
     vec![tauri_plugin_sql::Migration {
         version: 1,
@@ -39,7 +34,6 @@ pub fn run() {
         .manage(runner::Runner::default())
         .manage(deps::DepsState::default())
         .invoke_handler(tauri::generate_handler![
-            greet,
             paths::app_paths,
             runner::run_job,
             runner::cancel_job,

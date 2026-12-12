@@ -18,12 +18,12 @@ src-tauri/ Rust：进程、依赖、文件系统、窗口生命周期、SQLite �
 
 | 层 | 放什么 | 现有代码 |
 | --- | --- | --- |
-| core | 参数构建、输出解析、调度池、任务状态机、列表同步逻辑、规格组合校验、预设合并 | `src/args/*`、`src/runner/parse.ts`、`src/runner/pool.ts` |
-| platform | `invoke` 封装、数据库仓储（repository）、文件和窗口操作 | `src/runner/run.ts`、`src/deps/api.ts` |
+| core | 参数构建、输出解析、调度池、任务状态机、列表同步逻辑、规格组合校验、预设合并 | `src/core/args/*`、`src/core/runner/*`、`src/core/deps.ts` |
+| platform | `invoke` 封装、数据库仓储（repository）、文件和窗口操作 | `src/platform/tauri/{runner,deps}.ts` |
 | store | 各功能切片（slice）和跨切片的 actions | 无 |
 | ui | 外壳、页面、共享组件、动画 | 无 |
 
-现有文件在阶段 1 搬到新目录，只移动不改逻辑。
+现有文件已在阶段 1 搬到新目录，只移动不改逻辑。类型放在 `src/shared/`，分层由 `src/core/layering.test.ts` 检查。
 
 ## 2. 硬边界
 

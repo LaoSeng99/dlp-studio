@@ -1,5 +1,5 @@
+import type { RunEvent } from '../../shared/events';
 import type { Segment } from '../args/types';
-import { cancelJob, runJob, type RunEvent } from './run';
 
 export const DOWNLOAD_LIMIT = 2;
 export const PREFETCH_LIMIT = 3;
@@ -18,8 +18,8 @@ export interface PoolTask {
   onSettled?: (r: Settled) => void;
 }
 
-type RunFn = (id: string, segments: Segment[], onEvent: (ev: RunEvent) => void) => Promise<void>;
-type CancelFn = (id: string) => Promise<boolean>;
+export type RunFn = (id: string, segments: Segment[], onEvent: (ev: RunEvent) => void) => Promise<void>;
+export type CancelFn = (id: string) => Promise<boolean>;
 
 interface Entry {
   task: PoolTask;
@@ -48,10 +48,10 @@ export class Pool {
   private readonly run: RunFn;
   private readonly cancelFn: CancelFn;
 
-  constructor(limit: number, deps: { run?: RunFn; cancel?: CancelFn } = {}) {
+  constructor(limit: number, deps: { run: RunFn; cancel: CancelFn }) {
     this.limit = checkLimit(limit);
-    this.run = deps.run ?? ((id, segments, onEvent) => runJob(id, segments, onEvent));
-    this.cancelFn = deps.cancel ?? cancelJob;
+    this.run = deps.run;
+    this.cancelFn = deps.cancel;
   }
 
   get running(): number {

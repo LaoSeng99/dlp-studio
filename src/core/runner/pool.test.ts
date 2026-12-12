@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Segment } from '../args/types';
 import { Pool, type PoolTask, type Settled } from './pool';
-import type { RunEvent } from './run';
+import type { RunEvent } from '../../shared/events';
 
 const SEGS: Segment[] = [{ tag: 'url', args: ['https://example.com/v'] }];
 const flush = () => new Promise((r) => setTimeout(r, 0));
