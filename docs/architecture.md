@@ -1,0 +1,98 @@
+# 架构
+
+本文定大方向：分层、模块边界、数据流、持久化、测试方式和演进路线。组件拆分和每个阶段的实现步骤见 `docs/components.md`。选型理由见 ADR-0006。
+
+不做最小可用版本（MVP）。每个阶段直接按 `docs/ui/round2/hybrid.html` 的完整形态交付一块功能，做完就不再返工外观。
+
+## 1. 分层
+
+```
+ui/        页面和组件。只读 store，只调 actions
+store/     应用状态（zustand）。actions 编排 core 和 platform
+core/      纯 TS 业务逻辑。不依赖 React，也不依赖 Tauri
+platform/  后端接口层。tauri 实现 + fake 实现（浏览器里跑）
+src-tauri/ Rust：进程、依赖、文件系统、窗口生命周期、SQLite 迁移
+```
+
+依赖方向只能向下：`ui → store → core / platform`。`core` 和 `platform` 互不依赖。
+
+| 层 | 放什么 | 现有代码 |
+| --- | --- | --- |
+| core | 参数构建、输出解析、调度池、任务状态机、列表同步逻辑、规格组合校验、预设合并 | `src/args/*`、`src/runner/parse.ts`、`src/runner/pool.ts` |
+| platform | `invoke` 封装、数据库仓储（repository）、文件和窗口操作 | `src/runner/run.ts`、`src/deps/api.ts` |
+| store | 各功能切片（slice）和跨切片的 actions | 无 |
+| ui | 外壳、页面、共享组件、动画 | 无 |
+
+现有文件在阶段 1 搬到新目录，只移动不改逻辑。
+
+## 2. 硬边界
+
+- **业务留在 TS，Rust 保持薄（ADR-0001）。** Rust 只新增路径、全部取消、回收站、archive 读写和 SQLite 迁移注册（清单见 `docs/components.md` §4.3）。打开文件、拦截关窗、通知、选文件夹都用现成的 Tauri 插件或 JS API。凡是「判断」都放 TS。
+- **参数数组是唯一来源（ADR-0002）。** 预览、spawn 和历史记录里存的命令，都来自同一次 `buildArgs` 调用。
+- **依赖隔离（ADR-0003）。** 只有 `platform` 层知道 bin 路径。安装依赖前，store 先 `pause()` 两个池，等 `running === 0` 再装。
+- **ui 不直接调 platform。** 所有副作用都走 store 的 actions，这样 fake 后端和单测才能覆盖完整流程。
+
+## 3. 数据流
+
+### 3.1 下载任务
+
+```
+粘贴 → store.queue.add(url)
+     → core 校验、去重 → 生成 Task（queued）
+     → 预取池 enqueue `${id}:prefetch` → 元数据写进 Task.meta
+     → 下载池 enqueue `${id}` → onEvent → parseLine → 进度写进 progress 切片
+     → onSettled → core 判定结果 → Task 进 done / failed / cancelled → done 和 failed 写入 history
+```
+
+- 任务状态机在 `core/task.ts`。状态有 `queued`、`awaiting-format`、`running`、`done`、`failed`、`cancelled`。`running` 下面再分阶段：`download-video`、`download-audio`、`postprocess:<name>`。
+- 进度高频更新（每秒多次），所以单独放一个 store，每 100ms 合并写一次。只有卡片里显示数字的叶子组件订阅它。
+- 取消下载会连带取消它的预取。预取失败只影响显示（design §5.1）。
+
+### 3.2 队列不跨重启
+
+关掉 App 时，排队中和运行中的任务都写进历史，状态是 `interrupted`，在历史里归到「失败」。从历史里点重试，会用同一份参数重新入队，yt-dlp 会接着 `.part` 文件续传。v1 不做重启后自动恢复队列。用户主动取消的任务不写历史。
+
+启动时先调一次 `cancel_all`，结束上次 webview 遗留的进程（比如开发时 HMR 之后）。
+
+### 3.3 列表同步
+
+每个频道先跑一个 `-J --flat-playlist` 任务列出视频，再跑一个 `kind: 'list'` 下载任务。两个都进同一个下载池（design §5.3）。同步进度按列表聚合，由 `core/listSync.ts` 从各频道任务的状态算出来，不单独存。
+
+## 4. 持久化
+
+- SQLite 用 `tauri-plugin-sql`。迁移脚本在 Rust 侧注册，查询写在 TS 的仓储层（`platform/db/*`）。表结构以 design §6 为起点。
+- 数据库文件放在 `%LOCALAPPDATA%\dlp-studio\data.db`，和 bin、archives 同一个根目录。
+- 预设的 `opts_json` 读出来时先跟 `defaultOptions()` 合并，再交给 `buildArgs`。以后加新开关，旧数据不用迁移。
+- 设置也存 SQLite 的 `settings(key, value)` 表。store 启动时读一次，改动时写回。
+- archive 文件归 yt-dlp 管，App 只在「从 archive 移除」时改它（design §7）。
+
+## 5. 测试和预览
+
+| 层 | 怎么测 |
+| --- | --- |
+| core | vitest 单测，跟现在一样 |
+| store | vitest，注入 fake platform，测完整流程（粘贴 → 完成 → 历史） |
+| ui | 浏览器里跑 `npm run dev` + fake 后端，用 Playwright 截图对照 mock |
+| Rust | `cargo test`，跟现在一样 |
+| 端到端 | `npm run tauri dev` 用真实 yt-dlp 跑，素材只用 CC 授权内容（ADR-0004） |
+
+fake 后端是 `platform` 的第二套实现。它吐出真实格式的进度行和 `-J` 结果，模拟依赖安装，数据库用 sql.js 跑同一份迁移 SQL。用 `VITE_BACKEND=fake` 切换。这样 UI 的大部分工作不用开 Tauri 窗口，也能截图验收。
+
+## 6. 演进路线
+
+阶段按依赖顺序排，每个阶段都是一段能用、外观已定稿的完整功能。具体待办在 `docs/roadmap.md`。
+
+1. **地基**：目录重组、外壳（导航、皮肤、切页动画）、store、platform 双实现、SQLite 和设置
+2. **依赖、首次启动和设置页**：引导页、设置页（含组件卡）、更新提醒
+3. **下载队列**：粘贴入队、预取、卡片和分阶段进度、命令预览、写历史
+4. **规格选择**：粘贴后先选规格、规格弹层
+5. **列表**：列表 CRUD、同步、检查更新、重新下载
+6. **历史、预设、平台**：其余三个页面
+7. **打磨**：空状态、错误、离线、减少动画、退出确认
+8. **发布**：安装包、CI、README
+
+## 7. 失效边界
+
+- fake 后端和真实后端会慢慢不一致。每个阶段结束前，必须用真实 yt-dlp 跑一次端到端。
+- zustand 的按 id 订阅在几十个任务时没问题。上千条历史要用虚拟列表，不能靠订阅粒度。
+- 队列状态只在 webview 内存里。前端重载（开发时的 HMR）会丢掉排队中的任务。重载后的启动流程会用 `cancel_all` 结束正在跑的进程，`.part` 文件留着，以后可以续传。

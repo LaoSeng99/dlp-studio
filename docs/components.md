@@ -1,0 +1,577 @@
+# 组件与实现计划
+
+本文回答「怎么搭」。分层和阶段以 `docs/architecture.md` 为准，选型以 ADR-0006 为准。下文的「mock」都指 `docs/ui/round2/hybrid.html`。
+
+初稿由前端视角的设计评审写成，§7 记录架构上的裁定和仍待用户决定的事。
+
+## 0. 影响计划的现状
+
+1. `src/runner/pool.ts` 把 `./run` 的 `runJob`、`cancelJob` 当默认依赖，`run.ts` 又 import 了 `../args/build`。搬进 core / platform 后会互相依赖，所以搬家时要改两处：Pool 的 `run`、`cancel` 改为必须注入。`platform` 的 runner 只收 `string[]`，`flatten` 由 store 调用。
+2. `Job.single.formatOverride` 只替换 `-f`。规格弹层还要改 `--merge-output-format`，或者改成 `-x --audio-format`，所以要换成整段替换 scene（§5.5）。
+3. `tauri-plugin-sql` 默认把相对路径拼在 `app_config_dir()` 后面。传绝对路径能不能整体替换掉，要在阶段 1 的 spike A 实测。迁移按连接串原文注册，所以 Rust 和 TS 必须用同一个字符串。
+4. mock 的 `.card:hover` 用 `transform`（`hybrid.html:90`），会和 Motion `layout` 抢同一个属性。卡片要拆成两层：外层 `motion.div` 管 layout，内层 `.card` 管 hover。
+5. mock 的「进行中」和「已结束」是两个 `.grid`。React 的 key 只在同一个父节点下有效，卡片换区会重新挂载。解法见 §2.3。
+6. `src-tauri/tauri.conf.json` 还是模板配置（800×600、系统标题栏）。mock 是 1000×680、自绘标题栏，阶段 1 要改成 `decorations:false`。
+7. 「打开文件」「在文件夹中显示」用已装的 `tauri-plugin-opener`（`openPath`、`revealItemInDir`）。拦截关窗用 JS 的 `getCurrentWindow().onCloseRequested`。这两件都不用写 Rust。
+
+## 1. 目录结构
+
+```
+src/
+  main.tsx                    选 platform、建 store、挂 <App/>
+  shared/                     只放类型，core 和 platform 都能 import
+    events.ts                 RunEvent、DepEvent、Dep、Release、Installed、DepStatus
+    paths.ts                  AppPaths
+  core/                       纯 TS，不 import react、@tauri-apps、platform
+    args/                     ← src/args/*（阶段 4 把 formatOverride 换成 choice）
+      display.ts              quoteArg、previewSegments、diffArgs（给 flash 用）
+    runner/                   ← src/runner/parse.*、pool.*（Pool 去掉默认依赖）
+    task.ts stage.ts outcome.ts urls.ts meta.ts formats.ts listSync.ts
+    presetOptions.ts settings.ts deps.ts history.ts platforms.ts fmt.ts
+    layering.test.ts          扫 import，守住分层
+  platform/
+    types.ts                  Platform 接口（§4）
+    index.ts                  loadPlatform()：按 VITE_BACKEND 动态 import
+    sql/executor.ts           SqlExecutor（execute / select）
+    sql/repos/{settings,presets,lists,history}.ts   两套实现共用
+    tauri/                    runner（← src/runner/run.ts）、deps（← src/deps/api.ts）、db、shell、window、notify、dialog、archive、paths
+    fake/                     clock、runner、scripts、fixtures、deps、db（sql.js）、archive、shell、window、notify、dialog、seed
+  store/
+    index.ts                  createAppStore(platform) → { app, progress, pools }
+    context.tsx               StoreProvider、useApp、useProgress、useActions
+    progress.ts               独立的进度 store，100ms 合并写入
+    slices/{app,settings,deps,queue,picker,lists,history,presets,platforms,ui}.ts
+    effects.ts                状态变化后的副作用（写历史、通知、清进度）
+  ui/
+    styles/{tokens,global,keyframes}.css
+    motion/{easing.ts,Enter.tsx}
+    App.tsx                   MotionConfig reducedMotion="user" + AppShell
+    shell/ components/ pages/{queue,lists,history,presets,platforms,settings,setup}/
+src-tauri/
+  migrations/001_init.sql     Rust 用 include_str! 注册，fake 用 Vite ?raw 导入
+e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
+```
+
+删除 `src/App.tsx`、`src/App.css`、`src/assets/react.svg` 和 Rust 的 `greet`。
+
+新增依赖：`zustand`、`motion`、`@tauri-apps/plugin-sql`、`@tauri-apps/plugin-notification`、`@tauri-apps/plugin-dialog`。开发依赖：`sql.js`、`@playwright/test`。脚本：`"dev:fake": "vite --mode fake"`，配 `.env.fake` 写 `VITE_BACKEND=fake`。
+
+## 2. 组件树
+
+格式：组件 · mock 类名或函数 · 订阅或 props · 动画（style.md §3 的名字）。
+
+### 2.1 外壳
+
+| 组件 | mock | 订阅 / props | 动画 |
+| --- | --- | --- | --- |
+| App | — | — | `MotionConfig reducedMotion="user"`，满足 style.md §4 |
+| AppShell | `.win[data-skin]` `.blob` | `resolvedSkin`、`view==='setup'` 时隐藏 Nav | 换皮肤 300ms |
+| TitleBar | `.tb .logo .wc` | actions：minimize、toggleMaximize、requestClose | 无。整条 `data-tauri-drag-region` |
+| Nav | `nav .ni`，`setView` | `view`、进行中计数、列表忙碌、依赖更新状态 | hover 过渡 |
+| NavIndicator | `#navind`，`navInd()` | `view` | 导航指示条 380ms |
+| PageHost | `main#v-*`，`pageEnter()` | `view`，`key={view}` 重挂载 | 旧页直接消失 |
+| Enter | `pageEnter` 的块表 | `{i}` | 切页：420ms spring，间隔 35ms |
+| CommandSheet | `.sheet .code .legend` | `ui.sheet` | 底部面板 350ms |
+| ModalHost | `#modal` | `ui.modal` | 由 Modal 负责 |
+| Toast | `.toast` | `ui.toast` | 下落 10px + 淡入，1.7s 后消失 |
+
+全局键盘：Esc 调 `ui.escape()`，依次关面板、弹层、菜单（mock 第 1122 行）。
+
+### 2.2 下载队列（v-queue）
+
+- **QueueTop** `.top .bar.glass`：UrlInput `#url`、两组 Pills（种类、规格）、GoButton `.go`
+- **SubBar** `.subbar`：预设说明 `#pdesc`、Toggle「粘贴后先选规格」（阶段 4 接线）、CmdPill `#cmdbtn`
+- **SyncBar** `.syncbar`：订阅 `aggregateList` 的结果，`fade`
+- **QueueGrid** `.scroll .sec .grid`：`useShallow(selectQueueSections)` 只拿两个 id 数组
+  - **TaskCard** `.card.glass`（`React.memo`，订阅 `tasks[id]`）：入队 `rise`、移除滑出、换区 FLIP
+    - **CardThumb** `.thumb .ph .loading .chip .dur .fetch`：扫光 `sh`、转圈 `spin`、封面 `fade`
+      - **ProgressOverlay** `.big .lab .shimmer`：订阅进度 store 的 percent。下载阶段数字直接更新，后处理阶段扫光
+      - **StatusBadge** `.badge`：完成 `pop`，错误不动
+    - **CardInfo** `.info .t .sub`：元数据到达时标题淡入
+    - **Timeline** `.tl .dot`，`timeline()`：当前节点 `pulse`
+    - **CardFoot / CardStats**：速度和剩余时间，订阅进度 store，selector 只取两个字段
+
+### 2.3 队列页的动画做法
+
+- **一个网格放两个分区。** 分区标题作为网格子项，设 `grid-column:1/-1`。卡片从「进行中」到「已结束」只是同一父节点下换位置，`layout` 直接做 FLIP，`rise` 不会重播。
+- **移除**用 `AnimatePresence mode="popLayout"`，退出 `{opacity:0, x:40}`，180ms ease-in。补位延迟 140ms，只在 `layoutCause==='remove'` 时加。这个字段和删除写在同一次 `setState` 里。
+- **Motion `layout` 不支持按距离定时长。** 固定为 320ms `std`，style.md 要补一句说明。
+
+### 2.4 列表（v-lists）
+
+- ListTabs `.lp-tabs .ltab`、ListHead `.lhead`（含「重新下载」Checkbox `.chk`）、RedownloadWarn `.warn`
+- ChannelsHeader `.sec .addch`、ChannelGrid `#gch`
+  - **ChannelCard** `.card.ch .banner .stats .chbar .chst`，`chCard()`：进度条宽度 200ms 过渡，没有百分比时 `ind`
+- **NewListModal** `.modal.nl`：草稿是组件本地 state，校验调 `validateNewList`，选文件夹调 `ui.pickFolder()`
+
+### 2.5 历史（v-history）
+
+- HistoryBar `.hbar`：SearchBox、两个 Seg（状态、来源）、计数
+- HistoryBody：`groupByDay` 的结果。删除用 AnimatePresence 加 layout 补位
+  - DayGroup `.sec .hlist` → **HistoryRow** `.hr`，`hRow()` → **Menu** `.hmenu`（靠近底部时向上弹）
+
+### 2.6 预设（v-presets）
+
+- PresetList `.plist .pli`：内置组和我的组
+- PresetEditor `.peditor`：OptToggle、OptStepper、OptSelect、OptText、OptLater（`.opt2.dis`）
+- CommandPreview `compact` 形态 `.pe-cmd`：刚变的参数 `flash`，由 `diffArgs` 决定
+
+### 2.7 平台、设置、首次启动
+
+- **PlatformsPage**：SearchBox、`.pnote`、LetterPanel `.ppanel`、LetterRail `.rail`。数字开头的解析器归到 `#`
+- **SettingsPage** `.set .setcard`：下载卡（两个 Stepper、视频和音乐两个目录、完成通知）、外观卡、组件卡（DepRow ×3、检查更新）、隐私卡
+- **SetupPage** `.setup .tiles`：DepTile + Ring（`stroke-dashoffset` 300ms）、「开始使用」
+
+### 2.8 规格弹层（阶段 4）
+
+FormatPicker `.modal .mtabs .mbody .mfoot`。草稿是本地 state，打开、应用、关闭走 `picker.*` actions。子组件：RecGrid `.recs`、StreamColumns `.cols .fr`、OptRowSeg `.seg2`（WebM 不可选时 disabled）、Explain、Warn `.mwarn`、Footer `.sum`。
+
+### 2.9 共享组件
+
+| 组件 | mock | 用在哪里 |
+| --- | --- | --- |
+| CardShell（外层 motion.div + 内层 `.card`） | `.card` | TaskCard、ChannelCard |
+| Pills | `.pills` | 队列顶栏 |
+| Seg | `.seg2` | 历史筛选、规格弹层、设置 |
+| Toggle | `.toggle-pill` | 队列、预设、设置 |
+| Checkbox | `.chk` | 列表头 |
+| Stepper | `.stepper` | 预设、设置 |
+| OptRow | `.opt2` | 预设、设置 |
+| Button / IconButton | `.go .pb .cb .pill` | 全部 |
+| Modal | `.modal-bg .modal` | 规格弹层、新建列表、退出确认 |
+| Sheet | `.sheet` | 队列命令、列表命令 |
+| Menu | `.hmenu` | 历史 |
+| Toast | `.toast` | 全局 |
+| CommandPreview（sheet / inline / compact） | `.code` `.nlcmd` `.pe-cmd` | Sheet、新建列表、预设 |
+| SearchBox | `.srch` | 历史、平台 |
+| SectionHeader | `.sec` | 队列、列表、历史 |
+| Spinner | `.mini` | 卡片、列表 tab、导航、SyncBar |
+| Chip / Tag | `.chip2` `.tag` | 列表头、历史、规格弹层 |
+| EmptyState | `.pempty` `.empty-sec` | 历史、平台、列表 |
+| Thumb | `.thumb .hth .mth .banner` | 队列、历史、弹层、列表 |
+| Icon | `I.*` | 全部 |
+
+CommandPreview 上色：`iso` 虚线框，`scene` 和 `opts` 强调色，列表任务的 `mode` 绿色，`url` 紫色。
+
+## 3. store 设计
+
+### 3.1 组织方式
+
+- `createAppStore(platform)` 返回 `{ app, progress, pools: { download, prefetch } }`。用 vanilla `createStore`，通过 context 注入。测试时每个用例新建一个，注入 fake platform。
+- **进度是独立的 store，不是 app store 的切片。** zustand 每次 `setState` 都会跑一遍所有订阅者的 selector。进度每秒十几次，放进 app store，历史页、导航这些 selector 都会被白跑。
+- Pool 的回调在 React 外面，直接调 `app.setState` 和 `progressSink.push`。
+
+### 3.2 切片
+
+```ts
+interface AppSlice { boot: 'booting'|'ready'|'error'; view: View; paths: AppPaths|null;
+  bootstrap(): Promise<void>; setView(v: View): void; minimize(): void; toggleMaximize(): void; requestClose(): Promise<void> }
+
+interface Settings { downloadLimit: number; prefetchLimit: number; videoDir: string; musicDir: string;
+  notifyOnDone: boolean; skin: 'dark'|'warm'|'neutral'|'system'; prefetch: boolean;
+  pickFirst: boolean; queueKind: 'video'|'music'; queueQual: 'compat'|'best'; lastDepsCheck: number|null }
+interface SettingsSlice { settings: Settings; resolvedSkin: 'dark'|'warm'|'neutral';
+  updateSettings(patch: Partial<Settings>): void }        // 改并发数时调 pool.setLimit
+
+interface DepsSlice { deps: Record<Dep, { status: DepStatus|null; latest: Release|null; tile: TileState }>;
+  updateState: 'unknown'|'latest'|'available'|'blocked';
+  installMissing(): Promise<void>; retry(dep: Dep): Promise<void>; checkUpdates(): Promise<void>; update(dep: Dep): Promise<void> }
+
+interface QueueSlice { tasks: Record<string, Task>; order: string[]; draftUrl: string;
+  counters: { running: number; prefetching: number }; layoutCause: 'remove'|'reorder';
+  addFromText(text: string): void; submitDraft(): void; cancel(id: string): void; retry(id: string): void;
+  clearFinished(): void; openFile(id: string): void; revealFile(id: string): void }
+
+interface PickerSlice { picker: { taskId: string }|null; open(id: string): void; apply(c: FormatChoice): void; close(): void }
+
+interface ListsSlice { lists: Record<string, List>; listOrder: string[]; currentListId: string|null;
+  channels: Record<string, Channel>; runs: Record<string, ChannelRun>;
+  createList(d: NewListDraft): Promise<void>; addChannel(url: string): void; check(chIds: string[]): void;
+  sync(chIds: string[]): void; stop(chId: string): void; setRedownload(listId: string, on: boolean): void }
+
+interface HistorySlice { rows: Record<number, HistoryRow>; ids: number[]; filter: HistoryFilter; menuId: number|null;
+  load(): Promise<void>; setFilter(f: Partial<HistoryFilter>): void; act(id: number, a: HistoryAction): Promise<void> }
+
+interface PresetsSlice { presets: Record<string, Preset>; userOrder: string[]; selectedId: string;
+  select(id: string): void; duplicate(id: string): void; patchOptions(id: string, p: Partial<PresetOptions>): void;
+  rename(id: string, name: string): void; remove(id: string): void }
+
+interface PlatformsSlice { platforms: { state: 'idle'|'loading'|'ok'|'error'; version: string|null; names: string[] };
+  query: string; loadPlatforms(): Promise<void> }
+
+interface UiSlice { toast: { id: number; text: string }|null; sheet: SheetState|null; modal: ModalKind|null;
+  showToast(t: string): void; openSheet(s: SheetState): void; closeSheet(): void; escape(): void;
+  pickFolder(initial?: string): Promise<string|null> }
+
+// 进度 store
+interface ProgressState { byId: Record<string, ProgressSnap> }
+interface ProgressSnap { percent: number|null; downloaded: number|null; total: number|null;
+  speed: number|null; eta: number|null; pct?: number }
+```
+
+`progressSink.push(id, snap)` 先放进一个 Map，每 100ms 合并写一次。不用 `requestAnimationFrame`，因为窗口最小化时 WebView2 会暂停它。任务 settle 时立刻 flush，然后删掉这个 id。
+
+### 3.3 只让那一张卡片重渲染
+
+1. 网格订阅 `useShallow(selectQueueSections)`，只拿 id 数组。任务状态变了，数组不变，网格不渲染。
+2. TaskCard（`React.memo`）订阅 `tasks[id]`。Task 对象只在低频事件时换引用：开始、阶段切换、元数据、文件、结束。进度行不碰 Task。
+3. ProgressOverlay 和 CardStats 订阅进度 store 的具体字段。每 100ms 只有这两个叶子重渲染。
+4. 「排队 #n」用 `useQueuePosition(id)` 返回一个数字，只有序号变了的卡片才重渲染。
+
+### 3.4 `queue.addFromText` 的编排
+
+1. `extractUrls(text)` 拿到 `{urls, ignored}`。
+2. 每个 url 先 `findDuplicate`。重复就 toast「这个链接已经在队列里了」。
+3. `createTask` + `planStages(sceneArgs)`，写进 `tasks` 和 `order`。
+4. 开了预取，或者开了「先选规格」时，往预取池 enqueue `${id}:prefetch`。exit 时用 `meta.fromJson` 解析 stdout，dispatch `meta`，解析失败 dispatch `meta-failed`。
+5. 往下载池 enqueue `${id}`。`awaiting-format` 的任务 enqueue 后立刻 `hold`。
+   - `onStart`：dispatch `start`，带上这次的 segments。
+   - `onEvent`：`parseLine` 后按类型处理。progress 写进 progressSink，再用 `inferStage` 判断，阶段变了才 dispatch。postprocess 和 file 各自 dispatch。stderr 只保留最后 20 行。
+   - `onSettled`：flush 进度，dispatch `settled`，再跑 `runEffects(prev, next)`。
+6. Pool 新增 `onChange` 回调，用来更新 `counters` 和实现 `waitIdle()`。
+
+`dispatch` 很薄：`reduceTask` 返回同一个引用就不 `set`。
+
+### 3.5 状态机在 core，副作用在 store
+
+- `reduceTask` 是纯函数。非法事件原样返回同一个引用，不抛错。
+- `effects.ts` 比较前后的 status：进入 done 或 failed 时写历史，done 且开了通知时发通知。进入 cancelled 时连带取消 `${id}:prefetch`，settle 之后才 toast「已取消，相关进程已全部结束」。cancelled 不写历史（§7）。
+- 取消在 UI 上是乐观的：`queue.cancel` 先把 id 移出 `order`，卡片立刻播退出动画。Task 留在 `tasks` 里直到 settle。
+- 更新依赖的顺序：两个池 `pause()` → `await waitIdle()` → `install` → finally 里 `resume()`。
+
+## 4. platform 接口
+
+```ts
+export interface Platform {
+  kind: 'tauri' | 'fake';
+  paths(): Promise<AppPaths>;                 // root、bin、cache、archives、db、dbUrl
+  runner: RunnerApi; deps: DepsApi; db: Repos; archive: ArchiveApi;
+  shell: ShellApi; win: WindowApi; notify: NotifyApi; dialog: DialogApi;
+}
+export interface RunnerApi {
+  run(id: string, args: string[], onEvent: (ev: RunEvent) => void): Promise<void>;
+  cancel(id: string): Promise<boolean>;
+  cancelAll(): Promise<number>;               // 启动时和退出时调用
+}
+export interface DepsApi {
+  status(): Promise<DepStatus[]>;
+  install(dep: Dep, onEvent: (ev: DepEvent) => void): Promise<Release>;
+  latest(dep: Dep): Promise<Release>;
+}
+export interface Repos { settings: SettingsRepo; presets: PresetsRepo; lists: ListsRepo; history: HistoryRepo }
+export interface SettingsRepo { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
+export interface PresetsRepo { list(): Promise<PresetRow[]>; upsert(r: PresetRow): Promise<void>; remove(id: string): Promise<void> }
+export interface ListsRepo {
+  list(): Promise<{ lists: ListRow[]; items: ListItemRow[] }>;
+  create(l: ListRow, items: ListItemRow[]): Promise<void>;
+  update(id: string, patch: Partial<ListRow>): Promise<void>;
+  addItem(it: ListItemRow): Promise<void>;
+  updateItem(id: string, patch: Partial<ListItemRow>): Promise<void>;
+}
+export interface HistoryRepo {
+  insert(r: NewHistoryRow): Promise<number>; insertMany(rs: NewHistoryRow[]): Promise<void>;
+  query(f: { status?: 'ok'|'err'; source?: 'manual'|'list'; q?: string; limit: number }): Promise<HistoryRowDb[]>;
+  remove(id: number): Promise<void>;
+}
+export interface ArchiveApi { read(listId: string): Promise<string[]>; removeLines(listId: string, lines: string[]): Promise<number> }
+export interface ShellApi { openPath(p: string): Promise<void>; revealInFolder(p: string): Promise<void>; trash(paths: string[]): Promise<void> }
+export interface WindowApi {
+  minimize(): Promise<void>; toggleMaximize(): Promise<void>; destroy(): Promise<void>;
+  onCloseRequested(h: () => Promise<boolean>): () => void;   // 返回 true 表示允许关闭
+}
+export interface NotifyApi { notify(title: string, body: string): Promise<void> }
+export interface DialogApi { pickFolder(initial?: string): Promise<string | null> }
+```
+
+- 仓储只依赖 `SqlExecutor`，tauri 和 fake 共用一份代码。`opts_json` 原样返回，和默认值合并由 core 的 `mergeOptions` 做。
+- 剪贴板不经过 platform。粘贴读 DOM `paste` 事件的 `clipboardData`，复制用 `navigator.clipboard.writeText`。
+
+### 4.1 tauri 实现
+
+- runner、deps：搬现有代码，加 `cancel_all`。
+- db：`Database.load(paths.dbUrl)`，`dbUrl` 只由 Rust 的 `app_paths` 产出。
+- shell：`openPath`、`revealItemInDir` 用 opener 插件，capability 加 `opener:allow-open-path`、`opener:allow-reveal-item-in-dir`，scope 是 `**`（输出目录由用户选）。`trash` 调 Rust。
+- win 用 `getCurrentWindow()`，notify 用 `plugin-notification`，dialog 用 `plugin-dialog` 的 `open({directory:true})`。
+
+### 4.2 fake 实现
+
+- **runner 吐原始文本行**，让真实的 `parseLine` 和 `inferStage` 跑一遍。
+  - 参数里没有 `--ignore-config` 或 `--encoding utf-8` 就 reject，等于在测试里强制执行 ADR-0003。
+  - 按参数分流：`-J --flat-playlist` 返回频道 JSON，`-J` 返回合成的视频 JSON（`formats` 照 mock 的 VS/AS，封面是 mock `scene()` 的 SVG 渐变），`--list-extractors` 返回合成的平台名，其余走下载脚本。
+  - 下载脚本：有 `-x` 时是音频流 + ExtractAudio。没有时是视频流 + 音频流 + Merger。最后输出 `DLPFILE|`。
+  - URL 里带 `members-only`、`removed`、`slow` 时分别模拟要求登录、频道不存在、低速。
+  - cancel 时清掉计时器，发 `{type:'exit', code:1, cancelled:true}`。计时用注入的 `clock`，vitest 里用 fake timers。
+- **deps**：`fresh` 场景三个都缺，`setup-error` 场景 deno 在 23% 时报网络超时。
+- **db**：sql.js 跑同一份 `migrations/001_init.sql`，内存库。
+- **archive**：内存 Map，和 runner 共享。
+- **shell、win、notify、dialog**：只记录调用。
+- **seed**：读 `?scenario=queue|lists-sync|history|picker-diy|setup…`，把 store 摆成 mock 的样子，只给截图用。
+
+### 4.3 Rust 侧新增
+
+| 项 | 职责 |
+| --- | --- |
+| `app_paths` | 返回各目录的绝对路径和 `dbUrl` |
+| `cancel_all` | 关闭 Runner 里所有 job，返回数量 |
+| `trash_paths(paths)` | 移到回收站（`trash` crate）。只收已存在的绝对路径 |
+| `archive_read(list_id)` | 读 archive 的所有行。`list_id` 必须匹配 `^[a-z0-9_-]+$` |
+| `archive_remove(list_id, lines)` | 删掉完全相同的行，写临时文件再改名替换 |
+| 迁移注册 | `include_str!("../migrations/001_init.sql")`，用 `app_paths` 的同一个 `dbUrl` |
+| 插件 | `tauri-plugin-sql`（sqlite）、`tauri-plugin-notification`、`tauri-plugin-dialog` |
+
+### 4.4 迁移 001 在 design §6 上补的列
+
+| 表 | 补什么 | 为什么 |
+| --- | --- | --- |
+| `history` | `kind`、`status`（done / failed / interrupted）、`error`、`args_json`、`extractor`、`video_id`、`host`、`thumbnail` | 重试要用同一份参数。从 archive 移除时要拼出 archive 行 |
+| `lists` | `redownload_next`、`last_synced_at` | |
+| `list_items` | `name`、`thumbnail`、`total`、`recorded`、`last_synced_at` | 频道卡片的统计要跨重启 |
+| `presets` | 只存「我的」预设，去掉 `builtin` 列 | 内置预设由代码生成，以后改内置预设不用迁移数据 |
+
+## 5. core 新模块
+
+### 5.1 `core/task.ts`
+
+```ts
+export type TaskStatus = 'queued'|'awaiting-format'|'running'|'done'|'failed'|'cancelled';
+export type Stage = { kind:'starting' } | { kind:'download'; stream:'video'|'audio'|'av' } | { kind:'postprocess'; name:string };
+export interface Task { id; url; host; presetId; choice: FormatChoice|null; kind:'video'|'music';
+  status: TaskStatus; stage: Stage|null; plan: StagePlan;
+  meta: { state:'pending'|'ok'|'failed'|'off'; title?; durationSec?; sizeBytes?; sizeApprox?: boolean; uploader?; thumbnail?; extractor?; videoId?; formats?: StreamSet };
+  segments: Segment[]|null; files: string[]; error: string|null; stderrTail: string[];
+  addedAt: number; startedAt?: number; finishedAt?: number }
+export type TaskEvent = {type:'start';segments;at} | {type:'stage';stage} | {type:'file';path} | {type:'stderr';line}
+  | {type:'meta';meta;source:'prefetch'|'download'} | {type:'meta-failed'} | {type:'choose';choice;plan}
+  | {type:'settled';settled:Settled;at};
+export function createTask(i: { id; url; presetId; kind; pickFirst: boolean; prefetch: boolean; plan; now }): Task;
+export function reduceTask(t: Task, ev: TaskEvent): Task;
+```
+
+要测的边界：
+- 结果判定：cancelled 之后再来 settled 就忽略。`removed` 判为 cancelled。exit 0 加 `cancelled:true` 判为 cancelled。exit 非 0 判为 failed，error 来自 `humanizeError`。`error`（spawn 失败）判为 failed。exit 0 但没有 DLPFILE（文件已存在）判为 done，阶段 3 的 spike 要确认这种情况。
+- 元数据按字段「谁先到用谁」，后到的不覆盖。任务结束后才到的元数据也写入。
+- `choose` 只在 queued 或 awaiting-format 下生效，会把 awaiting-format 变成 queued。
+- 阶段只往前走。
+
+`core/outcome.ts` 的 `humanizeError(lines)`：把要求登录、视频不可用、网络错误、地区限制、片段下载不到映射成中文。单独一行的 `ERROR: ` 要和下一行拼起来（`docs/spikes/retry-fragments.md` #3）。匹配不上就显示最后一行 `ERROR:`。
+
+重试和片段缺失（`docs/spikes/retry-fragments.md`）：
+- `parse.ts` 新增 `{kind:'retry'; fragment: number|null; attempt: number; max: number}` 和 `{kind:'fragment-skip'; index: number}`。两类行都可能出现在 stdout，解析不分流。
+- Task 新增 `retry: {fragment, attempt, max}|null`（下一条进度行到来时清空）和 `skippedFragments: number[]`。
+- 片段策略（用户已定）：普通下载带 `--abort-on-unavailable-fragments`。因为片段中止而失败时，store 的 effects 自动重新入队，用同一份参数续传，最多 3 次，间隔 30 秒、2 分钟、5 分钟。Task 加 `autoRetry: {round, at}|null`，卡片显示倒计时。3 次都失败后，换成去掉这个参数的跳过模式再入队一次。
+- 下载后检查：跳过过片段，或者用了 ffmpeg 下载器的任务，进入 `running` 下的 `verifying` 阶段，跑 `ffprobe -v error -show_entries format=duration`。打不开就判 failed（「缺的是关键片段，文件打不开」）。能打开就判 done，带 `incomplete: true`。如果时长比 `-J` 的 `duration` 短 2 秒以上，也标 incomplete。
+- 签名链接（`docs/spikes/retry-fragments.md` 「带签名 token 的链接」）：`humanizeError` 把 401、403、410 归成 `denied`，effects 遇到 `denied` 不自动重试。直链任务（通用提取器）的 `-o` 用 `%(title)s-<hash8>.%(ext)s`，hash 由 core 的 `urls.ts` 按主机加路径算（不含查询参数）。新增 `queue.replaceUrl(id, url)`：换链接后沿用原来的 `-o`，重新入队。
+- 显示层 `core/args/display.ts` 加 `maskQuery(url)`。卡片、历史、命令预览用它，复制和实际参数不用。
+- Rust 的 `Tool` 枚举加 `Ffprobe` 和 `Ffmpeg`（`runner.rs:36`），路径和 yt-dlp 一样，只来自 bin 目录。
+- 伪装分片和时间戳（`docs/spikes/disguised-hls.md`）：`verifying` 阶段的 ffprobe 同时读 `format_name` 和 `duration`。容器是 `mpegts` 但扩展名不是 `.ts`，或者时长超过预期 1.5 倍，就跑 `ffmpeg -f mpegts -i <in> -c copy <out>` 修复，然后再检查一次。修复命令和 yt-dlp 的命令一样，显示在卡片的命令面板里（硬规则 1 的精神：执行了什么都给用户看）。预期时长取 `-J` 的 `duration`，没有就累加 EXTINF（待阶段 3 spike 确认）。
+- `buildArgs`：`opts.hlsUseMpegts` 只在直播任务里输出，点播任务即使预设打开了也不加。build.test 补一条用例。
+- 并发分片在 Windows 上报 `.part-FragN` 找不到（用户遇到过，没复现）：`humanizeError` 识别出来以后，自动用 `-N 1` 续传重试一次。
+
+### 5.2 `core/stage.ts`
+
+```ts
+export type Node = 'start'|'video'|'audio'|'av'|'pp'|'done';
+export interface StagePlan { nodes: Node[]; ppLabel: string }
+export function planStages(sceneArgs: string[], requested?: RequestedFormat[]): StagePlan;
+export function inferStage(prev: Stage|null, line: ParsedLine, ctx: { plan: StagePlan; requested?: RequestedFormat[]; seenFiles: string[] }): Stage|null;
+export function postprocessLabel(name: string): string;  // Merger→合并 ExtractAudio→转换 FFmpegMetadata→写元数据 EmbedThumbnail→嵌入封面 MoveFiles→收尾 …
+export function timelineState(plan: StagePlan, stage: Stage|null, status: TaskStatus): { cur: number; past: number; error: boolean };
+```
+
+要测的边界：
+- 区分视频流和音频流时，先用 `.f<id>.` 去 `requested` 里查 vcodec。没有 `requested` 时，第一个文件算视频，第二个算音频。
+- 单文件格式只有一个 `av` 节点。有 `-x` 时只有一个音频节点。
+- `percent` 为 null 的进度行。
+- 多个后处理器先后出现：阶段停在 pp，只换标签。
+- 字幕、封面这类第三个文件不新增阶段。
+
+### 5.3 `core/urls.ts`
+
+`extractUrls(text)`、`normalizeUrl(u)`（trim、host 转小写、去掉 fragment）、`findDuplicate(url, tasks)`、`hostOf(u)`。
+
+要测的边界：CRLF、首尾空白、同一次粘贴里的重复、非 http(s) 行计入 ignored。没完成的任务都算重复，失败的任务只能点「重试」。带 `list=` 的链接原样保留。
+
+### 5.4 `core/listSync.ts`
+
+```ts
+export type ChannelPhase = 'idle'|'wait'|'list'|'dl'|'done'|'checked'|'error';
+export interface ChannelRun { phase; mode:'check'|'sync'; redownload: boolean; i: number; n: number; current?: string;
+  result?: { added: number; skipped: number; failed: number }; error?: string; fresh?: number }
+export function parseFlatPlaylist(json: unknown): { name: string|null; thumbnail: string|null; entries: { id; extractor; title }[] };
+export const archiveKey: (extractor: string, id: string) => string;
+export function countAgainstArchive(entries, archiveLines: string[]): { total: number; recorded: number; fresh: number };
+export function reduceChannel(r: ChannelRun, ev: ChannelEvent): ChannelRun;
+export function aggregateList(chIds: string[], runs: Record<string, ChannelRun>): { busy: boolean; current: { chId; phase; i; n } | null };
+export function shouldClearRedownload(list, chIds, runs): boolean;
+export function validateNewList(d: { name; presetBase; dir; dirTouched; urls: string }, existingNames: string[], roots: { video; music }):
+  { problem: string|null; dir: string; urls: string[]; ignored: number };
+```
+
+要测的边界：
+- 空频道。archive 行有 CRLF、多余空格或其他提取器的行。
+- 勾了「重新下载」时 `n = total`。
+- 同步中途停止：回到 idle，不清除「重新下载」。
+- 一个频道出错，不影响其他频道的聚合。`-i` 下单个视频失败计入 failed。
+- 新建列表：名字 trim 后判重，目录在用户手动改之前跟着名字变，音乐预设用音乐根目录。
+
+### 5.5 `core/formats.ts`（design §5.2）
+
+```ts
+export interface VideoStream { id; height; codec: 'avc1'|'vp9'|'av01'|'other'; label; sizeBytes: number|null; tags: Tag[] }
+export interface AudioStream { id; codec: 'opus'|'aac'|'other'; kbps; sizeBytes: number|null; tags: Tag[] }
+export type Container = 'mp4'|'mkv'|'webm'; export type AudioOut = 'keep'|'m4a'|'mp3'|'flac'|'opus';
+export interface FormatChoice { video: string|null; audio: string; container: Container; audioOut: AudioOut; rec: number; label: string }
+export function streamsFromFormats(formats: unknown[], durationSec?: number): { video: VideoStream[]; audio: AudioStream[] };
+export function recommend(s): [FormatChoice|null, FormatChoice|null, FormatChoice|null, FormatChoice|null];
+export function containerAllowed(v: VideoStream|null, a: AudioStream): Record<Container, boolean>;
+export function coerceContainer(c: FormatChoice, v, a): Container;
+export function comboWarning(c: FormatChoice, v, a): string|null;
+export function estimateSize(c, v, a): number|null;
+export function choiceToSceneArgs(c: FormatChoice): string[];   // 等价于 mock 的 pickArgs
+export function defaultRec(presetBase: SceneId): number;
+```
+
+`args/build.ts` 的 `Job.single.formatOverride?: string` 换成 `choice?: FormatChoice`，有 choice 时 scene 段整段替换。build.test 补两条：music-compat 选 keep 后没有 `--audio-format`。video-compat 选 mkv 后合并格式是 mkv。
+
+要测的边界：过滤 storyboard（vcodec 和 acodec 都是 none）。只有音视频合一格式时 `recommend` 返回 null。`filesize` 为 null 时依次用 `filesize_approx`、`tbr × 时长`。选「不要视频」时忽略封装。
+
+### 5.6 `core/presetOptions.ts`
+
+`mergeOptions(raw)`、`validateOptions(o)`、`duplicatePreset(p, id)`（名字改成「我的 · <原名>」）、`OUTPUT_TEMPLATES`、`presetFromRow`、`presetToRow`。
+
+要测的边界：`opts_json` 是 null、非法 JSON 或数组。未知的键直接丢掉。类型不对的字段用默认值。`concurrentFragments` 是 0、17 或 2.5 时用默认值。`limitRate` 是 `5M` 或 `5MB`。`base` 不认识时回退到 video-compat。
+
+### 5.7 其他
+
+- `core/history.ts`：`filterRows`、`groupByDay`、`timeLabel`、`historyMenu`（规则照 design §7 和 mock 第 1021–1025 行）
+- `core/platforms.ts`：`parseExtractors`（去掉 `(CURRENTLY BROKEN)` 之类的标注）、`groupByInitial`（数字开头的归到 `#`）
+- `core/deps.ts`：`hasUpdate`、`tileReducer`
+- `core/fmt.ts`：字节、速度、剩余时间、时长的格式化
+
+## 6. 分阶段实现步骤（一步一个 commit）
+
+验证方式的缩写：**V** 是 vitest。**F** 是 `npm run dev:fake` 加 Playwright 并排截图，app 用 `?scenario=…`，mock 用 `#view-skin`，两边都冻结动画。**T** 是 `npm run tauri dev` 真跑。
+
+mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人看，看过以后把 app 的截图存成 `toHaveScreenshot` 基线。
+
+### 阶段 1：地基
+
+1. **spike A：plugin-sql 自定义路径。** 加 plugin-sql，写 `app_paths` 和只有 settings 表的迁移，用绝对路径的 `dbUrl` 注册并 load。T：`%LOCALAPPDATA%\dlp-studio\data.db` 生成了，`_sqlx_migrations` 有一行。重启后迁移不重复执行。查 `%APPDATA%` 下有没有多出空目录。结论写回 ADR-0006。如果失败，退路是用 `app_local_data_dir`。
+2. **spike B：Motion `layout` 的帧率。** dev-only 的 `?bench=flip` 页：40 张 `.glass` 卡片每秒随机重排，同时 4 张卡片每 100ms 更新进度。用 rAF 记录帧间隔，对比开关 `backdrop-filter`、Motion 和手写 FLIP 四组。判定线是 p95 < 20ms，结论写回 ADR-0006。
+3. **搬家。** `git mv` 到 core、platform、shared。Pool 去掉默认依赖，`platform/tauri/runner` 只收 `string[]`，删掉模板文件，加 `core/layering.test.ts`。V、`npx tsc --noEmit`、`cargo test --lib` 都要通过。
+4. **platform 接口和双实现骨架。** tauri 包住现有的 runner 和 deps。fake 实现下载脚本和 deps。加 `loadPlatform()`、`.env.fake`、`dev:fake`。V：fake 脚本经过 `parseLine` 能得到 progress、postprocess、file 三类事件，缺隔离参数时 reject。`npm run build` 后 dist 里不能有 `sql-wasm` 和 `fake/`。
+5. **迁移 001 全表和设置仓储。** `SqlExecutor`、tauri 和 sql.js 两套实现、settings 仓储、`core/settings.ts`。V：在 sql.js 上跑同一份迁移。
+6. **样式基础。** `tokens.css`、`global.css`、`keyframes.css`（带 reduced-motion）、`easing.ts`。窗口改成 1000×680、`decorations:false`，capabilities 加窗口权限。T。
+7. **store 骨架。** `createAppStore`、context、app 切片（启动顺序：paths → cancelAll → 读设置 → 读依赖状态 → 决定进 setup 还是 queue）、settings、ui、进度 store，两个 Pool。V：改设置会落库，进度合并写入在 fake timers 下每 100ms 只通知一次。
+8. **外壳。** AppShell、TitleBar、Nav、NavIndicator、PageHost + Enter、Toast、皮肤切换、7 个空页面，引入 Playwright。F：三套皮肤对照 mock 的 `#queue-dark`、`#queue-warm`、`#queue-neutral`。
+9. **端到端。** T：窗口能拖动、能关，db 文件存在，用 dev-only 的 `window.__dlp.run(['--version'])` 确认 run_job 还是通的。
+
+### 阶段 2：依赖、首次启动和设置页
+
+1. core `deps.ts`：tile reducer 和 `hasUpdate`。V。
+2. Pool 加 `onChange`，store 加 `waitIdle()` 和 `counters`。V。
+3. deps 切片：缺依赖就进 setup，三个依赖并行安装，可以重试。V：用 fake 的 `setup-error` 场景跑完整流程。
+4. SetupPage。F：对照 `#setup-dark`。
+5. SettingsPage 整页。改并发数调 `pool.setLimit`，「更改」目录调 `ui.pickFolder`。F。
+6. 更新检查：启动时检查，一天最多一次。Nav 的 `.dot`。「更新」按钮走 pause → waitIdle → install → resume。V、F。
+7. 端到端 T：把 bin 临时改名，走一遍真实安装。再从设置页更新一次 yt-dlp。
+
+### 阶段 3：下载队列
+
+- **补 mock**：下载页的预设下拉（§7.3）。先出 2–3 个布局给用户挑，定了再改 QueueTop 和 `settings.queueKind`、`queueQual` 的形状（可能换成 `queuePresetId`）。
+
+0. **spike（硬规则 5）**：`IO_ARGS` 加 `--no-quiet` 和 `--retry-sleep`（已验证可行），补上 parse 的 retry 和 fragment-skip。默认跳过之后再下一次是否需要 `--force-overwrites`。`--print "video:DLPMETA|…"` 能不能用。`--progress-template` 里能不能用 `%(info.format_id)s` 区分视频流和音频流。文件已经存在时 after_move 还打不打印。直播的「停止并保存」怎么让 yt-dlp 正常收尾（关 Job Object 会直接杀掉进程，来不及收尾，要找到能代替 Ctrl+C 的办法）。确认后更新 `IO_ARGS` 和 `parse.ts`。V。
+1. core `urls.ts`、`task.ts`、`outcome.ts`。V。
+2. core `stage.ts`、`meta.ts`。V。
+3. fake 补全：-J 夹具、两种下载脚本、错误场景。V。
+4. queue 切片编排、effects、history 仓储的 insert。V：粘贴到完成再到历史。预取失败时下载照样成功。取消时连带取消预取。重复粘贴会提示。改并发数立刻生效。
+5. 静态卡片、QueueTop、SubBar、Ctrl+V。F：对照 `queue-dark.png`、`queue-warm.png`。
+6. 动画：一个网格两个分区、退出、补位、卡片两层结构。F：冻结帧对照 `motion-cancel.png`、`motion-done.png`，再加一张 reduce 模式的截图。
+7. CommandSheet 和队列的命令预览。F。
+8. 完成后的动作：打开、在文件夹中显示、通知、导航徽章。T。
+9. 关窗：没完成的任务写进历史，状态 `interrupted`，然后 cancelAll、destroy。确认框放到阶段 7。V、T。
+10. 端到端 T，只用 CC 素材：两种预设各下一次。下载中取消，用 `Get-Process ffmpeg` 确认没有残留。下到一半关掉 App，再从历史重试，确认是续传。
+
+### 阶段 4：规格选择
+
+1. core `formats.ts`。V。
+2. args 用 `choice` 替换 `formatOverride`。V。
+3. Pool 加 `update(id, segments)`。picker 切片：`open` 时 hold，hold 失败就提示，不打开弹层。`apply` 时 update 再 release，`close` 时 release。V。
+4. FormatPicker、Modal、「先选规格」开关、卡片的等待状态。F：对照 `picker-rec.png`、`picker-diy.png`、`pick-first.png`。
+5. 端到端 T：AV1 + Opus 装 MKV，只要音频并保留原始编码，用 `ffprobe` 检查输出。
+
+### 阶段 5：列表
+
+0. **补 mock**：重命名列表、删除列表、移除频道（§7.2）。先出 2–3 个布局给用户挑。
+1. **spike（硬规则 5）**：`-J --flat-playlist` 在 CC 播放列表上返回哪些字段，archive 的行格式，有 archive 时 `--print video:` 对已记录的视频还打不打印，`-i` 下有失败时的退出码。
+2. core `listSync.ts`。V。
+3. args 加 `{kind:'list-check'}`，list 任务加 `--print video:DLPITEM…`。V。
+4. Rust 的 `archive_read`、`archive_remove`，lists 仓储，fake 的 archive。V、`cargo test`。
+5. lists 切片：每个频道先跑一个 `ch:<id>:check` 任务，再跑一个 `ch:<id>:sync` 任务，都进下载池。V：包括频道已删除的场景。
+6. ListsPage、ChannelCard 和补好的 CRUD 界面。F。
+7. NewListModal、SyncBar、导航的 `#lbadge`。F。
+8. 端到端 T：一个短的 CC 播放列表。同步一次，再同步一次（应该没有新视频）。删掉一个文件后勾「重新下载」，确认只补下那一个。
+
+### 阶段 6：历史、预设、平台
+
+1. core `history.ts`、history 仓储的 query 和 remove、Rust 的 `trash_paths`。V。
+2. HistoryPage：筛选、按天分组、行菜单、删除时的 FLIP、用 `args_json` 重试。F。
+3. core `presetOptions.ts`、presets 仓储和切片，保存做 300ms 防抖。V。
+4. PresetsPage 和 compact 形态的 CommandPreview。F。
+5. 平台页：`--list-extractors` 不进池，按 yt-dlp 版本缓存。F。
+6. 端到端 T：历史删除的三个选项，用自定义预设下载一次。
+
+### 阶段 7：打磨
+
+1. 错误文案和离线状态。V、F。
+2. 空状态。队列页的空状态要先补 mock。
+3. 减少动画的全面检查。
+4. 退出确认框（复用 Modal，要先补 mock 和文案）。T。
+5. F2 遇到带 `list=` 的链接时问「单个还是整个列表」（design §7，要先补 mock）。
+6. 历史超过约 2000 条时，评估要不要上虚拟列表。
+
+### 阶段 8：发布
+
+1. NSIS 安装包、WebView2 引导、体积检查（dist 里没有 fake 代码）。
+2. GitHub Actions：`tsc`、vitest、`cargo test --lib`、`tauri build`。
+3. README 和截图：截图用 fake 场景加 CC 标题。
+4. App 自身的更新提醒。
+
+## 7. 架构裁定
+
+### 7.1 评审意见的处理
+
+| 评审意见 | 裁定 |
+| --- | --- |
+| 关窗和打开文件夹不需要 Rust | 接受。Rust 只新增 §4.3 那几项 |
+| fake 的数据库用 sql.js，不用手写 Map | 接受。这样仓储的 SQL 在 vitest 里就会执行 |
+| 进度用独立的 store，不只是一个切片 | 接受，ADR-0006 已同步 |
+| 「组件页」在 mock 里不存在，设置页提前到阶段 2 | 接受。导航里的「组件」项跳到设置页的组件卡（§7.3） |
+| 列表同步每个频道跑两个进程（先列出，再下载） | 接受。design §5.3 已同步 |
+| 启动时 `cancel_all`，主动结束上次遗留的进程 | 接受。会留下 `.part`，以后可以续传 |
+
+### 7.2 mock 和 design 的冲突（已定）
+
+| 问题 | 裁定 |
+| --- | --- |
+| mock 默认规格是「最高规格」 | 以 design 为准，默认车机兼容 |
+| 两个保存位置（视频、音乐） | 照 mock 做 |
+| 默认保存路径 | 用系统的「视频」「音乐」文件夹，不写死 `D:\`。design §7 已同步 |
+| cancelled 和 interrupted 进不进历史 | cancelled 不进。interrupted 进，归到「失败」筛选，文案「App 关闭时中断」 |
+| 先选规格，但预取关了或失败了 | 先选规格的任务强制预取。失败就按预设入队并提示 |
+| 命令预览里路径太长 | 只在显示时缩写，悬停看全文，复制时复制全文。参数数组本身不变，所以不违反硬规则 1 |
+| 字幕语言的默认值 | 阶段 6 先跑 `--help` 再定 |
+| 列表重命名、删除、移除频道没有 mock | 阶段 5 第 0 步先补 mock |
+| 退出确认、队列空状态、F2 的列表询问没有 mock | 阶段 7 先补 mock |
+
+### 7.3 用户的决定（2026-12-12）
+
+- 下载页加预设下拉，强制转码和自定义预设都能从下载页选。阶段 3 开始前先补 mock，出 2–3 个布局给用户挑。
+- 皮肤选「跟随系统」时，系统浅色用暖色，系统深色用深色。
+- 导航的「组件」项点了跳到设置页，滚到组件卡，更新小圆点保留。没有单独的组件页。
+- 开发前先把所有缺的 mock 补完，由用户挑定，再开始阶段 1。
+- 片段缺失（round3 I 项）：I2 默认中止，加上自动续传重试 3 次，然后自动跳过，最后用 ffprobe 检查。
+- round3 挑定：A3、B1、C1、D1、E1、F2、G2、H1、I2、J1。直播录制留在 v1，直播不占下载名额。
+- 「流式视频」指点播的 HLS / DASH（有 `#EXT-X-ENDLIST`，长度有限），按普通视频处理，有百分比。yt-dlp 对点播 m3u8 也会打印 `Live HLS streams are not supported by the native downloader` 这条 WARNING，App 过滤掉，不显示给用户，免得用户照它的建议加 `--hls-use-mpegts`。
+- 删除历史：默认只删记录，另有「同时删文件（回收站）」和「同时从 archive 移除」两个选项（design §7 那一行改为已定）。
+- 伪装分片（`docs/spikes/disguised-hls.md`）：不另写下载引擎，按 yt-dlp 原生下载器、FixupM3u8 和下载后检查修复来做。不做 `--probe` 诊断模式。
