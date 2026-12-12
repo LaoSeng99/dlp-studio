@@ -31,7 +31,7 @@ src/
     layering.test.ts          扫 import，守住分层
   platform/
     types.ts                  Platform 接口（§4）
-    index.ts                  loadPlatform()：按 VITE_BACKEND 动态 import
+    index.ts                  loadPlatform()：按 import.meta.env.MODE 动态 import
     sql/executor.ts           SqlExecutor（execute / select）
     sql/repos/{settings,presets,lists,history}.ts   两套实现共用
     tauri/                    runner（← src/runner/run.ts）、deps（← src/deps/api.ts）、db、shell、window、notify、dialog、archive、paths
@@ -54,7 +54,7 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 
 删除 `src/App.tsx`、`src/App.css`、`src/assets/react.svg` 和 Rust 的 `greet`。
 
-新增依赖：`zustand`、`motion`、`@tauri-apps/plugin-sql`、`@tauri-apps/plugin-notification`、`@tauri-apps/plugin-dialog`。开发依赖：`sql.js`、`@playwright/test`。脚本：`"dev:fake": "vite --mode fake"`，配 `.env.fake` 写 `VITE_BACKEND=fake`。
+新增依赖：`zustand`、`motion`、`@tauri-apps/plugin-sql`、`@tauri-apps/plugin-notification`、`@tauri-apps/plugin-dialog`。开发依赖：`sql.js`、`@playwright/test`。脚本：`"dev:fake": "vite --mode fake"`。不用 `.env.fake`，因为 `.gitignore` 排除了 `.env.*`，`loadPlatform()` 直接判断 `import.meta.env.MODE === 'fake'`。
 
 ## 2. 组件树
 
@@ -249,7 +249,7 @@ export interface Platform {
   shell: ShellApi; win: WindowApi; notify: NotifyApi; dialog: DialogApi;
 }
 export interface RunnerApi {
-  run(id: string, args: string[], onEvent: (ev: RunEvent) => void): Promise<void>;
+  run(id: string, args: string[], onEvent: (ev: RunEvent) => void, tool?: Tool): Promise<void>;  // tool 默认 'yt-dlp'
   cancel(id: string): Promise<boolean>;
   cancelAll(): Promise<number>;               // 启动时和退出时调用
 }
@@ -459,7 +459,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 1. **spike A：plugin-sql 自定义路径。** 加 plugin-sql，写 `app_paths` 和只有 settings 表的迁移，用绝对路径的 `dbUrl` 注册并 load。T：`%LOCALAPPDATA%\dlp-studio\data.db` 生成了，`_sqlx_migrations` 有一行。重启后迁移不重复执行。查 `%APPDATA%` 下有没有多出空目录。结论写回 ADR-0006。如果失败，退路是用 `app_local_data_dir`。
 2. **spike B：Motion `layout` 的帧率。** dev-only 的 `?bench=flip` 页：40 张 `.glass` 卡片每秒随机重排，同时 4 张卡片每 100ms 更新进度。用 rAF 记录帧间隔，对比开关 `backdrop-filter`、Motion 和手写 FLIP 四组。判定线是 p95 < 20ms，结论写回 ADR-0006。
 3. **搬家。** `git mv` 到 core、platform、shared。Pool 去掉默认依赖，`platform/tauri/runner` 只收 `string[]`，删掉模板文件，加 `core/layering.test.ts`。V、`npx tsc --noEmit`、`cargo test --lib` 都要通过。
-4. **platform 接口和双实现骨架。** tauri 包住现有的 runner 和 deps。fake 实现下载脚本和 deps。加 `loadPlatform()`、`.env.fake`、`dev:fake`。V：fake 脚本经过 `parseLine` 能得到 progress、postprocess、file 三类事件，缺隔离参数时 reject。`npm run build` 后 dist 里不能有 `sql-wasm` 和 `fake/`。
+4. **platform 接口和双实现骨架。** tauri 包住现有的 runner 和 deps。fake 实现下载脚本和 deps。加 `loadPlatform()`、`dev:fake`。V：fake 脚本经过 `parseLine` 能得到 progress、postprocess、file 三类事件，缺隔离参数时 reject。`npm run build` 后 dist 里不能有 `sql-wasm` 和 `fake/`。
 5. **迁移 001 全表和设置仓储。** `SqlExecutor`、tauri 和 sql.js 两套实现、settings 仓储、`core/settings.ts`。V：在 sql.js 上跑同一份迁移。
 6. **样式基础。** `tokens.css`、`global.css`、`keyframes.css`（带 reduced-motion）、`easing.ts`。窗口改成 1000×680、`decorations:false`，capabilities 加窗口权限。T。
 7. **store 骨架。** `createAppStore`、context、app 切片（启动顺序：paths → cancelAll → 读设置 → 读依赖状态 → 决定进 setup 还是 queue）、settings、ui、进度 store，两个 Pool。V：改设置会落库，进度合并写入在 fake timers 下每 100ms 只通知一次。

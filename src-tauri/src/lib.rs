@@ -37,6 +37,7 @@ pub fn run() {
             paths::app_paths,
             runner::run_job,
             runner::cancel_job,
+            runner::cancel_all,
             deps::deps_status,
             deps::deps_install,
             deps::deps_latest,

@@ -145,6 +145,12 @@ impl Runner {
     pub fn is_idle(&self) -> bool {
         self.jobs.lock().unwrap().is_empty()
     }
+
+    /// Jobs leave the map on their Exit event, not here.
+    pub fn cancel_all(&self) -> usize {
+        let handles: Vec<_> = self.jobs.lock().unwrap().values().cloned().collect();
+        handles.iter().filter(|h| h.cancel()).count()
+    }
 }
 
 #[tauri::command]
@@ -186,6 +192,11 @@ pub async fn run_job(
 pub fn cancel_job(runner: State<'_, Runner>, id: String) -> bool {
     let handle = runner.jobs.lock().unwrap().get(&id).cloned();
     handle.is_some_and(|h| h.cancel())
+}
+
+#[tauri::command]
+pub fn cancel_all(runner: State<'_, Runner>) -> usize {
+    runner.cancel_all()
 }
 
 #[cfg(test)]
@@ -278,5 +289,24 @@ mod tests {
             thread::sleep(Duration::from_millis(200));
         }
         assert!(!handle.cancel());
+    }
+
+    #[test]
+    fn cancel_all_counts_only_live_jobs() {
+        let runner = Runner::default();
+        let args: Vec<String> = ["/c", "ping -n 30 127.0.0.1 >nul"].map(String::from).into();
+        let mut receivers = Vec::new();
+        for id in ["a", "b"] {
+            let (emit, rx) = collector();
+            let handle = spawn_process(&sys("cmd.exe"), &args, emit).unwrap();
+            runner.jobs.lock().unwrap().insert(id.into(), handle);
+            receivers.push(rx);
+        }
+
+        assert_eq!(runner.cancel_all(), 2);
+        for rx in &receivers {
+            assert!(matches!(drain(rx).last(), Some(RunEvent::Exit { cancelled: true, .. })));
+        }
+        assert_eq!(runner.cancel_all(), 0);
     }
 }

@@ -76,7 +76,7 @@ src-tauri/ Rust：进程、依赖、文件系统、窗口生命周期、SQLite �
 | Rust | `cargo test`，跟现在一样 |
 | 端到端 | `npm run tauri dev` 用真实 yt-dlp 跑，素材只用 CC 授权内容（ADR-0004） |
 
-fake 后端是 `platform` 的第二套实现。它吐出真实格式的进度行和 `-J` 结果，模拟依赖安装，数据库用 sql.js 跑同一份迁移 SQL。用 `VITE_BACKEND=fake` 切换。这样 UI 的大部分工作不用开 Tauri 窗口，也能截图验收。
+fake 后端是 `platform` 的第二套实现。它吐出真实格式的进度行和 `-J` 结果，模拟依赖安装，数据库用 sql.js 跑同一份迁移 SQL。用 `npm run dev:fake`（`vite --mode fake`）切换。其他模式的构建会把 fake 分支整段裁掉。这样 UI 的大部分工作不用开 Tauri 窗口，也能截图验收。
 
 ## 6. 演进路线
 

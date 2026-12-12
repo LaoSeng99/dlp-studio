@@ -1,7 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import type { RunEvent } from '../../shared/events';
-
-export type Tool = 'yt-dlp';
+import type { RunEvent, Tool } from '../../shared/events';
+import type { RunnerApi } from '../types';
 
 export function runJob(
   id: string,
@@ -15,3 +14,7 @@ export function runJob(
 }
 
 export const cancelJob = (id: string): Promise<boolean> => invoke('cancel_job', { id });
+
+export const cancelAll = (): Promise<number> => invoke('cancel_all');
+
+export const tauriRunner: RunnerApi = { run: runJob, cancel: cancelJob, cancelAll };

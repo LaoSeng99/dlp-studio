@@ -49,8 +49,8 @@
 ## D. 阶段 1：地基
 
 - [x] 验证 ADR-0006 的两个待验证项（`tauri-plugin-sql` 自定义路径、Motion 在 WebView2 的重排帧率）
-- [ ] 目录重组成 `ui / store / core / platform`
-- [ ] platform 双实现（tauri + fake），`VITE_BACKEND=fake` 能在浏览器里跑
+- [x] 目录重组成 `ui / store / core / platform`
+- [x] platform 双实现（tauri + fake），`npm run dev:fake` 能在浏览器里跑
 - [ ] SQLite 迁移和设置读写
 - [ ] 外壳：导航、皮肤、切页动画、提示
 

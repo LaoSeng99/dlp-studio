@@ -2,6 +2,8 @@ export type RunEvent =
   | { type: 'line'; stream: 'stdout' | 'stderr'; text: string }
   | { type: 'exit'; code: number | null; cancelled: boolean };
 
+export type Tool = 'yt-dlp';
+
 export type Dep = 'yt-dlp' | 'ffmpeg' | 'deno';
 
 export interface Installed {
