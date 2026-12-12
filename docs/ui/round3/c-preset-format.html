@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>C · 预设的格式更换 · round3</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const head = `<h2>我的 · 车机 + 字幕</h2><button class="cb" title="重命名">${svg(I.edit)}</button><button class="pb soft" style="margin-left:auto">删除</button>`;
+const radio = (on) => `<div class="fr ${on ? 'on' : ''}" style="padding:0;border:0;background:none"><span class="rd"></span></div>`;
+const c1 = `<div class="grp"><h4>格式</h4>` + SCENES.map(([id, n, d, a]) => `<div class="opt2" style="${id === 'video-compat' ? 'box-shadow:inset 0 0 0 1.5px var(--accent)' : ''}">${radio(id === 'video-compat')}<div class="ol"><b>${n}</b><span>${d}</span></div><span class="flag ${id === 'video-compat' ? '' : 'off'}" style="text-decoration:none">${a}</span></div>`).join('') + '</div>';
+const c2 = `<div class="grp"><h4>格式</h4><div class="opt2"><div class="ol"><b>场景</b><span>H.264 + AAC，最高 1080p，MP4</span></div><span class="flag">-f bestvideo[vcodec^=avc1]…</span>
+  <span style="position:relative"><button class="ddbtn">视频·车机兼容${svg(I.down)}</button>${menu(SCENES.map(([id, n]) => ({ t: n, on: id === 'video-compat' })), 'right:0;top:32px;width:180px')}</span></div></div>`;
+const c3base = `<div class="grp"><h4>格式</h4><div class="opt2"><div class="ol"><b>视频·车机兼容</b><span>H.264 + AAC，最高 1080p，MP4</span></div><span class="flag">-f bestvideo[vcodec^=avc1]…</span><button class="pb soft">更换</button></div></div>`;
+const TAGS = { 'music-compat': ['compat', '车机能播'], 'music-best': ['hq', '无损保留'], 'video-compat': ['compat', '车机能播'], 'video-best': ['hq', '画质最好'], 'video-recode': ['slow', '慢'] };
+const recs = `<div class="recs" style="grid-template-columns:1fr 1fr 1fr">` + SCENES.map(([id, n, d, a]) => `<button class="rec ${id === 'video-compat' ? 'on' : ''}"><b>${id.startsWith('music') ? '♪ ' : '▶ '}${n}</b><span class="spec">${d}</span><div class="tags"><span class="tag ${TAGS[id][0]}">${TAGS[id][1]}</span></div><span class="sz" style="font-family:Cascadia Mono,Consolas,monospace;font-size:11px">${a}</span></button>`).join('') + '</div>';
+
+page('C · 预设编辑器里的「格式 · 更换」', 'round2 里这个按钮没有交互。三个方案的「重命名」都做成点标题旁的笔形按钮，原地改名。只有「我的」预设能改，内置预设仍然是只读的。', [
+  { id: 'C1', title: '原地展开成单选', rec: true,
+    desc: '格式这一组直接列出 5 个场景，每行带说明和对应参数，跟其他开关行的样式一致。选中的那行有强调色描边，参数正常显示。没选的那几行参数是灰色的。各场景的区别一眼就能看到。',
+    html: frame({ view: 'presets', main: presetsPage({ head, formatGroup: c1 }) }) },
+  { id: 'C2', title: '下拉框',
+    desc: '和 SponsorBlock 那一行一样，用一个下拉框选。最省地方，但打开之前看不出各场景的区别和参数。',
+    html: frame({ view: 'presets', main: presetsPage({ head, formatGroup: c2 }) }) },
+  { id: 'C3', title: '弹层里放 5 张场景卡片',
+    desc: '点「更换」弹出弹层，用规格弹层「推荐组合」那种卡片列出 5 个场景。和规格弹层的风格统一，但要多点一次。',
+    html: frame({ view: 'presets', main: presetsPage({ head, formatGroup: c3base }),
+      overlay: modal({ title: '更换格式', sub: '我的 · 车机 + 字幕', width: 720, body: recs, foot: `<div class="sum"><b>视频·车机兼容</b><code>-f bestvideo[vcodec^=avc1][height&lt;=1080]+bestaudio[acodec^=mp4a]/best[ext=mp4] --merge-output-format mp4</code></div><button class="pb soft">取消</button><button class="pb">应用</button>` }) }) },
+]);
+</script></body></html>

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>J · 链接被拒绝和请求头 · round3</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const MASKED = 'cdn.example/hls/01/19101/master.m3u8?t=…&amp;s=…&amp;e=…';
+const denied = { url: MASKED, title: 'master', g: 4, state: 'error', stage: 1, chip: '视频·车机', sub: 'cdn.example · 已下载 38%',
+  foot: `<span class="e">链接被拒绝（403）：可能已过期、换了网络，或需要来源页</span>`,
+  extra: `<div style="display:flex;gap:6px;padding:0 13px 12px"><button class="pb">${svg(I.link)}换新链接续传</button><button class="pb soft">加请求头</button></div>` };
+const form = (withUrl) => `<div class="fm">
+  ${withUrl ? `<label>新链接</label><div><input class="fi" placeholder="粘贴重新获取的链接"><div class="fh">文件名沿用 <code>master-3fa9c1d2.mp4</code>，接着已下载的 38% 继续</div></div>` : ''}
+  <label>来源页</label><div><input class="fi" value="https://player.example/"><div class="fh">很多视频站要求带上播放页地址（Referer）</div></div>
+  <label>其他</label><div><textarea class="fi" style="height:54px" placeholder="每行一个，例如 Origin: https://player.example"></textarea></div></div>
+  <div class="nlcmd"><div>会加上的参数</div><div class="code"><span class="scene">--add-headers</span><span class="scene">Referer:https://player.example/</span></div></div>`;
+
+page('J · 链接被拒绝和请求头（新）', '带签名 token 的直链会过期（常见 4 小时），有的还绑定 IP，有的要求带上播放页地址（Referer）。这些情况 yt-dlp 都报 403，重试没用，所以不自动重试。实测见 <code>docs/spikes/retry-fragments.md</code>：换一个新 token 的链接，能接着原来的 <code>.part</code> 续传；<code>--add-headers "Referer:…"</code> 能解决要求来源页的站点。链接里的 token 在界面上一律缩成 <code>…</code>，悬停看全文。', [
+  { id: 'J1', title: '被拒绝时才问，换链接和请求头在同一个弹层', rec: true,
+    desc: '卡片失败时给两个按钮：「换新链接续传」和「加请求头」。两个按钮打开同一个弹层，可以只换链接、只加请求头，或者两样都做。大多数链接用不到请求头，平时界面上看不到这些东西。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1], finished: [denied] }), navOpts: { badge: 1 },
+      overlay: modal({ title: '这个链接被拒绝了', sub: '服务器返回 403。换一个新链接，或者补上请求头再试', width: 560, body: form(true),
+        foot: `<div style="flex:1"></div><button class="pb soft">取消</button><button class="pb">${svg(I.retry)}续传</button>` }) }) },
+  { id: 'J2', title: '请求头放进预设',
+    desc: '预设编辑器加一组「网络」，可以填固定的来源页和请求头。适合总是从同一个站点下载的人。但请求头和站点绑定，放在预设里，换个站点就得换预设。过期的链接仍然要在卡片上换。',
+    html: frame({ view: 'presets', main: presetsPage({ formatGroup: `<div class="grp"><h4>格式</h4><div class="opt2"><div class="ol"><b>视频·车机兼容</b><span>H.264 + AAC，最高 1080p，MP4</span></div><span class="flag">-f bestvideo[vcodec^=avc1]…</span><button class="pb soft">更换</button></div></div>
+      <div class="grp"><h4>网络</h4><div class="opt2"><div class="ol"><b>来源页</b><span>Referer，部分视频站需要</span></div><span class="flag">--add-headers Referer:…</span><input type="text" value="https://player.example/"></div>
+      <div class="opt2"><div class="ol"><b>其他请求头</b><span>每行一个</span></div><span class="flag off">--add-headers</span><input type="text" placeholder="Origin: …"></div></div>` }) }) },
+  { id: 'J3', title: '粘贴前在 subbar 填请求头',
+    desc: 'subbar 加一个「请求头」按钮，点开在下载前填好，对接下来粘贴的链接都生效。能一次就下成功，但用户得事先知道这个站点要什么请求头，多数人不知道。',
+    html: frame({ main: queueTop({ sub: `<span><b>视频·车机兼容</b> · 保存到 <b>视频</b></span><span style="position:relative;margin-left:8px"><button class="ddbtn">请求头 · 1${svg(I.down)}</button><div class="hmenu" style="left:0;right:auto;top:32px;width:340px;padding:10px"><div style="font-size:12px;color:var(--ink3);margin-bottom:6px">对接下来粘贴的链接生效</div><input class="fi" value="Referer: https://player.example/" style="margin-bottom:6px"><input class="fi" placeholder="再加一行…"></div></span>` }) + queueBody({ active: [SAMPLE.run1, SAMPLE.q1], finished: [] }), navOpts: { badge: 2 } }) },
+]);
+</script></body></html>

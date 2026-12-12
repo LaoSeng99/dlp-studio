@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>F · 带 list= 的链接 · round3</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const pickOn = (s) => s.replace('<label class="toggle-pill"', '<label class="toggle-pill on"');
+const URL1 ='https://example.com/watch?v=sintel&list=PLopen';
+const plCard = card({ title: 'Sintel', dur: '14:48', size: '486 MB', g: 1, state: 'pick',
+  sub: '在播放列表「Open Movie Projects」里 · 24 个',
+  corner: `<span class="q">${svg(I.list)}属于播放列表</span>`,
+  foot: `<button class="pb soft">只下这个</button><button class="pb">整个列表 · 24 个</button><span class="sp"></span>${X}` });
+const recs4 = `<div class="recs">${[['车机兼容', 'H.264 1080p + AAC · MP4', '约 312 MB', 'compat', '车机能播', true], ['最高画质', 'AV1 2160p + Opus · MKV', '约 1.4 GB', 'hq', '画质最好'], ['体积最小', 'H.264 480p + AAC · MP4', '约 96 MB', 'small', '最小'], ['只要音频', 'Opus 160k · 保留原始', '约 17 MB', 'hq', '无损保留']]
+  .map(([n, s, z, tc, tl, on]) => `<button class="rec ${on ? 'on' : ''}"><b>${n}</b><span class="spec">${s}</span><div class="tags"><span class="tag ${tc}">${tl}</span></div><span class="sz">${z}</span></button>`).join('')}</div>`;
+
+page('F · 开了「先选规格」，粘贴的链接带 <code>list=</code>', 'design §7：F1（粘贴即下载）只下单个视频，带 <code>--no-playlist</code>。F2（先选规格）要问用户是下单个视频还是整个播放列表。round2 的 mock 没有这个画面。选「整个列表」后，会用同一个规格把列表里的视频都加进队列。', [
+  { id: 'F1', title: '在卡片上选',
+    desc: '卡片停在等待状态，副标题写明属于哪个播放列表、有几个视频，底栏是两个按钮。选完再进入正常的「选择规格」。要多走一步。',
+    html: frame({ main: queueTop({ sub: `<span><b>视频·车机兼容</b> · 粘贴后先选规格已打开</span>` }).replace('<label class="toggle-pill"', '<label class="toggle-pill on"') + queueBody({ active: [{ __raw: plCard }, SAMPLE.run1], finished: [] }), navOpts: { badge: 2 } }) },
+  { id: 'F2', title: '在规格弹层顶部加一行分段', rec: true,
+    desc: '反正要打开弹层选规格，就在弹层最上面加一行「只下这个视频 | 整个播放列表 · 24 个」。一次弹层选完两件事。只有链接带 <code>list=</code> 时才出现这一行。',
+    html: frame({ main: pickOn(queuePage()), navOpts: { badge: 3 }, overlay: modal({ width: 640, title: 'Sintel', sub: 'example.com · 14:48', head: `<div class="mth">${scene(1)}</div>`,
+      body: `<div class="optrow" style="margin:0 0 12px">${svg(I.list)}这个链接在播放列表「Open Movie Projects」里<div class="seg2" style="margin-left:auto"><button class="on">只下这个视频</button><button>整个播放列表 · 24 个</button></div></div><div class="mtabs" style="padding:0 0 8px"><button class="on">推荐组合</button><button>自己搭配</button></div>${recs4}`,
+      foot: `<div class="sum"><b>车机兼容 · 只下这个视频</b><code>-f 137+140 --merge-output-format mp4 --no-playlist</code></div><button class="pb soft">取消</button><button class="pb">加入队列</button>` }) }) },
+  { id: 'F3', title: '入队前在输入栏下面问',
+    desc: '粘贴后先不入队，输入栏下面出一条提示让用户选。选完才生成卡片。最早问，但会挡住输入栏下面的内容，而且和「先选规格」的弹层是两次打断。',
+    html: frame({ main: pickOn(queueTop({ bar: URL1, below: `<div class="notice acc" style="margin:4px 0 0">${svg(I.list)}这个链接在一个播放列表里（24 个视频）<button class="pb soft" style="margin-left:auto">只下这个</button><button class="pb">整个列表</button></div>` })) + queueBody({ finished: [] }), navOpts: { badge: 3 } }) },
+]);
+</script></body></html>

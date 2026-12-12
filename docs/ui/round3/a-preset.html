@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>A · 下载页选预设 · round3</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const grouped = (sel) => `<div class="hmenu" style="right:0;left:auto;top:36px;width:240px">
+  <div class="pgh" style="margin:4px 10px 2px">内置</div>
+  ${SCENES.map(([id, n, d]) => `<button style="${id === sel ? 'background:var(--sel);font-weight:600' : ''}">${id.startsWith('music') ? '♪ ' : '▶ '}${n}<small>${d}</small></button>`).join('')}
+  <hr><div class="pgh" style="margin:4px 10px 2px">我的</div>
+  <button>我的 · 车机 + 字幕<small>基于 视频·车机兼容</small></button><button>我的 · 播客<small>基于 音乐·车机兼容</small></button>
+  <hr><button style="color:var(--ink2)">管理预设…</button></div>`;
+
+page('A · 下载页选预设', '下载页要能选到「视频·强制转码」和自定义预设。现在顶栏只有「音乐/视频 × 车机兼容/最高规格」四个组合。三个方案都保留 Ctrl+V 粘贴即下载。', [
+  { id: 'A1', title: '保留分段按钮，加「更多 ▾」',
+    desc: '四个常用组合还是一键切换。其他预设放进「更多」。选了其他预设后，两组分段按钮都取消高亮，「更多」按钮换成预设名，点 ✕ 回到分段按钮。',
+    html: frame({ main: queueTop({ right: `<div style="position:relative">${`<button class="ddbtn" style="background:var(--glass2)">◆ 我的 · 播客 <span style="opacity:.6">✕</span></button>`}${grouped('').replace('top:36px', 'top:40px')}</div>`,
+      sub: `<span><b>我的 · 播客</b> · 基于 音乐·车机兼容 · 嵌入封面、元数据 · 保存到 <b>音乐</b></span>` }).replace(/<button class="on">/g, '<button>') + queueBody(), navOpts: { badge: 3 } }) },
+  { id: 'A2', title: '换成一个预设下拉',
+    desc: '两组分段按钮合并成一个下拉，所有预设分「内置 / 我的」列出来。顶栏最简洁，所有预设一视同仁。代价是在音乐和视频之间切换要点两下。',
+    html: frame({ main: queueTop({ pills: false, right: `<div style="position:relative"><button class="ddbtn" style="height:34px;padding:0 14px;border-radius:17px">${svg(I.film)}视频·车机兼容${svg(I.down)}</button>${grouped('video-compat')}</div>` }) + queueBody(), navOpts: { badge: 3 } }) },
+  { id: 'A3', title: '顶栏不动，subbar 的预设说明变成选择器', rec: true,
+    desc: '顶栏和 round2 完全一样，分段按钮仍是最快的入口。下面一行的预设名变成可点的下拉，里面是完整列表。选了分段按钮覆盖不到的预设时，分段按钮取消高亮。改动最小，常用路径不变。',
+    html: frame({ main: queueTop({ sub: `<span style="display:flex;align-items:center;gap:8px">预设 <span style="position:relative"><button class="ddbtn">视频·车机兼容${svg(I.down)}</button>${grouped('video-compat').replace('right:0;left:auto', 'left:0;right:auto')}</span> H.264 + AAC，最高 1080p · 保存到 <b>视频</b></span>` }) + queueBody(), navOpts: { badge: 3 } }) },
+]);
+</script></body></html>

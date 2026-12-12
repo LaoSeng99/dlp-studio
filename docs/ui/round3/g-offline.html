@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>G · 离线时 · round3</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const netErr = { title: 'Sintel', dur: '14:48', size: '486 MB', g: 1, state: 'error', stage: 1, err: '网络不可用，检查连接后重试' };
+const waitNet = (t) => ({ ...t, state: undefined, cur: 1, over: `<div class="lab">${svg(I.wifioff)} 等待网络</div>`, thumbCls: 'dim', corner: '', foot: `<span>网络恢复后自动继续</span><span class="sp"></span>${X}` });
+const offFoot = `<div style="margin:0 4px 4px;padding:8px 12px;border-radius:10px;font-size:12px;display:flex;align-items:center;gap:8px;color:var(--err);background:color-mix(in srgb,var(--err) 12%,transparent)">${svg(I.wifioff)}网络不可用</div>`;
+
+page('G · 离线时', '没网的时候，下载、预取、检查更新、列表同步都会失败。首次启动的引导页已经有单个依赖的「重试」。这里决定下载页怎么告诉用户「是网络的问题」。注意浏览器的 <code>navigator.onLine</code> 不可靠：连着 Wi-Fi 但上不了外网时，它照样报在线。', [
+  { id: 'G1', title: '全局提示条，同时暂停下载池',
+    desc: '顶部一条红色提示，下载池暂停，正在跑的任务停在「等待网络」，网络恢复后自动继续。最清楚，但依赖「判断有没有网」，判断错了会误报，或者把任务卡住。',
+    html: frame({ banner: `<div class="notice err">${svg(I.wifioff)}网络不可用。排队中的任务会在网络恢复后自动开始。<button class="pb soft">重新检测</button></div>`,
+      main: queueTop() + queueBody({ active: [waitNet(SAMPLE.run1), waitNet(SAMPLE.run2), SAMPLE.q1], slots: '已暂停' }), navOpts: { badge: 3 } }) },
+  { id: 'G2', title: '不做全局提示，各处分别报错', rec: true,
+    desc: '不去判断有没有网。哪个任务失败了，就在哪张卡片上写「网络不可用」并给重试按钮。错误文案从 yt-dlp 的报错里识别出来。不会误报，但用户要看到第一张失败的卡片才知道是网络的问题。',
+    html: frame({ main: queueTop() + queueBody({ active: [], slots: '下载 0/2 · 预取 0/3', finished: [netErr, SAMPLE.done1] }) }) },
+  { id: 'G3', title: 'G2 加一个导航底部的网络状态',
+    desc: '在 G2 的基础上，连续有两个任务因为网络失败时，导航底部出现「网络不可用」。只是提示，不暂停队列。比 G1 保守，又比 G2 醒目。',
+    html: frame({ main: queueTop() + queueBody({ active: [], slots: '下载 0/2 · 预取 0/3', finished: [netErr, { ...netErr, title: 'Cosmos Laundromat', g: 3, dur: '12:10' }] }), navOpts: { navFoot: offFoot } }) },
+]);
+</script></body></html>

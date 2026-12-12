@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>E · 队列为空 · round3</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const kbd = (k) => `<span style="font-family:Cascadia Mono,Consolas,monospace;font-size:11.5px;padding:2px 8px;border-radius:6px;background:var(--sel);border:1px solid var(--line);color:var(--ink)">${k}</span>`;
+const hero = (pad = '0') => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:${pad};color:var(--ink3);text-align:center">
+  <div style="width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center;background:var(--glass2);border:1px solid var(--edge);color:var(--accent)">${svg(I.dl).replace('class="ico "', 'class="ico" style="width:28px;height:28px"')}</div>
+  <div style="font-size:17px;font-weight:700;color:var(--ink)">粘贴链接开始下载</div>
+  <div style="line-height:1.8">在窗口任意位置按 ${kbd('Ctrl')} + ${kbd('V')}，用「视频·车机兼容」直接下载<br>想先挑清晰度和格式，打开上面的「粘贴后先选规格」</div></div>`;
+const hrow = (g, t, s) => `<div class="hr"><div class="hth">${scene(g)}</div><div class="hm"><div class="t">${t}</div><div class="sub">example.com · ${s}</div></div><div class="hmeta"><span class="chip2">视频·车机</span><span class="tm">刚刚</span></div><div class="hact"><button class="cb">${svg(I.play)}</button><button class="cb">${svg(I.folder)}</button></div></div>`;
+
+page('E · 队列为空时', '第一次打开 App，或者清除了全部已完成任务之后，下载页是空的。round2 的 mock 没有这个画面。', [
+  { id: 'E1', title: '居中的引导', rec: true,
+    desc: '一个图标、一句话，再加 Ctrl+V 的提示和当前用的是哪个预设。告诉新用户第一步该做什么，有了任务就自动消失。',
+    html: frame({ main: queueTop() + hero('0 0 60px') }) },
+  { id: 'E2', title: '引导加最近完成的 3 条',
+    desc: '引导缩小一些，下面列出历史里最近完成的 3 条，可以直接打开或打开所在文件夹。对老用户有用，第一次打开时和 E1 一样。',
+    html: frame({ main: queueTop() + `<div class="scroll" style="display:flex;flex-direction:column">${hero('30px 0 10px')}<div class="sec">最近完成<span class="r"><a>查看全部历史</a></span></div><div class="hlist glass">${hrow(2, 'Spring', '7:44 · 7.2 MB')}${hrow(1, 'Sintel', '14:48 · 486 MB')}${hrow(4, 'Tears of Steel', '12:14 · 9.4 MB')}</div></div>` }) },
+  { id: 'E3', title: '极简',
+    desc: '不显示分区标题，只在输入栏下面显示一行灰字。最不打扰，但对第一次打开的用户帮助最小。',
+    html: frame({ main: queueTop() + `<div class="scroll"><div class="empty-sec" style="padding:18px 4px">队列是空的。粘贴链接，或在任意位置按 Ctrl+V 开始下载。</div></div>` }) },
+]);
+</script></body></html>

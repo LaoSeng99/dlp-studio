@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>I · 重试和片段缺失 · round3</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const AMBER = '#e8a23a';
+const retrying = { title: 'Cosmos Laundromat', dur: '12:10', size: '约 410 MB', g: 3, state: 'dl', pct: 37, chip: '视频·最高',
+  foot: `<span style="color:${AMBER};display:flex;align-items:center;gap:5px">${svg(I.retry)}片段 214 重试中 3/10 · 4 秒后再试</span><span class="sp"></span>${X}` };
+const incomplete = { title: 'Glass Half', dur: '3:13', size: '58 MB', g: 2, state: 'done', chip: '视频·车机', cardCls: '', style: `border-color:color-mix(in srgb,${AMBER} 45%,transparent)`,
+  over: `<div class="badge" style="background:${AMBER};animation:none">${svg(I.warn)}</div>`,
+  sub: 'example.com · 3:13 · 58 MB · <span style="color:' + AMBER + '">不完整</span>',
+  foot: `<span style="color:${AMBER}">缺 1 个片段（约 2 秒），播放时会跳一下</span>`,
+  extra: `<div style="display:flex;gap:6px;padding:0 13px 12px"><button class="pb">${svg(I.play)}打开</button><button class="pb soft">${svg(I.retry)}重新下载</button></div>` };
+const aborted = { title: 'Glass Half', dur: '3:13', g: 2, stage: 1, chip: '视频·车机', cur: 1, thumbCls: 'dim',
+  style: `border-color:color-mix(in srgb,${AMBER} 45%,transparent)`,
+  corner: `<span class="q">${svg(I.clock)}自动重试 2/3</span>`,
+  over: `<div class="big" style="font-size:26px">1:52</div>`,
+  foot: `<span style="color:${AMBER}">片段 87 下载不到，1:52 后接着下</span>`,
+  extra: `<div style="display:flex;gap:6px;padding:0 13px 12px"><button class="pb">${svg(I.retry)}现在重试</button><button class="pb soft">跳过缺的片段</button></div>` };
+const liveSkip = card({ title: 'Studio Live: Open Movie Q&amp;A', g: 6, stages: ['等待', '录制', '收尾', '完成'], cur: 1, thumbCls: 'dim',
+  sub: 'example.com · 已录 1.82 GB · <span style="color:' + AMBER + '">跳过 2 个片段</span>',
+  corner: `<span class="q live" style="left:auto;right:9px;top:9px;bottom:auto">● 直播</span>`,
+  over: `<div class="big" style="font-size:28px">1:24:37</div>`,
+  foot: `<span>3.2 MiB/s</span><span class="sp"></span><button class="pb">${svg(I.stop)}停止并保存</button>${X}` });
+
+page('I · 重试和片段缺失', 'HLS / DASH 视频是一段一段下载的。某一段下载不到时，yt-dlp 先重试，默认 10 次；还是下载不到，默认<b>跳过这一段，照样报告成功</b>，文件会少一截。实测见 <code>docs/spikes/retry-fragments.md</code>：我们现在的参数会把这些提示全部吞掉，所以必须加 <code>--no-quiet</code>。<br>两个方案的「重试中」显示一样：卡片底栏换成黄色的「片段 N 重试中 3/10」，不算出错。区别在<b>默认策略</b>，也就是最后一段实在下载不到时怎么办。直播在两个方案里都是跳过，因为直播的片段过了就没了，中止只会丢掉后面的内容。', [
+  { id: 'I1', title: '默认跳过，结束时标「不完整」',
+    desc: '照 yt-dlp 的默认行为跳过缺失的片段，任务会结束。卡片用黄色的警告徽章代替绿色对勾，写明缺了几段、大约多长。「重新下载」会覆盖原文件，要加 <code>--force-overwrites</code>，命令预览里能看到这个参数。用户总能拿到一个文件，但可能是残缺的。',
+    html: frame({ main: queueTop() + queueBody({ active: [retrying, { __raw: liveSkip }], finished: [incomplete, SAMPLE.done1] }), navOpts: { badge: 2 } }) },
+  { id: 'I2', title: '默认中止，自动续传重试 3 次，再自动跳过（已选）', rec: true,
+    desc: '普通下载加 <code>--abort-on-unavailable-fragments</code>：缺一段就中止，不会悄悄生成残缺文件。中止后 App 自动从缺的那一段接着下（已实测），最多 3 次，分别等 30 秒、2 分钟、5 分钟。卡片显示倒计时，也可以点「现在重试」或者直接「跳过缺的片段」。3 次都不行就自动改用跳过模式。跳过后用 ffprobe 检查文件：打不开（比如缺的是 init 段，已实测会整个打不开）判失败，能打开就按 I1 那样标「不完整」。',
+    html: frame({ main: queueTop() + queueBody({ active: [retrying, aborted, { __raw: liveSkip }], finished: [SAMPLE.done1] }), navOpts: { badge: 2 } }) },
+]);
+</script></body></html>

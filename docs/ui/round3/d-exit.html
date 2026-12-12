@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>D · 退出确认 · round3</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const row = (g, t, s) => `<div class="hr"><div class="hth">${scene(g)}</div><div class="hm"><div class="t">${t}</div><div class="sub">example.com</div></div><div class="hmeta">${s}</div></div>`;
+const bg = queuePage();
+
+page('D · 下载中关窗口时的确认', '确认退出后会结束所有 yt-dlp 和 ffmpeg 进程。已经下载的部分（<code>.part</code> 文件）会保留，这些任务记进历史，状态是「App 关闭时中断」。以后从历史里重试，会接着已下载的部分续传。', [
+  { id: 'D1', title: '弹层里列出会被中断的任务', rec: true,
+    desc: '最多列 3 行，多出来的写「还有 N 个」。用户能看到具体会中断哪几个任务，信息最完整。默认按钮是「继续下载」，误按 Enter 不会退出。',
+    html: frame({ main: bg, navOpts: { badge: 3 }, overlay: modal({ title: '还有 3 个任务没完成', sub: '退出后它们会记入历史，重试时接着已下载的部分继续', width: 480,
+      body: `<div class="hlist" style="background:var(--sel);margin-top:4px">${row(1, 'Sintel', '下载中 42%')}${row(4, 'Tears of Steel', '合并中…')}${row(5, 'Elephants Dream', '排队中')}</div>`,
+      foot: `<div style="flex:1"></div><button class="pb soft" style="color:var(--err)">退出</button><button class="pb">继续下载</button>` }) }) },
+  { id: 'D2', title: '简单弹层，带「不再询问」',
+    desc: '只有一句话和两个按钮。勾了「不再询问」以后直接退出，在设置页的「下载」卡里可以重新打开。',
+    html: frame({ main: bg, navOpts: { badge: 3 }, overlay: modal({ title: '还有 3 个任务没完成，要退出吗？', sub: '已下载的部分会保留，可以从历史里续传', width: 420,
+      body: `<label class="chk" style="margin:6px 0 4px"><i>${svg(I.check)}</i>不再询问</label>`,
+      foot: `<div style="flex:1"></div><button class="pb soft" style="color:var(--err)">退出</button><button class="pb">继续下载</button>` }) }) },
+  { id: 'D3', title: '不弹窗，标题栏下面出一条提示',
+    desc: '第一次点 ✕ 时，标题栏下面出现一条提示，3 秒内再点一次 ✕ 才真的退出。最轻量，但用户可能没看提示就连点两下。',
+    html: frame({ main: bg, navOpts: { badge: 3 }, banner: `<div class="notice acc" style="margin-left:14px;margin-right:14px">${svg(I.warn)}还有 3 个任务没完成。3 秒内再点一次 ✕ 退出，已下载的部分会保留，可以续传。</div>` }) },
+]);
+</script></body></html>

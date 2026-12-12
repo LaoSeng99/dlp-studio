@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>H · 直播和流 · round3</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const LS = ['等待', '录制', '收尾', '完成'];
+const stopBtn = `<button class="pb">${svg(I.stop)}停止并保存</button>`;
+const liveCard = card({ title: 'Studio Live: Open Movie Q&amp;A', g: 6, stages: LS, cur: 1, thumbCls: 'dim',
+  sub: 'example.com · 已录 1.82 GB',
+  corner: `<span class="q live" style="left:auto;right:9px;top:9px;bottom:auto">● 直播</span>`,
+  over: `<div class="big" style="font-size:28px">1:24:37</div>`,
+  foot: `<span>3.2 MiB/s</span><span class="sp"></span>${stopBtn}${X}` });
+const waitCard = card({ title: 'Premiere: Charge (CC-BY)', g: 3, stages: LS, cur: 0, thumbCls: 'dim',
+  sub: 'example.com · 预定 20:00 开播',
+  corner: `<span class="q">${svg(I.clock)}等待开播</span>`,
+  over: `<div class="big" style="font-size:24px">12:30</div>`,
+  foot: `<span>每 60 秒检查一次</span><span class="sp"></span>${X}` });
+
+const wide = `<div class="card glass" style="animation:none;grid-column:span 2;flex-direction:row">
+  <div class="thumb dim" style="width:250px;height:auto">${scene(6)}<span class="q live" style="left:9px;top:9px;bottom:auto">● 直播</span><div class="big" style="font-size:30px">1:24:37</div></div>
+  <div class="info"><div><div class="t" style="animation:none">Studio Live: Open Movie Q&amp;A</div><div class="sub">example.com · 从开播时开始录</div></div>
+    <div class="stats"><div class="stat"><b>1.82 GB</b><span>已录</span></div><div class="stat"><b>3.2 MiB/s</b><span>速度</span></div><div class="stat"><b>1080p</b><span>H.264 · .ts</span></div></div>
+    <div class="foot"><span class="sp"></span>${stopBtn}${X}</div></div></div>`;
+
+const liveRow = (g, t, time, size, wait) => `<div class="hr"><div class="hth" style="position:relative">${scene(g)}</div>
+  <div class="hm"><div class="t">${t}</div><div class="sub">${wait ? '预定 20:00 开播 · 还有 12:30' : 'example.com · 已录 ' + size}</div></div>
+  <div class="hmeta">${wait ? `<span class="chip2">${svg(I.clock).replace('class="ico "', 'class="ico" style="width:12px;height:12px;vertical-align:-2px"')} 等待开播</span>` : `<span class="chip2 live">● 录制中</span><span style="font-size:15px;font-weight:700;color:var(--ink);width:70px;text-align:right">${time}</span>`}</div>
+  <div class="hact" style="width:150px">${wait ? '' : stopBtn}<button class="cb">${svg(I.x)}</button></div></div>`;
+const liveSec = `<div class="sec">直播录制<small>2</small><span class="r">不占下载名额</span></div><div class="hlist glass">${liveRow(6, 'Studio Live: Open Movie Q&amp;A', '1:24:37', '1.82 GB')}${liveRow(3, 'Premiere: Charge (CC-BY)', '', '', true)}</div>`;
+
+page('H · 直播和流', '新功能。我把「流式视频」理解成两种情况，都靠 yt-dlp 本身就能下：<b>直播</b>（正在播的，或者预定了时间、还没开播的）和<b>流地址</b>（直接粘贴 <code>.m3u8</code> / <code>.mpd</code> 链接）。流地址下载起来和普通视频一样，有总时长就有百分比，不用单独设计。下面三个方案只决定<b>直播卡片</b>怎么显示：没有百分比，显示已录时长和已录大小，按钮是「停止并保存」。<br>参数已用 yt-dlp 2026.12.06 的 <code>--help</code> 确认：<code>--wait-for-video</code>（等待开播）、<code>--live-from-start</code>（从开播时开始录，实验功能，只支持少数站点）、<code>--hls-use-mpegts</code>（边录边可播，中断也不容易坏）。「从开播时开始录」放进预设的开关里，不在这里选。直播一录就是几个小时，所以三个方案里直播都<b>不占</b>下载名额，单独计数。<br><b>技术风险</b>：「停止并保存」不能直接关 Job Object，那样 yt-dlp 来不及收尾。要先发一个类似 Ctrl+C 的信号，让它把已录的部分写完整，阶段 3 要先做 spike。', [
+  { id: 'H1', title: '和普通任务一样的卡片', rec: true,
+    desc: '直播卡片和普通卡片同一个尺寸、在同一个网格里。封面中间的大数字换成已录时长，右上角红色「● 直播」，时间线变成「等待 → 录制 → 收尾 → 完成」。预定的直播显示倒计时。改动最小，FLIP 和动画都能复用。',
+    html: frame({ main: queueTop() + queueBody({ active: [{ __raw: liveCard }, { __raw: waitCard }, SAMPLE.run1, SAMPLE.run2], finished: [], slots: '下载 2/2 · 直播 1' }), navOpts: { badge: 4 } }) },
+  { id: 'H2', title: '横向宽卡片，占两格',
+    desc: '直播通常一录就是几个小时，所以给它一张占两格的横向卡片，多放几项数据：已录大小、速度、清晰度。在网格里很显眼，但会打乱网格的排列，FLIP 动画也要单独处理。',
+    html: frame({ main: queueTop() + queueBody({ active: [{ __raw: wide }, { __raw: waitCard }, SAMPLE.run1], finished: [], slots: '下载 1/2 · 直播 1' }), navOpts: { badge: 3 } }) },
+  { id: 'H3', title: '单独一个「直播录制」分区',
+    desc: '直播放进「进行中」上面的独立分区，用历史页那种紧凑行显示。长时间录制和普通下载分得很清楚，但下载页多了一种布局。',
+    html: frame({ main: queueTop() + `<div class="scroll">${liveSec}<div class="sec">进行中<small>2</small><span class="r">下载 2/2 · 预取 0/3</span></div><div class="grid">${card(SAMPLE.run1)}${card(SAMPLE.run2)}</div></div>`, navOpts: { badge: 4 } }) },
+]);
+</script></body></html>

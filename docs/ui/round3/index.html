@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>round3 · 待决定的界面 · dlp-studio mock</title><link rel="stylesheet" href="base.css"></head>
+<body><script src="kit.js"></script><script>
+const ITEMS = [
+  ['a-preset.html', 'A · 下载页选预设', '强制转码和自定义预设怎么从下载页选到', 'A3'],
+  ['b-lists.html', 'B · 列表管理', '重命名、删除列表，移除频道', 'B1'],
+  ['c-preset-format.html', 'C · 预设的格式更换', '预设编辑器里「格式 · 更换」的交互', 'C1'],
+  ['d-exit.html', 'D · 退出确认', '下载中关窗口时怎么确认', 'D1'],
+  ['e-empty.html', 'E · 队列为空', '第一次打开和清空之后的下载页', 'E1'],
+  ['f-playlist.html', 'F · 带 list= 的链接', '先选规格时，问单个视频还是整个列表', 'F2'],
+  ['g-offline.html', 'G · 离线时', '没网时怎么告诉用户', 'G2'],
+  ['h-live.html', 'H · 直播和流（新功能）', '直播卡片怎么显示', 'H1'],
+  ['i-retry.html', 'I · 重试和片段缺失', '片段下载不到时的默认策略，重试中怎么显示', 'I2（已选）'],
+  ['j-denied.html', 'J · 链接被拒绝和请求头', 'token 过期、需要 Referer 时怎么换链接、补请求头', 'J1'],
+];
+document.body.innerHTML = `<div class="gh"><h1>round3 · 待决定的界面</h1><p><b>已全部挑定：A3 B1 C1 D1 E1 F2 G2 H1 I2 J1。</b>开发前要定的 10 个界面方向。每页 2–3 个变体，都是 1000×680 的完整窗口，样式和 round2 的 <code>hybrid.html</code> 共用同一份 CSS（<code>base.css</code>）。看完回复每项选哪个，例如「A3 B1 C1 …」。</p></div>
+  <div class="vr">${ITEMS.map(([f, t, d, r]) => `<a href="${f}" style="display:flex;gap:14px;align-items:baseline;padding:14px 18px;margin-bottom:8px;border-radius:14px;background:#1d1d23;color:inherit;text-decoration:none"><b style="font-size:15px;width:220px">${t}</b><span style="color:#a0a0aa;flex:1">${d}</span><span style="font-size:12px;color:#ff8a5c">推荐 ${r}</span></a>`).join('')}</div>`;
+</script></body></html>

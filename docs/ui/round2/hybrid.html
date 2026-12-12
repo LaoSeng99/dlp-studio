@@ -8,21 +8,21 @@
   --bg:#f8f2eb; --b1:#ffd2bd; --b2:#dcd3ff; --b3:#c9f0dd; --blobop:.7;
   --glass:rgba(255,255,255,.55); --glass2:rgba(255,255,255,.78); --edge:rgba(255,255,255,.85); --shadow:0 8px 24px rgba(80,50,30,.08);
   --ink:#1f1a17; --ink2:#5b524c; --ink3:#9a8f87; --line:rgba(31,26,23,.08); --sel:rgba(31,26,23,.06);
-  --accent:#ff6a3d; --primary:#1f1a17; --primary-t:#fff; --ok:#1f9d6b; --err:#e5484d;
+  --accent:#ff6a3d; --primary:#1f1a17; --primary-t:#fff; --ok:#1f9d6b; --err:#e5484d; --warn:#c47f12;
   --ph1:#ebe3da; --ph2:#f6f0e9; --outer:#e9e1d8;
 }
 .win[data-skin=neutral]{
   --bg:#eef1f5; --b1:#dbe6f5; --b2:#ece6f2; --b3:#e1efe9; --blobop:.9;
   --glass:rgba(255,255,255,.72); --glass2:rgba(255,255,255,.9); --edge:rgba(0,0,0,.06); --shadow:0 2px 6px rgba(0,0,0,.05);
   --ink:#1b1b1b; --ink2:#5d5d5d; --ink3:#8a8a8a; --line:rgba(0,0,0,.08); --sel:rgba(0,0,0,.05);
-  --accent:#0067c0; --primary:#0067c0; --primary-t:#fff; --ok:#0f7b0f; --err:#c42b1c;
+  --accent:#0067c0; --primary:#0067c0; --primary-t:#fff; --ok:#0f7b0f; --err:#c42b1c; --warn:#9a6700;
   --ph1:#e6e9ee; --ph2:#f3f5f8; --outer:#d9dde3;
 }
 .win[data-skin=dark]{
   --bg:#17171c; --b1:#4a2a3a; --b2:#2a2c55; --b3:#1d4038; --blobop:.55;
   --glass:rgba(255,255,255,.06); --glass2:rgba(255,255,255,.1); --edge:rgba(255,255,255,.08); --shadow:0 8px 24px rgba(0,0,0,.3);
   --ink:#f2f2f5; --ink2:#c4c4cc; --ink3:#85858f; --line:rgba(255,255,255,.1); --sel:rgba(255,255,255,.07);
-  --accent:#ff8a5c; --primary:#f2f2f5; --primary-t:#111; --ok:#4cc38a; --err:#ff6b6b;
+  --accent:#ff8a5c; --primary:#f2f2f5; --primary-t:#111; --ok:#4cc38a; --err:#ff6b6b; --warn:#e8a23a;
   --ph1:#24242b; --ph2:#2e2e36; --outer:#0b0b0e;
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -374,8 +374,30 @@ textarea.fi{resize:none;height:70px;font-family:"Cascadia Mono",Consolas,monospa
 .nlcmd{margin-top:14px;border-radius:12px;background:var(--sel);padding:10px 12px}
 .nlcmd>div:first-child{font-size:11.5px;color:var(--ink3);margin-bottom:6px}
 .nlcmd .code{max-height:84px;font-size:11px;line-height:1.8}
+/* round3 merged: A3 preset picker, B1 ⋯ menus, C1 scene radios, E1 empty queue, H1 live, I2 retry, J1 denied */
+.ddbtn{all:unset;cursor:pointer;height:26px;padding:0 10px;border-radius:13px;background:var(--sel);color:var(--ink);font-weight:600;display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.ddbtn .ico{width:13px;height:13px}
+.hmenu.pop{position:absolute;bottom:auto;z-index:30;color:var(--ink)}
+.opt2.pick{cursor:pointer}
+.opt2.pick.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.opt2 .rd{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink3);flex-shrink:0;position:relative}
+.opt2.on .rd{border-color:var(--accent)}
+.opt2.on .rd::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--accent)}
+.opt2.pick:not(.on) .flag{color:var(--ink3)}
+.qempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding-bottom:60px;color:var(--ink3);text-align:center;line-height:1.8;animation:fade .3s}
+.qempty .ic{width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center;background:var(--glass2);border:1px solid var(--edge);color:var(--accent)}
+.qempty .ic .ico{width:28px;height:28px}
+.qempty b{font-size:17px;color:var(--ink)}
+.kbd{font-family:"Cascadia Mono",Consolas,monospace;font-size:11.5px;padding:2px 8px;border-radius:6px;background:var(--sel);border:1px solid var(--line);color:var(--ink)}
+.thumb .live{left:auto;right:9px;top:9px;bottom:auto;background:var(--err);color:#fff}
+.card.warnc{border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.foot .w{color:var(--warn);display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;gap:6px;padding:0 13px 12px;margin-top:-4px}
+.pb{white-space:nowrap}
+.foot>span:not(.e):not(.sp){white-space:nowrap}
+.sub .w{color:var(--warn)}
 @media (prefers-reduced-motion:reduce){
-  .card,.modal,.modal-bg,.hmenu{animation-name:fade!important;animation-duration:.15s!important}
+  .card,.modal,.modal-bg,.hmenu,.qempty{animation-name:fade!important;animation-duration:.15s!important}
   .thumb .badge,.tl .s.cur .dot{animation:none!important}
   .sheet,.toast,#navind{transition:opacity .15s!important}
 }
@@ -390,8 +412,8 @@ textarea.fi{resize:none;height:70px;font-family:"Cascadia Mono",Consolas,monospa
     <div class="sp"></div>
     <div class="dev" id="viewsw"><button data-v="queue">队列</button><button data-v="setup">首次启动</button></div>
     <div class="dev" id="skinsw"><button data-s="warm">暖色</button><button data-s="neutral">中性</button><button data-s="dark">深色</button></div>
-    <div class="dev"><button id="paste3">模拟粘贴 3 条</button></div>
-    <div class="wc"><span>—</span><span>☐</span><span>✕</span></div>
+    <div class="dev"><button id="paste3">模拟粘贴 3 条</button><button id="pastelist">带列表链接</button></div>
+    <div class="wc"><span>—</span><span>☐</span><span id="wclose" title="关闭">✕</span></div>
   </div>
   <div class="body">
     <nav id="nav">
@@ -401,7 +423,7 @@ textarea.fi{resize:none;height:70px;font-family:"Cascadia Mono",Consolas,monospa
       <div class="ni" data-v="presets"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg>预设</div>
       <div class="ni" data-v="platforms"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>支持的平台</div>
       <div class="navsep"></div><div id="navind"></div>
-      <div class="ni" data-todo><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>组件<span class="dot" title="全部最新"></span></div>
+      <div class="ni" data-todo title="跳到设置里的组件"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>组件<span class="dot" title="全部最新"></span></div>
       <div class="ni" data-v="settings"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>设置</div>
     </nav>
 
@@ -420,6 +442,11 @@ textarea.fi{resize:none;height:70px;font-family:"Cascadia Mono",Consolas,monospa
         </div>
       </div>
       <div id="syncbar"></div>
+      <div class="qempty" id="qempty" hidden>
+        <div class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></div>
+        <b>粘贴链接开始下载</b>
+        <div>在窗口任意位置按 <span class="kbd">Ctrl</span> + <span class="kbd">V</span>，用「<span id="qename"></span>」直接下载<br>想先挑清晰度和格式，打开上面的「粘贴后先选规格」</div>
+      </div>
       <div class="scroll" id="scroll">
         <div class="sec">进行中<small id="nact"></small><span class="r" id="slots"></span></div>
         <div class="grid" id="gact"></div>
@@ -486,14 +513,16 @@ const PRESETS={
   'music-best':{name:'音乐·最高音质',short:'音乐·最高',desc:'保留原始编码（通常是 Opus）',args:['-f','bestaudio/best','-x']},
   'video-compat':{name:'视频·车机兼容',short:'视频·车机',desc:'H.264 + AAC，最高 1080p，MP4',args:['-f','bestvideo[vcodec^=avc1][height<=1080]+bestaudio[acodec^=mp4a]/best[ext=mp4]','--merge-output-format','mp4']},
   'video-best':{name:'视频·最高画质',short:'视频·最高',desc:'任意编码，MKV 封装，不转码',args:['-f','bestvideo+bestaudio/best','--merge-output-format','mkv']},
+  'video-recode':{name:'视频·强制转码',short:'视频·转码',desc:'慢，兼容性最好',args:['--recode-video','mp4']},
 };
+const COMBO=['music-compat','music-best','video-compat','video-best'];
 const BIN='%LOCALAPPDATA%\\dlp-studio\\bin';
 const ISO=['--ignore-config','--no-plugin-dirs','--ffmpeg-location',BIN,'--no-js-runtimes','--js-runtimes','deno:'+BIN+'\\deno.exe','--cache-dir','%LOCALAPPDATA%\\dlp-studio\\cache','--encoding','utf-8'];
 const IO=['--progress','--newline','--progress-template','download:DLP|%(progress)j','--progress-template','postprocess:DLPPP|%(progress)j','--print','after_move:DLPFILE|%(filepath)s','--no-playlist'];
 const STAGES={music:[['解析','parse'],['音频','dl'],['转换','pp'],['完成','done']],video:[['解析','parse'],['视频','dl'],['音频','dl'],['合并','pp'],['完成','done']]};
 const GRADS=[['#ff9a6b','#ffd36b'],['#7b8cff','#c48bff'],['#3fc5a0','#9be27a'],['#ff7aa8','#ffb36b'],['#5ab0ff','#7be0e0'],['#b48cff','#ff8fb1'],['#ffb05a','#ff6a6a']];
 const SAMPLES=[['Cosmos Laundromat','12:10'],['Caminandes 3: Llamigos','2:30'],['Glass Half','3:13'],['Agent 327: Operation Barbershop','3:51'],['Charge','4:04'],['Wing It!','4:16']];
-let kind='video',qual='best',view='queue',skin='dark',sampleIdx=0,uid=10;
+let kind='video',qual='compat',qp=null,view='queue',skin='dark',sampleIdx=0,uid=10;
 const H=location.hash.slice(1).split('-');if(H[0])view=H[0];if(H[1])skin=H[1];
 
 const T0=performance.now();
@@ -504,15 +533,51 @@ const tasks=[
   {id:1,url:'https://example.com/watch?v=bbb',preset:'video-best',kind:'video',meta:'pending',thumb:'pending',status:'queued',stage:0,pct:0,fake:['Big Buck Bunny','9:56','约 263 MB']},
   {id:5,url:'https://example.com/watch?v=spring',title:'Spring',dur:'7:44',size:'7.2 MB',preset:'music-compat',kind:'music',meta:'ok',thumb:'ok',g:2,status:'done',stage:3,pct:100},
   {id:6,url:'https://example.com/watch?v=members-only',preset:'video-best',kind:'video',meta:'fail',thumb:'none',status:'error',stage:0,err:'需要登录才能观看，v1 暂不支持 cookies'},
+  {id:7,url:'https://example.com/live/studio',title:'Studio Live: Open Movie Q&A',preset:'video-compat',kind:'live',meta:'ok',thumb:'ok',g:6,status:'live',stage:1,secs:5077,mb:1864},
+  {id:8,url:'https://example.com/live/premiere',title:'Premiere: Charge (CC-BY)',preset:'video-compat',kind:'live',meta:'ok',thumb:'ok',g:3,status:'waitlive',stage:0,wait:750,at:'20:00'},
+  {id:9,url:'https://example.com/watch?v=glass-half',title:'Glass Half',dur:'3:13',size:'约 58 MB',preset:'video-compat',kind:'video',meta:'ok',thumb:'ok',g:2,status:'autoretry',stage:1,frag:87,round:2,wait:112},
+  {id:10,url:'https://example.com/watch?v=charge',title:'Charge',dur:'4:04',size:'61 MB',preset:'video-compat',kind:'video',meta:'ok',thumb:'ok',g:0,status:'done',stage:4,incomplete:{n:1,sec:2}},
+  {id:11,url:'https://cdn.example/hls/01/19101/master.m3u8?t=GFYTls9b&s=1797071091&e=14400',title:'master',preset:'video-compat',kind:'video',meta:'ok',thumb:'ok',g:4,status:'error',stage:1,denied:true,got:38},
 ];
+const LIVE_STAGES=[['等待','wait'],['录制','rec'],['收尾','pp'],['完成','done']];
+STAGES.live=LIVE_STAGES;
 
 const svg=(p,c='')=>`<svg class="ico ${c}" viewBox="0 0 24 24">${p}</svg>`;
-const I={check:'<path d="m5 12 5 5 9-10"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',alert:'<path d="M12 6v8M12 18v.01"/>',folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',play:'<path d="m8 5 11 7-11 7z"/>',retry:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',music:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>'};
+const I={check:'<path d="m5 12 5 5 9-10"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',alert:'<path d="M12 6v8M12 18v.01"/>',folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',play:'<path d="m8 5 11 7-11 7z"/>',retry:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',music:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
+  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',down:'<path d="m6 9 6 6 6-6"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  warn:'<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.01"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'};
 const pk=()=>`${kind}-${qual}`;
 const quote=t=>/[\s|&<>^()\[\]%]/.test(t)?`"${t}"`:t;
 const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const now=()=>performance.now();
 const loop=ms=>`animation-delay:-${(now()%ms)/1000}s`;
+const maskQuery=u=>u.replace(/([?&][^=&#]+=)[^&#]*/g,'$1…');
+const hms=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0');};
+const curQ=()=>qp||pk();
+const kindOf=id=>{const b=PRESETS[id]?id:myPreset(id).base;return b.startsWith('music')?'music':'video';};
+const pShort=id=>PRESETS[id]?PRESETS[id].short:myPreset(id).name.replace('我的 · ','我的·');
+let POP=null;
+function closePop(){if(POP){POP.remove();POP=null;}}
+function popMenu(anchor,items,o={}){
+  closePop();
+  const win=document.getElementById('win'),w=win.getBoundingClientRect(),r=anchor.getBoundingClientRect(),m=document.createElement('div');
+  m.className='hmenu pop';
+  m.style.cssText=`top:${r.bottom-w.top+4}px;${o.left?`left:${r.left-w.left}px;right:auto`:`right:${w.right-r.right}px`};width:${o.width||220}px`;
+  m.innerHTML=items.map((it,i)=>it==='-'?'<hr>':it.h?`<div class="pgh" style="margin:6px 10px 2px">${it.h}</div>`
+    :`<button data-i="${i}" class="${it.danger?'danger':''}" style="${it.on?'background:var(--sel);font-weight:600':''}">${it.t}${it.s?`<small>${it.s}</small>`:''}</button>`).join('');
+  m.querySelectorAll('[data-i]').forEach(b=>b.onclick=e=>{e.stopPropagation();const it=items[+b.dataset.i];closePop();it.do&&it.do();});
+  m.onclick=e=>e.stopPropagation();
+  win.appendChild(m);POP=m;
+  setTimeout(()=>document.addEventListener('click',closePop,{once:true}),0);
+}
+function showModal(html){document.getElementById('modal').innerHTML=html;const bg=document.getElementById('mbg');if(bg)bg.onclick=e=>{if(e.target.id==='mbg')closeModal();};}
+function closeModal(){document.getElementById('modal').innerHTML='';}
+function confirmBox({title,sub,ok,danger,onOk}){
+  showModal(`<div class="modal-bg" id="mbg"><div class="modal" style="width:440px"><div class="mh"><div><h3>${title}</h3><small>${sub}</small></div><button class="cb" onclick="closeModal()">${svg(I.x)}</button></div>
+    <div class="mfoot" style="border-top:0"><div style="flex:1"></div><button class="pb soft" onclick="closeModal()">取消</button><button class="pb" id="cbok" style="${danger?'background:var(--err);color:#fff':''}">${ok}</button></div></div></div>`);
+  document.getElementById('cbok').onclick=()=>{closeModal();onOk();};
+}
 const once=(at,ms)=>{const e=now()-(at??-1e9);return e<ms?`animation-delay:-${e/1000}s`:'animation:none';};
 const fresh=(h,at,ms)=>h.replace(/class="(sc|blur|cover)"/g,`class="$1" style="${once(at,ms)}"`);
 const rand=(a,b)=>a+Math.random()*(b-a);
@@ -565,15 +630,23 @@ function flipCards(vis){
     e._flip=e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:Math.min(420,240+Math.hypot(dx,dy)/4),delay,easing:EASE.std,fill:'backwards'});});
 }
 
+const saveDir=id=>kindOf(id)==='music'?'%USERPROFILE%\\Music':'%USERPROFILE%\\Videos';
 function renderPreset(){
-  document.querySelectorAll('.pills').forEach(s=>s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===(s.dataset.g==='kind'?kind:qual))));
-  const p=PRESETS[pk()];
-  document.getElementById('pdesc').innerHTML=`<b>${p.name}</b> · ${p.desc} · 保存到 <b>${kind==='music'?'D:\\Music':'D:\\Videos'}</b>`;
+  document.querySelectorAll('.pills').forEach(s=>s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',!qp&&b.dataset.k===(s.dataset.g==='kind'?kind:qual))));
+  const id=curQ(),desc=PRESETS[id]?PRESETS[id].desc:'基于 '+PRESETS[myPreset(id).base].name;
+  document.getElementById('pdesc').innerHTML=`<span style="display:inline-flex;align-items:center;gap:8px">预设 <button class="ddbtn" id="qpbtn">${pName(id)}${svg(I.down)}</button> ${desc} · 保存到 <b>${kindOf(id)==='music'?'音乐':'视频'}</b></span>`;
+  document.getElementById('qpbtn').onclick=e=>{e.stopPropagation();openPresetMenu(e.currentTarget);};
+  document.getElementById('qename').textContent=pName(id);
   if(view==='queue')queueCmd();
 }
+function openPresetMenu(anchor){
+  const pick=id=>{if(COMBO.includes(id)){[kind,qual]=id.split('-');qp=null;}else qp=id;renderPreset();};
+  const item=p=>({t:(kindOf(p.id)==='music'?'♪ ':'▶ ')+p.name,s:p.builtin?PRESETS[p.id].desc:'基于 '+PRESETS[p.base].name,on:p.id===curQ(),do:()=>pick(p.id)});
+  popMenu(anchor,[{h:'内置'},...PL.filter(p=>p.builtin).map(item),'-',{h:'我的'},...PL.filter(p=>!p.builtin).map(item),'-',{t:'管理预设…',do:()=>setView('presets')}],{left:true,width:250});
+}
 function queueCmd(){
-  const p=PRESETS[pk()],url=document.getElementById('url').value.trim()||'<url>';
-  showCmd('粘贴即下载的命令',[[ISO,'iso'],[IO,''],[p.args,'scene'],[['-P',kind==='music'?'D:\\Music':'D:\\Videos'],''],[[url],'url']]);
+  const id=curQ(),url=document.getElementById('url').value.trim()||'<url>';
+  showCmd('粘贴即下载的命令',[[ISO,'iso'],[IO,''],[pArgs(id),'scene'],[['-P',saveDir(id)],''],[[url],'url']]);
 }
 function showCmd(title,groups){
   document.getElementById('sheettitle').textContent=title;
@@ -585,7 +658,7 @@ function showCmd(title,groups){
 function timeline(t){
   const ss=STAGES[t.kind];
   return `<div class="tl ${t.status==='error'?'err':''}">`+ss.map((s,i)=>{
-    let c='';if(t.status==='done'||i<t.stage)c='past';else if(i===t.stage&&(t.status==='running'||t.status==='error'))c='cur';
+    let c='';if(t.status==='done'||i<t.stage)c='past';else if(i===t.stage&&['running','error','live','waitlive','autoretry'].includes(t.status))c='cur';
     return `<div class="s ${c}"><div class="dot" style="${c==='cur'?loop(1400):''}"></div>${s[0]}</div>`;}).join('')+'</div>';
 }
 function card(t){
@@ -598,7 +671,17 @@ function card(t){
     cls.push('ph');if(t.thumb==='pending')cls.push('loading');
     img=`<div class="phic">${svg(t.kind==='music'?I.music:I.film)}<span>example.com</span></div>`;
   }
-  if(t.status==='running'&&st[1]==='dl'){cls.push('dim');if(t.thumb!=='ok')img='';over=`<div class="big">${Math.floor(t.pct)}<small>%</small></div>`;foot=`<span>${t.speed||'—'}</span><span>·</span><span>剩 ${t.eta||'—'}</span><span class="sp"></span>${x}`;}
+  let acts='',cardCls=t.status==='error'?'errc':'';
+  if(t.status==='live'){cls.push('dim');over=`<div class="big" style="font-size:28px">${hms(t.secs)}</div>`;corner=`<span class="q live">● 直播</span>`;foot=`<span>${(2.8+Math.random()*.8).toFixed(1)} MiB/s</span><span class="sp"></span><button class="pb" onclick="stopLive(${t.id})">${svg(I.stop)}停止并保存</button>${x}`;}
+  else if(t.status==='waitlive'){cls.push('dim');over=`<div class="big" style="font-size:24px">${hms(t.wait)}</div>`;corner=`<span class="q">${svg(I.clock)}等待开播</span>`;foot=`<span>每 60 秒检查一次</span><span class="sp"></span>${x}`;}
+  else if(t.status==='autoretry'){cls.push('dim');cardCls='warnc';over=`<div class="big" style="font-size:26px">${hms(t.wait)}</div>`;corner=`<span class="q">${svg(I.clock)}自动重试 ${t.round}/3</span>`;foot=`<span class="w">片段 ${t.frag} 下载不到，${hms(t.wait)} 后接着下</span>`;
+    acts=`<div class="acts"><button class="pb" onclick="retryNow(${t.id})">${svg(I.retry)}现在重试</button><button class="pb soft" onclick="skipFrags(${t.id})">跳过缺的片段</button></div>`;}
+  else if(t.status==='done'&&t.incomplete){cardCls='warnc';over=`<div class="badge" style="background:var(--warn);animation:none">${svg(I.warn)}</div>`;foot=`<span class="w">缺 ${t.incomplete.n} 个片段（约 ${t.incomplete.sec} 秒），播放时会跳一下</span>`;
+    acts=`<div class="acts"><button class="pb">${svg(I.play)}打开</button><button class="pb soft" onclick="toast('会加上 --force-overwrites 重新下载')">${svg(I.retry)}重新下载</button></div>`;}
+  else if(t.status==='error'&&t.denied){cls.push('gray');over=`<div class="badge" style="background:var(--err);animation:none">${svg(I.alert)}</div>`;foot=`<span class="e">链接被拒绝（403）：可能已过期、换了网络，或需要来源页</span>`;
+    acts=`<div class="acts"><button class="pb" onclick="openDenied(${t.id})">${svg(I.link)}换新链接续传</button><button class="pb soft" onclick="openDenied(${t.id})">加请求头</button></div>`;}
+  else if(t.status==='running'&&st[1]==='dl'){cls.push('dim');if(t.thumb!=='ok')img='';over=`<div class="big">${Math.floor(t.pct)}<small>%</small></div>`;
+    foot=t.retry?`<span class="w">${svg(I.retry)}片段 ${t.retry.frag} 重试中 ${t.retry.k}/10 · ${t.retry.k} 秒后再试</span><span class="sp"></span>${x}`:`<span>${t.speed||'—'}</span><span>·</span><span>剩 ${t.eta||'—'}</span><span class="sp"></span>${x}`;}
   else if(t.status==='running'&&st[1]==='parse'){cls.push('dim');if(t.thumb!=='ok')img='';over=`<div class="lab">正在启动…</div>`;foot=`<span>读取格式</span><span class="sp"></span>${x}`;}
   else if(t.status==='running'){cls.push('dim');if(t.thumb!=='ok')img='';over=`<div class="shimmer" style="${loop(1600)}"></div><div class="lab">${st[0]}中…</div>`;foot=`<span>ffmpeg 处理中，没有百分比</span><span class="sp"></span>${x}`;}
   else if(t.status==='queued'){const n=tasks.filter(q=>q.status==='queued').indexOf(t)+1;corner=`<span class="q">${svg(I.clock)}排队 #${n}</span>`;foot=`<span>等待空位</span><span class="sp"></span>${t.meta==='ok'?`<button class="pb soft" onclick="openPicker(${t.id})">规格</button>`:''}${x}`;}
@@ -607,19 +690,26 @@ function card(t){
   else if(t.status==='error'){cls.push('gray');over=`<div class="badge" style="background:var(--err);animation:none">${svg(I.alert)}</div>`;foot=`<span class="e">${t.err}</span><button class="pb soft" onclick="retry(${t.id})">${svg(I.retry)}重试</button>`;}
   if(t.thumb==='pending')corner+=`<span class="fetch"><i class="mini" style="${loop(800)}"></i>获取预览图</span>`;
   if(cls.includes('loading'))cls.push('');
-  const titleHTML=t.title?`<div class="t" style="${once(t.metaAt,500)}">${esc(t.title)}</div>`:`<div class="t url" style="animation:none">${esc(t.url)}</div>`;
-  const sub=t.meta==='pending'&&!t.title?'正在获取标题和时长…':['example.com',t.dur,t.size].filter(Boolean).join(' · ');
-  return `<div class="card glass ${t.status==='error'?'errc':''}" data-id="${t.id}" style="${once(t.addedAt,500)}">
-    <div class="thumb ${cls.join(' ')}" style="${t.thumb==='pending'?loop(1400):''}">${img}<span class="chip">${t.custom?'自定义 · '+t.custom.short:PRESETS[t.preset].short}</span>${t.dur?`<span class="dur" style="${once(t.metaAt,400)}">${t.dur}</span>`:''}${corner}${over}</div>
-    <div class="info"><div>${titleHTML}<div class="sub">${sub}</div></div>${timeline(t)}<div class="foot">${foot}</div></div></div>`;
+  const titleHTML=t.title?`<div class="t" style="${once(t.metaAt,500)}">${esc(t.title)}</div>`:`<div class="t url" style="animation:none" title="${esc(t.url)}">${esc(maskQuery(t.url))}</div>`;
+  const host=t.url.replace(/^https?:\/\//,'').split('/')[0];
+  let sub=t.meta==='pending'&&!t.title?'正在获取标题和时长…':[host,t.dur,t.size].filter(Boolean).join(' · ');
+  if(t.status==='live')sub=`${host} · 已录 ${(t.mb/1024).toFixed(2)} GB`;
+  else if(t.status==='waitlive')sub=`${host} · 预定 ${t.at} 开播`;
+  else if(t.denied)sub=`<span title="${esc(t.url)}">${esc(maskQuery(t.url).replace(/^https?:\/\//,''))}</span>`;
+  else if(t.incomplete)sub+=' · <span class="w">不完整</span>';
+  return `<div class="card glass ${cardCls}" data-id="${t.id}" style="${once(t.addedAt,500)}">
+    <div class="thumb ${cls.join(' ')}" style="${t.thumb==='pending'?loop(1400):''}">${img}<span class="chip">${t.custom?'自定义 · '+t.custom.short:pShort(t.preset)}</span>${t.dur?`<span class="dur" style="${once(t.metaAt,400)}">${t.dur}</span>`:''}${corner}${over}</div>
+    <div class="info"><div>${titleHTML}<div class="sub">${sub}</div></div>${timeline(t)}<div class="foot">${foot}</div></div>${acts}</div>`;
 }
 function render(){
-  const ord={running:0,pick:1,queued:2};
+  const ord={live:0,running:1,autoretry:2,waitlive:3,pick:4,queued:5};
   const act=tasks.filter(t=>t.status in ord).sort((a,b)=>ord[a.status]-ord[b.status]);
   const fin=tasks.filter(t=>t.status==='done'||t.status==='error');
-  const running=act.filter(t=>t.status==='running').length+activeCh().length,fetching=tasks.filter(t=>t.metaRunning||t.thumbAt).length;
+  const running=act.filter(t=>t.status==='running'&&t.kind!=='live').length+activeCh().length,fetching=tasks.filter(t=>t.metaRunning||t.thumbAt).length,lives=act.filter(t=>t.status==='live').length;
+  const empty=!tasks.length;
+  document.getElementById('qempty').hidden=!empty;document.getElementById('scroll').hidden=empty;
   document.getElementById('nact').textContent=act.length;document.getElementById('nfin').textContent=fin.length;
-  document.getElementById('slots').innerHTML=`下载 ${running}/${LIMIT} · 获取预览 ${fetching}/${PREFETCH_LIMIT}`;
+  document.getElementById('slots').innerHTML=`下载 ${running}/${LIMIT}${lives?` · 直播 ${lives}`:''} · 获取预览 ${fetching}/${PREFETCH_LIMIT}`;
   const vis=new Map([...document.querySelectorAll('#gact .card,#gfin .card')].map(e=>[e.dataset.id,e.getBoundingClientRect()]));
   patch(document.getElementById('gact'),act,card);patch(document.getElementById('gfin'),fin,card);
   if(view==='queue')flipCards(vis);
@@ -639,7 +729,12 @@ function tick(){
     if(t.thumbAt&&t0>=t.thumbAt){t.thumbAt=0;t.thumb='ok';t.g=t.id;t.thAt=t0;}
   });
   // download pool (shared with list sync: every yt-dlp process takes one slot)
-  let running=tasks.filter(t=>t.status==='running').length+activeCh().length;
+  tasks.forEach(t=>{
+    if(t.status==='live'){t.secs+=.1;t.mb+=.32;}
+    else if(t.status==='waitlive'){t.wait=Math.max(0,t.wait-.1);if(t.wait<=0)Object.assign(t,{status:'live',stage:1,secs:0,mb:0});}
+    else if(t.status==='autoretry'){t.wait=Math.max(0,t.wait-.1);if(t.wait<=0)retryNow(t.id,true);}
+  });
+  let running=tasks.filter(t=>t.status==='running'&&t.kind!=='live').length+activeCh().length;
   tasks.filter(t=>t.status==='queued'&&!(PK&&PK.id===t.id)).forEach(t=>{if(running<LIMIT){t.status='running';t.stage=0;t.pct=0;t.elapsed=0;running++;}});
   tasks.filter(t=>t.status==='running').forEach(t=>{
     const st=STAGES[t.kind][t.stage];t.elapsed=(t.elapsed||0)+100;
@@ -649,22 +744,26 @@ function tick(){
       if(t.fake&&!t.size)t.size=t.fake[2].replace('约 ','');
       next(t);
     }
-    else if(st[1]==='dl'){const r=t.rate||(t.kind==='music'?4:2.2);t.pct=Math.min(100,t.pct+r);t.speed=(2+Math.random()*2).toFixed(1)+' MiB/s';const s=Math.max(0,Math.round((100-t.pct)/r/10));t.eta=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(t.pct>=100){t.rate=0;next(t);}}
+    else if(st[1]==='dl'){
+      if(t.retry){if(t0>=t.retry.until){if(t.retry.k>=3)t.retry=null;else{t.retry.k++;t.retry.until=t0+t.retry.k*1000;}}return;}
+      if(t.id===2&&!t.retried&&t.pct>55){t.retried=true;t.retry={frag:214,k:1,until:t0+1000};return;}
+      const r=t.rate||(t.kind==='music'?4:2.2);t.pct=Math.min(100,t.pct+r);t.speed=(2+Math.random()*2).toFixed(1)+' MiB/s';const s=Math.max(0,Math.round((100-t.pct)/r/10));t.eta=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(t.pct>=100){t.rate=0;next(t);}}
     else if(st[1]==='pp'&&t.elapsed>1600)next(t);
   });
   if(view==='queue')render();
   tickLists();
   badges();
 }
-function badges(){const na=tasks.filter(t=>['running','queued','pick'].includes(t.status)).length,nb=document.getElementById('nbadge');
+function badges(){const na=tasks.filter(t=>['running','queued','pick','live','waitlive','autoretry'].includes(t.status)).length,nb=document.getElementById('nbadge');
   nb.textContent=na;nb.style.display=na?'':'none';}
-function next(t){t.stage++;t.pct=0;t.elapsed=0;if(STAGES[t.kind][t.stage][1]==='done'){t.status='done';t.doneAt=now();if(t.size)t.size=t.size.replace('约 ','');}}
+function next(t){t.stage++;t.pct=0;t.elapsed=0;if(STAGES[t.kind][t.stage][1]==='done'){t.status='done';t.doneAt=now();if(t.size)t.size=t.size.replace('约 ','');if(t.skipMode)t.incomplete={n:1,sec:2};}}
 function addTask(url){
   const typed=!!url;
   if(!url)url='https://example.com/watch?v=demo'+(sampleIdx+1);
   if(tasks.some(t=>t.url===url&&t.status!=='done')){toast('这个链接已经在队列里了');return;}
-  const s=SAMPLES[sampleIdx%SAMPLES.length];
-  tasks.push({id:++uid,url,preset:pk(),kind,meta:'pending',thumb:'pending',status:pickFirst?'pick':'queued',stage:0,pct:0,addedAt:now(),fake:[s[0],s[1],kind==='music'?'约 6 MB':'约 210 MB']});
+  const s=SAMPLES[sampleIdx%SAMPLES.length],pid=curQ(),k=kindOf(pid);
+  tasks.push({id:++uid,url,preset:pid,kind:k,meta:'pending',thumb:'pending',status:pickFirst?'pick':'queued',stage:0,pct:0,addedAt:now(),
+    inList:url.includes('list=')?{name:'Open Movie Projects',n:24}:null,fake:[s[0],s[1],k==='music'?'约 6 MB':'约 210 MB']});
   sampleIdx++;
   if(view!=='queue')setView('queue');
   render();
@@ -678,17 +777,45 @@ function clearFinished(){const ids=tasks.filter(t=>t.status==='done'||t.status==
   if(!ids.length){toast('没有已结束的任务');return;}removeCards(ids);toast(`已清除 ${ids.length} 个，历史里还能找到`);}
 function cancel(id){const t=tasks.find(t=>t.id===id);removeCards([id]);toast(t.status==='running'?'已取消，相关进程已全部结束':'已从队列移除');}
 function retry(id){const t=tasks.find(t=>t.id===id);Object.assign(t,{status:'queued',stage:0,pct:0,url:'https://example.com/watch?v=retry-demo',meta:'pending',thumb:'pending',fake:['Members-only demo','5:00','约 120 MB']});render();}
+function stopLive(id){const t=tasks.find(t=>t.id===id);Object.assign(t,{status:'running',stage:2,elapsed:0,size:(t.mb/1024).toFixed(2)+' GB',dur:hms(t.secs)});render();toast('正在收尾，已录的部分会完整保存');}
+function retryNow(id,auto){const t=tasks.find(t=>t.id===id);Object.assign(t,{status:'queued',stage:0,pct:0});render();toast(auto?`第 ${t.round}/3 次自动重试：从片段 ${t.frag} 接着下`:`从片段 ${t.frag} 接着下`);}
+function skipFrags(id){const t=tasks.find(t=>t.id===id);Object.assign(t,{status:'queued',stage:0,pct:0,skipMode:true});render();toast('改用跳过模式，下完会用 ffprobe 检查文件');}
+function openDenied(id){
+  const t=tasks.find(t=>t.id===id),file=`master-3fa9c1d2.mp4`;
+  showModal(`<div class="modal-bg" id="mbg"><div class="modal nl"><div class="mh"><div><h3>这个链接被拒绝了</h3><small>服务器返回 403。换一个新链接，或者补上请求头再试</small></div><button class="cb" onclick="closeModal()">${svg(I.x)}</button></div>
+    <div class="mbody"><div class="fm">
+      <label>新链接</label><div><input class="fi" id="dnurl" placeholder="粘贴重新获取的链接"><div class="fh">文件名沿用 <code>${file}</code>，接着已下载的 ${t.got}% 继续</div></div>
+      <label>来源页</label><div><input class="fi" id="dnref" placeholder="https://…（Referer，部分视频站需要）"><div class="fh">很多视频站要求带上播放页地址</div></div>
+      <label>其他</label><div><textarea class="fi" id="dnhdr" style="height:54px" placeholder="每行一个，例如 Origin: https://player.example"></textarea></div></div>
+      <div class="nlcmd"><div>会加上的参数</div><div class="code" id="dncmd"><span style="color:var(--ink3);background:none">（还没有）</span></div></div></div>
+    <div class="mfoot"><div style="flex:1"></div><button class="pb soft" onclick="closeModal()">取消</button><button class="pb" id="dnok">${svg(I.retry)}续传</button></div></div></div>`);
+  const upd=()=>{const ref=document.getElementById('dnref').value.trim(),hs=document.getElementById('dnhdr').value.split('\n').map(s=>s.trim()).filter(Boolean),a=[];
+    if(ref)a.push(['--add-headers','Referer:'+ref]);hs.forEach(h=>a.push(['--add-headers',h.replace(/:\s*/,':')]));
+    document.getElementById('dncmd').innerHTML=a.length?a.flat().map(x=>`<span class="scene">${esc(quote(x))}</span>`).join(''):'<span style="color:var(--ink3);background:none">（还没有）</span>';};
+  ['dnref','dnhdr'].forEach(i=>document.getElementById(i).oninput=upd);
+  document.getElementById('dnok').onclick=()=>{const u=document.getElementById('dnurl').value.trim();if(u)t.url=u;Object.assign(t,{status:'queued',stage:0,pct:0,denied:false});closeModal();render();toast(`接着已下载的 ${t.got}% 继续`);};
+}
+function openExit(){
+  const act=tasks.filter(t=>['running','queued','pick','live','waitlive','autoretry'].includes(t.status));
+  if(!act.length){toast('没有进行中的任务，窗口会直接关闭（mock 里不关）');return;}
+  const st=t=>t.status==='live'?'录制中 '+hms(t.secs):t.status==='running'?(STAGES[t.kind][t.stage][1]==='dl'?`下载中 ${Math.floor(t.pct)}%`:STAGES[t.kind][t.stage][0]+'中…'):t.status==='queued'?'排队中':t.status==='autoretry'?'等待重试':t.status==='waitlive'?'等待开播':'等你选规格';
+  const row=t=>`<div class="hr"><div class="hth">${t.thumb==='ok'?scene(t.g,'x'+t.id):''}</div><div class="hm"><div class="t">${esc(t.title||maskQuery(t.url))}</div><div class="sub">${t.url.replace(/^https?:\/\//,'').split('/')[0]}</div></div><div class="hmeta">${st(t)}</div></div>`;
+  showModal(`<div class="modal-bg" id="mbg"><div class="modal" style="width:480px"><div class="mh"><div><h3>还有 ${act.length} 个任务没完成</h3><small>退出后它们会记入历史，重试时接着已下载的部分继续</small></div><button class="cb" onclick="closeModal()">${svg(I.x)}</button></div>
+    <div class="mbody"><div class="hlist" style="background:var(--sel);margin-top:4px">${act.slice(0,3).map(row).join('')}${act.length>3?`<div class="sub" style="padding:6px 10px">还有 ${act.length-3} 个</div>`:''}</div></div>
+    <div class="mfoot"><div style="flex:1"></div><button class="pb soft" style="color:var(--err)" id="exitok">退出</button><button class="pb" onclick="closeModal()">继续下载</button></div></div></div>`);
+  document.getElementById('exitok').onclick=()=>{closeModal();toast('已结束所有进程，未完成的任务记为「App 关闭时中断」（mock 里不关）');};
+}
 let tt;function toast(m){const e=document.getElementById('toast');e.textContent=m;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),1700);}
 
 /* ---- lists ---- */
 const VTITLES=['Sintel','Tears of Steel','Elephants Dream','Big Buck Bunny','Spring','Cosmos Laundromat','Caminandes 3: Llamigos','Glass Half','Charge','Wing It!'];
 const lists=[
-  {id:'l1',name:'动画短片',preset:'video-best',dir:'D:\\Videos\\动画短片',last:'昨天 21:30',redl:false,channels:[
+  {id:'l1',name:'动画短片',preset:'video-best',dir:'%USERPROFILE%\\Videos\\动画短片',last:'昨天 21:30',redl:false,channels:[
     {id:'c1',name:'Open Movie Studio',url:'https://example.com/@open-movie-studio',total:86,done:80,g:1,phase:'idle',last:'昨天 21:30'},
     {id:'c2',name:'Short Film Commons',url:'https://example.com/@short-film-commons',total:132,done:132,g:4,phase:'idle',last:'昨天 21:30'},
     {id:'c3',name:'Archive Reels',url:'https://example.com/@removed-channel',total:12,done:12,g:6,phase:'idle',last:'3 天前'},
   ]},
-  {id:'l2',name:'车机歌单',preset:'music-compat',dir:'D:\\Music\\车机',last:'2 小时前',redl:false,channels:[
+  {id:'l2',name:'车机歌单',preset:'music-compat',dir:'%USERPROFILE%\\Music\\车机',last:'2 小时前',redl:false,channels:[
     {id:'c4',name:'CC Music Collective',url:'https://example.com/@cc-music',total:40,done:37,g:2,phase:'idle',last:'2 小时前'},
     {id:'c5',name:'Lo-fi Commons',url:'https://example.com/playlist?list=lofi',total:20,done:20,g:5,phase:'idle',last:'2 小时前'},
   ]},
@@ -716,6 +843,7 @@ function chCard(l,c){
   else if(c.phase==='done'){st=c.result.added?`${svg(I.check)}<span>新增 ${c.result.added} 个${c.result.skipped?` · 跳过 ${c.result.skipped} 个已下载`:''}</span>`:`${svg(I.check)}<span>没有新视频</span>`;foot=`<span>刚刚</span><span class="sp"></span><button class="pb soft" onclick="syncOne('${c.id}','sync')">再同步</button>`;}
   else if(c.phase==='checked'){st=n?`<span>发现 <b style="color:var(--accent)">${n}</b> 个新视频，还没下载</span>`:`${svg(I.check)}<span>没有新视频</span>`;foot=`<span>刚刚检查</span><span class="sp"></span><button class="pb" onclick="syncOne('${c.id}','sync')">同步</button>`;}
   else if(c.phase==='error'){st=`<span>${c.err}</span>`;foot=`<span class="sp"></span><button class="pb soft" onclick="syncOne('${c.id}','sync')">${svg(I.retry)}重试</button>`;}
+  if(!busy(c))foot+=`<button class="cb" title="更多" onclick="event.stopPropagation();chMore('${c.id}',this)">${svg(I.more)}</button>`;
   const stc=c.phase==='done'||(c.phase==='checked'&&!n)?'ok':c.phase==='error'?'err':'';
   const newLabel=c.phase==='list'?'…':n;
   return `<div class="card glass ch ${c.phase==='error'?'errc':''}" data-id="${c.id}" style="${once(c.addedAt,500)}">
@@ -730,7 +858,7 @@ function renderLists(){
   const recorded=l.channels.reduce((s,c)=>s+c.done,0),anyBusy=l.channels.some(busy);
   document.getElementById('lhead').innerHTML=`<div style="min-width:0"><h2>${esc(l.name)}<span class="chip2">${esc(pName(l.preset))}</span></h2>
     <div class="lmeta"><span>保存到 <code>${l.dir}\\&lt;上传者&gt;\\&lt;标题&gt;</code></span><span>archive 已记录 <b style="color:var(--ink2)">${recorded}</b> 个视频 · <code>${archivePath(l).replace('%LOCALAPPDATA%\\dlp-studio\\','')}</code> · 上次同步 ${l.last}</span></div></div>
-    <div class="lact"><div class="lbtns"><button class="pb soft" id="lcmd">${svg('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/>')}命令</button><button class="pb soft" id="lcheck" ${anyBusy?'disabled style="opacity:.4"':''}>检查更新</button><button class="pb" id="lsync" ${anyBusy?'disabled style="opacity:.4"':''}>${svg(I.retry)}同步全部</button></div>
+    <div class="lact"><div class="lbtns"><button class="pb soft" id="lcmd">${svg('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/>')}命令</button><button class="pb soft" id="lcheck" ${anyBusy?'disabled style="opacity:.4"':''}>检查更新</button><button class="pb" id="lsync" ${anyBusy?'disabled style="opacity:.4"':''}>${svg(I.retry)}同步全部</button><button class="pb soft" id="lmore" title="更多" style="width:28px;padding:0;justify-content:center">${svg(I.more)}</button></div>
     <label class="chk ${l.redl?'on':''}" id="redl"><i>${svg(I.check)}</i>重新下载（忽略 archive，只对下一次同步有效）</label></div>`;
   document.getElementById('lwarn').innerHTML=l.redl?`<div class="warn">${svg('<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.01"/>')}下一次同步不读 archive，${recorded} 个已记录的视频都会再走一遍。硬盘上文件还在的会被跳过，不会覆盖。</div>`:'';
   document.getElementById('nch').textContent=l.channels.length;
@@ -741,8 +869,18 @@ function renderLists(){
   document.getElementById('redl').onclick=()=>{l.redl=!l.redl;renderLists();};
   document.getElementById('lsync').onclick=()=>syncChannels(l,l.channels,'sync');
   document.getElementById('lcheck').onclick=()=>syncChannels(l,l.channels,'check');
+  document.getElementById('lmore').onclick=e=>{e.stopPropagation();popMenu(e.currentTarget,[
+    {t:'重命名…',do:()=>{const n=prompt('列表名字',l.name);if(n&&n.trim()){if(lists.some(x=>x!==l&&x.name===n.trim()))toast('已经有同名的列表了');else{l.name=n.trim();renderLists();}}}},
+    {t:'改保存位置…',s:'只影响之后下载的文件',do:()=>toast('会打开选择文件夹的窗口')},
+    {t:'改预设…',do:()=>toast('会打开预设选择')},'-',
+    {t:'删除列表',s:'只删列表记录和 archive，已下载的文件不动',danger:true,do:()=>{
+      if(lists.length===1){toast('至少要留一个列表（mock 限制）');return;}
+      confirmBox({title:`删除列表「${l.name}」？`,sub:`${l.channels.length} 个频道和这个列表的 archive 会被删除。已经下载的文件不会动。`,ok:'删除',danger:true,onOk:()=>{lists.splice(lists.indexOf(l),1);curList=lists[0].id;renderLists();toast('列表已删除，文件都还在');}});}}],{width:250});};
   document.getElementById('lcmd').onclick=()=>{showCmd(`同步「${l.name}」时每个频道跑的命令`,listArgs(l,l.channels[0]));document.getElementById('sheet').classList.add('show');};
 }
+function chMore(id,anchor){const[l,c]=findCh(id);popMenu(anchor,[
+  {t:'复制链接',s:c.url.replace('https://',''),do:()=>toast('链接已复制')},'-',
+  {t:'移除频道',s:'从列表移除，已下载的文件不动',danger:true,do:()=>{const el=document.querySelector(`#gch .card[data-id="${id}"]`);if(el)ghostOut(el);l.channels.splice(l.channels.indexOf(c),1);renderLists();toast(`已移除「${c.name}」`);}}],{width:240});}
 function findCh(id){for(const l of lists){const c=l.channels.find(c=>c.id===id);if(c)return[l,c];}}
 function syncOne(id,mode){const[l,c]=findCh(id);syncChannels(l,[c],mode);}
 function stopCh(id){const[l,c]=findCh(id);c.phase='idle';toast('已停止这个频道的同步');renderLists();}
@@ -785,7 +923,7 @@ function nlUrls(){const lines=NL.urls.split(/\r?\n/).map(s=>s.trim()).filter(Boo
 function nlDraft(){return{id:'new',name:NL.name.trim(),preset:NL.preset,dir:NL.dir,redl:false};}
 function nlProblem(){const n=NL.name.trim();if(!n)return'填一个名字';if(lists.some(l=>l.name===n))return`已经有叫「${n}」的列表了`;return'';}
 function openNewList(){
-  NL={name:'',preset:'video-best',dir:'D:\\Videos\\',dirTouched:false,urls:''};
+  NL={name:'',preset:'video-best',dir:'%USERPROFILE%\\Videos\\',dirTouched:false,urls:''};
   const opt=(id,name)=>`<option value="${id}" ${id===NL.preset?'selected':''}>${esc(name)}</option>`;
   document.getElementById('modal').innerHTML=`<div class="modal-bg" id="mbg"><div class="modal nl">
     <div class="mh"><div><h3>新建列表</h3><small>一个列表记录一组频道，同步时只下载还没下过的视频</small></div><button class="cb" id="mclose">${svg(I.x)}</button></div>
@@ -810,7 +948,7 @@ function openNewList(){
 }
 function nlUpdate(){
   const $=id=>document.getElementById(id);
-  if(!NL.dirTouched){NL.dir=(isMusic(NL.preset)?'D:\\Music\\':'D:\\Videos\\')+NL.name.trim();$('nldir').value=NL.dir;}
+  if(!NL.dirTouched){NL.dir=(isMusic(NL.preset)?'%USERPROFILE%\\Music\\':'%USERPROFILE%\\Videos\\')+NL.name.trim();$('nldir').value=NL.dir;}
   const prob=nlProblem(),touched=NL.name.length>0;
   $('nlnameh').textContent=touched?prob:'';$('nlnameh').className='fh'+(touched&&prob?' err':'');
   const{ok,bad}=nlUrls();
@@ -869,7 +1007,7 @@ const RECS=[
   {name:'只要音频',v:'none',a:'251',ctn:'mkv',afmt:'keep',tags:['hq','small'],why:'原样保存 Opus 音轨，音质零损失'},
 ];
 let PK=null;
-function openPicker(id){const t=tasks.find(t=>t.id===id);const c=t.custom;PK={id,tab:'rec',rec:c?c.rec:(t.kind==='music'?3:t.preset==='video-compat'?0:1),v:'',a:'',ctn:'',afmt:'keep',hover:null};applyRec(PK.rec);if(c)Object.assign(PK,{v:c.v,a:c.a,ctn:c.ctn,afmt:c.afmt,tab:c.rec<0?'diy':'rec'});renderPicker();}
+function openPicker(id){const t=tasks.find(t=>t.id===id);const c=t.custom;PK={id,tab:'rec',rec:c?c.rec:(t.kind==='music'?3:(PRESETS[t.preset]?t.preset:myPreset(t.preset).base)==='video-compat'?0:1),v:'',a:'',ctn:'',afmt:'keep',hover:null,scope:t.scope||'one'};applyRec(PK.rec);if(c)Object.assign(PK,{v:c.v,a:c.a,ctn:c.ctn,afmt:c.afmt,tab:c.rec<0?'diy':'rec'});renderPicker();}
 function applyRec(i){const r=RECS[i];Object.assign(PK,{rec:i,v:r.v,a:r.a,ctn:r.ctn,afmt:r.afmt});}
 function pickArgs(){const v=VS.find(x=>x.id===PK.v),a=AS.find(x=>x.id===PK.a);
   if(v.id==='none'){const f=['-f',a.id];if(PK.afmt!=='keep')f.push('-x','--audio-format',PK.afmt==='opus-x'?'opus':PK.afmt);else f.push('-x');return f;}
@@ -895,12 +1033,14 @@ function renderPicker(){
   const w=pickWarn();
   document.getElementById('modal').innerHTML=`<div class="modal-bg" id="mbg"><div class="modal">
     <div class="mh"><div class="mth">${t.thumb==='ok'?scene(t.g,'m'+t.id):''}</div><div><h3>选择规格 · ${esc(t.title||t.url)}</h3><small>从预取的格式列表里选，不用再等一次解析</small></div><button class="cb" id="mclose">${svg(I.x)}</button></div>
+    ${t.inList?`<div class="optrow" style="margin:0 16px 10px">${svg(I.list)}这个链接在播放列表「${t.inList.name}」里<div class="seg2" style="margin-left:auto"><button data-scope="one" class="${PK.scope==='one'?'on':''}">只下这个视频</button><button data-scope="all" class="${PK.scope==='all'?'on':''}">整个播放列表 · ${t.inList.n} 个</button></div></div>`:''}
     <div class="mtabs"><button data-tab="rec" class="${PK.tab==='rec'?'on':''}">推荐组合</button><button data-tab="diy" class="${PK.tab==='diy'?'on':''}">自己搭配</button></div>
     <div class="mbody">${body}${w?`<div class="mwarn">${w}</div>`:''}</div>
-    <div class="mfoot"><div class="sum"><b>${v.id==='none'?'':v.res+' '+v.n+' + '}${a.n} ${a.kb}k → ${v.id==='none'?(PK.afmt==='keep'?(a.c==='opus'?'.opus':'.m4a'):'.'+(PK.afmt==='opus-x'?'opus':PK.afmt)):PK.ctn.toUpperCase()} · 约 ${Math.round(size)} MB</b><code>${pickArgs().map(quote).join(' ')}</code></div>
+    <div class="mfoot"><div class="sum"><b>${v.id==='none'?'':v.res+' '+v.n+' + '}${a.n} ${a.kb}k → ${v.id==='none'?(PK.afmt==='keep'?(a.c==='opus'?'.opus':'.m4a'):'.'+(PK.afmt==='opus-x'?'opus':PK.afmt)):PK.ctn.toUpperCase()} · 约 ${Math.round(size)} MB</b><code>${[...pickArgs(),...(PK.scope==='one'?['--no-playlist']:[])].map(quote).join(' ')}</code></div>
       <button class="pb soft" id="mcancel">取消</button><button class="pb" id="mapply">${t.status==='pick'?'用这个规格开始':'应用到这个任务'}</button></div></div></div>`;
   const m=document.getElementById('modal');
   m.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{PK.tab=b.dataset.tab;renderPicker();});
+  m.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{PK.scope=b.dataset.scope;renderPicker();});
   m.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>{applyRec(+b.dataset.rec);renderPicker();});
   m.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{PK.v=b.dataset.v;PK.rec=-1;renderPicker();});
   m.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{PK.a=b.dataset.a;PK.rec=-1;renderPicker();});
@@ -913,7 +1053,8 @@ function renderPicker(){
   document.getElementById('mapply').onclick=()=>{const t=tasks.find(t=>t.id===PK.id);
     t.custom={rec:PK.rec,v:PK.v,a:PK.a,ctn:PK.ctn,afmt:PK.afmt,args:pickArgs(),short:PK.rec>=0?RECS[PK.rec].name:(v.id==='none'?a.n:v.res+' '+v.n)};
     if(v.id==='none')t.kind='music';
-    if(t.status==='pick')t.status='queued';close();render();toast('规格已应用');};
+    const all=t.inList&&PK.scope==='all';t.scope=PK.scope;
+    if(t.status==='pick')t.status='queued';close();render();toast(all?`规格已应用，列表里的 ${t.inList.n} 个视频会用同一个规格加入队列`:'规格已应用');};
 }
 
 /* ---- presets ---- */
@@ -939,14 +1080,14 @@ function renderPresets(){
   const st=(k,label,desc,flag,min,max)=>`<div class="opt2"><div class="ol"><b>${label}</b><span>${desc}</span></div><span class="flag ${o[k]>1?'':'off'}">${flag} ${o[k]}</span><div class="stepper"><button data-st="${k}" data-d="-1" data-min="${min}">−</button><b>${o[k]}</b><button data-st="${k}" data-d="1" data-max="${max}">+</button></div></div>`;
   const sel=(k,label,desc,flag,opts)=>`<div class="opt2"><div class="ol"><b>${label}</b><span>${desc}</span></div><span class="flag ${o[k]!=='off'&&o[k]!==0?'':'off'}">${flag}</span><select data-sel="${k}">${opts.map(([v,l])=>`<option value="${v}" ${String(o[k])===String(v)?'selected':''}>${l}</option>`).join('')}</select></div>`;
   const later=(label,desc,flag)=>`<div class="opt2 dis"><div class="ol"><b>${label}</b><span>${desc}</span></div><span class="flag off">${flag}</span><span style="font-size:11px;color:var(--ink3)">后期</span></div>`;
-  document.getElementById('peditor').innerHTML=`<div class="pe-head"><h2>${p.name}</h2>${dis?`<button class="pb" id="dup" style="margin-left:auto">复制为我的预设</button>`:`<button class="pb soft" style="margin-left:auto" id="rename">重命名</button><button class="pb soft" id="del">删除</button>`}</div>
+  document.getElementById('peditor').innerHTML=`<div class="pe-head"><h2>${p.name}</h2>${dis?`<button class="pb" id="dup" style="margin-left:auto">复制为我的预设</button>`:`<button class="cb" id="rename" title="重命名">${svg(I.edit)}</button><button class="pb soft" style="margin-left:auto" id="del">删除</button>`}</div>
     ${dis?`<div class="ro">${svg(I.clock)}内置预设不能直接改。复制一份后，下面的开关都能调。</div>`:''}
     <div class="pe-body" style="${dis?'pointer-events:none;opacity:.6':''}">
-      <div class="grp"><h4>格式</h4><div class="opt2"><div class="ol"><b>${PRESETS[p.base].name}</b><span>${PRESETS[p.base].desc}</span></div><span class="flag">${esc(PRESETS[p.base].args.slice(0,2).join(' '))}</span><button class="pb soft">更换</button></div></div>
+      <div class="grp"><h4>格式</h4>${Object.entries(PRESETS).map(([k,s])=>`<div class="opt2 pick ${p.base===k?'on':''}" data-base="${k}"><span class="rd"></span><div class="ol"><b>${s.name}</b><span>${s.desc}</span></div><span class="flag">${esc(s.args.map(quote).join(' '))}</span></div>`).join('')}</div>
       <div class="grp"><h4>嵌入到文件里</h4>${tg('meta','元数据','标题、作者、日期写进文件，媒体库能自动整理','--embed-metadata')}${tg('thumb','封面','把预览图写成文件封面','--embed-thumbnail')}${tg('chapters','章节','播放器里能按章节跳转。开了元数据就已经包含','--embed-chapters')}</div>
       <div class="grp"><h4>字幕</h4>${tg('subs','嵌入字幕','只对 MP4 / MKV / WebM 有效','--embed-subs')}
         ${o.subs?`<div class="opt2"><div class="ol"><b>字幕语言</b><span>逗号分隔，例如 en,zh-Hans</span></div><span class="flag">--sub-langs</span><input type="text" data-in="langs" value="${o.langs}"></div>${tg('auto','包含自动生成的字幕','网站机器生成的字幕，准确度一般','--write-auto-subs')}`:''}</div>
-      <div class="grp"><h4>处理</h4>${sel('sponsor','SponsorBlock 去片段','社区标注的赞助、片头片尾。会联网访问 SponsorBlock。切点要重新编码，会明显变慢','--sponsorblock-remove',[['off','不处理'],['default','默认（赞助、自我推广、互动提醒）'],['sponsor','只去赞助'],['all','全部标注类型']])}${tg('split','按章节拆成多个文件','长视频、专辑合集适用','--split-chapters')}${tg('live','直播流用 MPEG-TS','直播中断时文件不会坏','--hls-use-mpegts')}</div>
+      <div class="grp"><h4>处理</h4>${sel('sponsor','SponsorBlock 去片段','社区标注的赞助、片头片尾。会联网访问 SponsorBlock。切点要重新编码，会明显变慢','--sponsorblock-remove',[['off','不处理'],['default','默认（赞助、自我推广、互动提醒）'],['sponsor','只去赞助'],['all','全部标注类型']])}${tg('split','按章节拆成多个文件','长视频、专辑合集适用','--split-chapters')}${tg('live','直播流用 MPEG-TS','只对直播任务生效。录制中断时文件不会坏','--hls-use-mpegts')}</div>
       <div class="grp"><h4>网络</h4>${st('N','并发分片','同一个视频分几段同时下。HLS / DASH 分片格式才明显变快','-N',1,16)}
         <div class="opt2"><div class="ol"><b>限速</b><span>每个任务单独限速。同时下 ${LIMIT} 个时，总带宽最多是 ${LIMIT} 倍</span></div><span class="flag ${o.rate?'':'off'}">--limit-rate</span><input type="text" data-in="rate" placeholder="不限，例如 5M" value="${o.rate}"></div>
         ${sel('imp','浏览器伪装','个别网站拦截非浏览器请求时再开','--impersonate',[['off','不伪装'],['chrome:windows','Chrome · Windows（推荐）'],['firefox','Firefox'],['safari:macos','Safari · macOS']])}
@@ -960,6 +1101,9 @@ function renderPresets(){
   const ed=document.getElementById('peditor');
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{curP=b.dataset.p;prevArgs=[];renderPresets();});
   ed.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{o[b.dataset.t]=!o[b.dataset.t];renderPresets();});
+  ed.querySelectorAll('[data-base]').forEach(b=>b.onclick=()=>{if(p.builtin)return;p.base=b.dataset.base;renderPresets();});
+  const rn=document.getElementById('rename');if(rn)rn.onclick=()=>{const n=prompt('预设名字',p.name);if(n&&n.trim()){p.name=n.trim();renderPresets();renderPreset();}};
+  const dl=document.getElementById('del');if(dl)dl.onclick=()=>confirmBox({title:`删除预设「${p.name}」？`,sub:'用这个预设的列表会改用「视频·车机兼容」。',ok:'删除',danger:true,onOk:()=>{PL.splice(PL.indexOf(p),1);lists.forEach(l=>{if(l.preset===p.id)l.preset='video-compat';});if(qp===p.id)qp=null;curP=PL[0].id;prevArgs=[];renderPresets();renderPreset();toast('预设已删除');}});
   ed.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const k=b.dataset.st,d=+b.dataset.d;o[k]=Math.max(1,Math.min(16,o[k]+d));renderPresets();});
   ed.querySelectorAll('[data-sel]').forEach(s=>s.onchange=()=>{const k=s.dataset.sel;o[k]=k==='tmpl'?+s.value:s.value;renderPresets();});
   ed.querySelectorAll('[data-in]').forEach(i=>i.onchange=()=>{o[i.dataset.in]=i.value.trim();renderPresets();});
@@ -974,12 +1118,12 @@ function renderSettings(){
     <div class="setcard glass"><h4>下载</h4>
       ${row('同时下载','同时运行几个 yt-dlp。列表同步也占这些名额',step('LIMIT',LIMIT,1,5))}
       ${row('同时获取预览','粘贴后后台跑 -J 取标题和预览图，不占下载名额',step('PREFETCH_LIMIT',PREFETCH_LIMIT,1,6))}
-      ${row('视频保存到','粘贴即下载的默认位置。列表有自己的位置','<code style="font-family:Cascadia Mono,Consolas;font-size:12px">D:\\Videos</code><button class="pb soft">更改</button>')}
-      ${row('音乐保存到','','<code style="font-family:Cascadia Mono,Consolas;font-size:12px">D:\\Music</code><button class="pb soft">更改</button>')}
+      ${row('视频保存到','粘贴即下载的默认位置。列表有自己的位置','<code style="font-family:Cascadia Mono,Consolas;font-size:12px">%USERPROFILE%\\Videos</code><button class="pb soft">更改</button>')}
+      ${row('音乐保存到','','<code style="font-family:Cascadia Mono,Consolas;font-size:12px">%USERPROFILE%\\Music</code><button class="pb soft">更改</button>')}
       ${row('下载完成后通知','Windows 系统通知','<label class="toggle-pill on" data-tg><span class="sw"></span></label>')}</div>
     <div class="setcard glass"><h4>外观</h4>
       ${row('皮肤','',`<div class="seg2">${[['warm','暖色'],['neutral','中性'],['dark','深色'],['sys','跟随系统']].map(([k,l])=>`<button data-skin="${k}" class="${skin===k?'on':''}">${l}</button>`).join('')}</div>`)}</div>
-    <div class="setcard glass"><h4>组件</h4>
+    <div class="setcard glass" id="setdeps"><h4>组件</h4>
       ${row('yt-dlp','2026.12.06 · 有新版本时提醒。下载进行中不能更新，队列空闲后才替换','<button class="pb soft">检查更新</button>')}
       ${row('ffmpeg','N-129585 · win64-gpl','<span style="font-size:12px;color:var(--ok)">已校验</span>')}
       ${row('deno','v2.9.8','<span style="font-size:12px;color:var(--ok)">已校验</span>')}</div>
@@ -1110,16 +1254,20 @@ document.getElementById('churl').onkeydown=e=>{if(e.key==='Enter')addChannel();}
 function setSkin(s){skin=s;const w=document.getElementById('win');w.dataset.skin=s;document.body.style.background=getComputedStyle(w).getPropertyValue('--outer');document.querySelectorAll('#skinsw button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));syncHash();}
 document.getElementById('viewsw').onclick=e=>{if(e.target.dataset.v)setView(e.target.dataset.v)};
 document.getElementById('skinsw').onclick=e=>{if(e.target.dataset.s)setSkin(e.target.dataset.s)};
+document.getElementById('wclose').onclick=openExit;
+document.getElementById('pastelist').onclick=()=>{if(!pickFirst)document.getElementById('pickfirst').click();addTask('https://example.com/watch?v=sintel-cut&list=PLopen'+(++uid));};
 document.getElementById('paste3').onclick=()=>{addTask('');addTask('');addTask('');toast('已加入 3 个任务，预览图在后台并发获取');};
-document.querySelectorAll('[data-todo]').forEach(n=>n.onclick=()=>toast('这个页面放在第二轮'));
-document.querySelectorAll('.pills').forEach(s=>s.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(s.dataset.g==='kind')kind=b.dataset.k;else qual=b.dataset.k;renderPreset();});
+document.querySelectorAll('[data-todo]').forEach(n=>n.onclick=()=>{setView('settings');setTimeout(()=>{const s=document.getElementById('setpage'),d=document.getElementById('setdeps');if(!d)return;
+  // scrollIntoView would also scroll the overflow:hidden ancestors (.win) and shift the whole window
+  s.scrollTo({top:d.getBoundingClientRect().top-s.getBoundingClientRect().top+s.scrollTop-6,behavior:RM.matches?'auto':'smooth'});},60);});
+document.querySelectorAll('.pills').forEach(s=>s.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(s.dataset.g==='kind')kind=b.dataset.k;else qual=b.dataset.k;qp=null;renderPreset();});
 document.getElementById('cmdbtn').onclick=()=>{queueCmd();document.getElementById('sheet').classList.add('show');};
 document.getElementById('closesheet').onclick=()=>document.getElementById('sheet').classList.remove('show');
 const u=document.getElementById('url');u.oninput=renderPreset;
 const submit=()=>{addTask(u.value.trim());u.value='';renderPreset();};
 u.onkeydown=e=>{if(e.key==='Enter')submit();};
 document.getElementById('go').onclick=submit;
-document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key.toLowerCase()==='v'&&e.target.tagName!=='INPUT'&&view==='queue'){e.preventDefault();addTask('');}if(e.key==='Escape'){document.getElementById('sheet').classList.remove('show');if(NL)closeNewList();if(HM!==null){HM=null;renderHistoryBody();}}});
+document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key.toLowerCase()==='v'&&e.target.tagName!=='INPUT'&&view==='queue'){e.preventDefault();addTask('');}if(e.key==='Escape'){closePop();if(!PK&&!NL)closeModal();document.getElementById('sheet').classList.remove('show');if(NL)closeNewList();if(HM!==null){HM=null;renderHistoryBody();}}});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1).split('-');if(h[1])setSkin(h[1]);setView(h[0]||'queue');});
 renderPreset();setSkin(skin);setView(view);badges();setInterval(tick,100);
 </script>
