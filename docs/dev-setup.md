@@ -33,6 +33,9 @@ npm test                               # vitest：参数构建器、输出解析
 npx tsc --noEmit                       # 类型检查
 cd src-tauri; cargo test --lib         # Rust 单测：运行器、依赖下载器
 npm run mocks                          # UI mock：http://127.0.0.1:5178/round2/hybrid.html
+npm run dev:fake                       # 浏览器里跑 fake 后端：http://localhost:1420/
+npm run e2e                            # Playwright 视觉测试，用系统 Edge，自动起 dev:fake 和 mocks
+npx playwright test shell.compare      # 只出 app / mock 并排图到 e2e\visual\out\，不做断言
 ```
 
 Rust 单测会 spawn 系统自带的 `cmd.exe`、`powershell.exe`、`ping.exe`，测进程树和 Job Object。
