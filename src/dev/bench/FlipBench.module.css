@@ -1,0 +1,46 @@
+.bench {
+  --bg: #17171c; --b1: #4a2a3a; --b2: #2a2c55; --b3: #1d4038; --blobop: .55;
+  --glass: rgba(255,255,255,.06); --edge: rgba(255,255,255,.08); --shadow: 0 8px 24px rgba(0,0,0,.3);
+  --ink: #f2f2f5; --ink3: #85858f; --line: rgba(255,255,255,.1); --accent: #ff8a5c;
+  position: fixed; inset: 0; overflow: hidden; isolation: isolate;
+  background: var(--bg); color: var(--ink);
+  font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif;
+}
+.blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: var(--blobop); z-index: -1 }
+.b1 { width: 420px; height: 420px; background: var(--b1); top: -140px; left: -60px }
+.b2 { width: 400px; height: 400px; background: var(--b2); top: 160px; right: -120px }
+.b3 { width: 360px; height: 360px; background: var(--b3); bottom: -180px; left: 300px }
+
+.scroll { position: absolute; inset: 56px 20px 20px 216px; overflow: auto }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); grid-auto-rows: max-content; gap: 12px }
+
+.card {
+  border-radius: 16px; overflow: hidden; display: flex; flex-direction: column;
+  background: var(--glass); backdrop-filter: blur(24px) saturate(1.4);
+  border: 1px solid var(--edge); box-shadow: var(--shadow);
+}
+.bench[data-blur="off"] .card { backdrop-filter: none }
+
+.thumb {
+  height: 122px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, hsl(var(--h) 55% 42%), hsl(calc(var(--h) + 40) 55% 28%));
+}
+.blur {
+  position: absolute; inset: -20px; filter: blur(18px) saturate(1.2);
+  background: radial-gradient(circle at 30% 40%, hsl(calc(var(--h) + 80) 70% 60%), transparent 60%);
+}
+.lab { position: relative; color: #fff; font-weight: 600; font-size: 14px }
+.big { position: relative; color: #fff; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums }
+.info { padding: 11px 13px; display: flex; flex-direction: column; gap: 9px }
+.t { font-weight: 650; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.sub { color: var(--ink3); font-size: 11.5px }
+.track { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden }
+.fill { height: 100%; background: var(--accent); transition: width 200ms linear }
+
+.hud {
+  position: absolute; top: 12px; left: 216px; right: 20px; z-index: 10;
+  font: 12px "Cascadia Mono", Consolas, monospace; color: var(--ink);
+}
+.hud table { border-collapse: collapse; background: rgba(0,0,0,.7); }
+.hud th, .hud td { padding: 4px 10px; text-align: right }
+.hud th:first-child, .hud td:first-child { text-align: left }
