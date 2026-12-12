@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>round4 · 背景色块缓慢移动 · dlp-studio mock</title>
+<style>
+.win[data-skin=warm]{--bg:#f8f2eb;--b1:#ffd2bd;--b2:#dcd3ff;--b3:#c9f0dd;--blobop:.7;--glass:rgba(255,255,255,.55);--glass2:rgba(255,255,255,.78);--edge:rgba(255,255,255,.85);--shadow:0 8px 24px rgba(80,50,30,.08);--ink:#1f1a17;--ink2:#5b524c;--ink3:#9a8f87;--line:rgba(31,26,23,.08);--sel:rgba(31,26,23,.06);--accent:#ff6a3d;--ph1:#ebe3da;--ph2:#f6f0e9}
+.win[data-skin=neutral]{--bg:#eef1f5;--b1:#dbe6f5;--b2:#ece6f2;--b3:#e1efe9;--blobop:.9;--glass:rgba(255,255,255,.72);--glass2:rgba(255,255,255,.9);--edge:rgba(0,0,0,.06);--shadow:0 2px 6px rgba(0,0,0,.05);--ink:#1b1b1b;--ink2:#5d5d5d;--ink3:#8a8a8a;--line:rgba(0,0,0,.08);--sel:rgba(0,0,0,.05);--accent:#0067c0;--ph1:#e6e9ee;--ph2:#f3f5f8}
+.win[data-skin=dark]{--bg:#17171c;--b1:#4a2a3a;--b2:#2a2c55;--b3:#1d4038;--blobop:.55;--glass:rgba(255,255,255,.06);--glass2:rgba(255,255,255,.1);--edge:rgba(255,255,255,.08);--shadow:0 8px 24px rgba(0,0,0,.3);--ink:#f2f2f5;--ink2:#c4c4cc;--ink3:#85858f;--line:rgba(255,255,255,.1);--sel:rgba(255,255,255,.07);--accent:#ff8a5c;--ph1:#24242b;--ph2:#2e2e36}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;font-size:13px;background:#d5d5d8;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;min-height:100vh}
+.ctl{display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center}
+.ctl .g{display:flex;gap:2px;background:#fff;border-radius:10px;padding:3px}
+.ctl button{all:unset;cursor:pointer;padding:5px 12px;border-radius:8px;color:#555}
+.ctl button.on{background:#1f1a17;color:#fff}
+.desc{max-width:1000px;color:#444;line-height:1.7;text-align:center;min-height:44px}
+.win{--speed:1;width:1000px;height:680px;border-radius:12px;overflow:hidden;position:relative;isolation:isolate;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.25);transition:background .3s,color .3s}
+.glass{background:var(--glass);backdrop-filter:blur(24px) saturate(1.4);border:1px solid var(--edge);box-shadow:var(--shadow)}
+
+/* blob layering: .bw (x) > .by (y) > .blob (shape). Each level can carry its own animation. */
+.bw{position:absolute;z-index:-1;will-change:transform}
+.by{will-change:transform}
+.blob{border-radius:50%;filter:blur(80px);opacity:var(--blobop);transition:background .3s;will-change:transform}
+.w1{top:-140px;left:-60px}.w1 .blob{width:420px;height:420px;background:var(--b1)}
+.w2{top:160px;right:-120px}.w2 .blob{width:400px;height:400px;background:var(--b2)}
+.w3{bottom:-180px;left:300px}.w3 .blob{width:360px;height:360px;background:var(--b3)}
+
+/* A · 李萨如漂移：x、y 各自用互质周期做正弦往返，合起来的轨迹很久才重复 */
+[data-v=a] .bw{animation:ax var(--tx) ease-in-out infinite alternate}
+[data-v=a] .by{animation:ay var(--ty) ease-in-out infinite alternate}
+[data-v=a] .w1{--tx:calc(23s / var(--speed));--ty:calc(31s / var(--speed));--dx:150px;--dy:110px}
+[data-v=a] .w2{--tx:calc(29s / var(--speed));--ty:calc(19s / var(--speed));--dx:-170px;--dy:120px}
+[data-v=a] .w3{--tx:calc(37s / var(--speed));--ty:calc(27s / var(--speed));--dx:-200px;--dy:-120px}
+@keyframes ax{to{transform:translateX(var(--dx))}}
+@keyframes ay{to{transform:translateY(var(--dy))}}
+
+/* B · 流体：A 的漂移 + 色块变成椭圆，慢慢旋转、呼吸缩放，看起来在变形 */
+[data-v=b] .bw{animation:ax var(--tx) ease-in-out infinite alternate}
+[data-v=b] .by{animation:ay var(--ty) ease-in-out infinite alternate}
+[data-v=b] .blob{animation:bspin var(--tr) linear infinite,bbreathe var(--tb) ease-in-out infinite alternate}
+[data-v=b] .w1{--tx:calc(26s / var(--speed));--ty:calc(34s / var(--speed));--tr:calc(70s / var(--speed));--tb:calc(13s / var(--speed));--dx:120px;--dy:90px;--sx:1.45}
+[data-v=b] .w2{--tx:calc(31s / var(--speed));--ty:calc(22s / var(--speed));--tr:calc(90s / var(--speed));--tb:calc(17s / var(--speed));--dx:-140px;--dy:100px;--sx:1.6}
+[data-v=b] .w3{--tx:calc(41s / var(--speed));--ty:calc(29s / var(--speed));--tr:calc(110s / var(--speed));--tb:calc(11s / var(--speed));--dx:-160px;--dy:-90px;--sx:1.35}
+[data-v=b] .w2 .blob{animation-direction:reverse,alternate}
+@keyframes bspin{from{transform:rotate(0) scale(var(--sx),1)}to{transform:rotate(360deg) scale(var(--sx),1)}}
+@keyframes bbreathe{from{scale:.85}to{scale:1.15}}
+
+/* C · 游走：JS 每 9–15 秒给每个色块挑一个随机目标点和大小，平滑过去，永不重复 */
+
+@media (prefers-reduced-motion:reduce){.bw,.by,.blob{animation:none!important}}
+
+.tb{height:40px;display:flex;align-items:center;gap:10px;padding-left:14px;flex-shrink:0;font-size:12px}
+.logo{width:16px;height:16px;border-radius:5px;background:conic-gradient(from 200deg,#ff6a3d,#ffc46b,#8f7bff,#ff6a3d)}
+.sp{flex:1}.wc{display:flex;align-self:stretch}.wc span{width:44px;display:flex;align-items:center;justify-content:center;color:var(--ink2);font-size:11px}
+.body{flex:1;display:flex;min-height:0}
+nav{width:208px;padding:6px 8px 10px;display:flex;flex-direction:column;gap:2px;flex-shrink:0;position:relative}
+.ni{display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;border-radius:8px;color:var(--ink2)}
+.ni.on{background:var(--glass2);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+.ind{position:absolute;left:8px;top:17px;width:3px;height:16px;border-radius:2px;background:var(--accent)}
+.navsep{flex:1}
+.ico{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{flex:1;display:flex;flex-direction:column;min-width:0;padding:6px 20px 18px 8px;gap:12px}
+.bar{height:48px;border-radius:24px;display:flex;align-items:center;padding:0 18px;color:var(--ink3)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{border-radius:16px;overflow:hidden}
+.th{height:122px;background:linear-gradient(135deg,var(--ph1),var(--ph2))}
+.ln{margin:12px 13px 0;height:10px;border-radius:5px;background:var(--sel)}
+.ln.s{width:55%;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="ctl">
+  <div class="g" id="vs"><button data-v="a">A · 李萨如漂移</button><button data-v="b">B · 流体变形</button><button data-v="c">C · 随机游走</button></div>
+  <div class="g" id="ss"><button data-s="dark">深色</button><button data-s="warm">暖色</button><button data-s="neutral">中性</button></div>
+  <div class="g" id="sp"><button data-x="1">1× 实际速度</button><button data-x="8">8× 快速预览</button></div>
+</div>
+<div class="desc" id="desc"></div>
+<div class="win" id="win" data-skin="dark" data-v="a">
+  <div class="bw w1"><div class="by"><div class="blob"></div></div></div>
+  <div class="bw w2"><div class="by"><div class="blob"></div></div></div>
+  <div class="bw w3"><div class="by"><div class="blob"></div></div></div>
+  <div class="tb"><div class="logo"></div><span style="font-weight:600">dlp-studio</span><div class="sp"></div><div class="wc"><span>—</span><span>☐</span><span>✕</span></div></div>
+  <div class="body">
+    <nav>
+      <div class="ni on"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>下载</div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>列表</div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>历史</div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg>预设</div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>支持的平台</div>
+      <div class="navsep"></div><div class="ind"></div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>组件</div>
+      <div class="ni"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>设置</div>
+    </nav>
+    <main>
+      <div class="bar glass">粘贴链接，或在任意位置按 Ctrl+V</div>
+      <div class="grid" id="grid"></div>
+    </main>
+  </div>
+</div>
+<script>
+const DESC={
+  a:'<b>A · 李萨如漂移</b>：三团色块各自沿 x、y 两个方向做正弦往返，周期互质（19–37 秒），合起来的轨迹要几个小时才重复一次。只动位置，形状和大小不变。纯 CSS，开销最低。',
+  b:'<b>B · 流体变形</b>：在 A 的基础上，色块变成椭圆，慢慢旋转（70–110 秒一圈），同时在 0.85–1.15 倍之间呼吸缩放。像熔岩灯，存在感最强。纯 CSS，只多了旋转和缩放。',
+  c:'<b>C · 随机游走</b>：每团色块每 9–15 秒挑一个随机目标点和大小，用缓入缓出平滑移过去，到了再挑下一个。完全不重复，节奏不规律，偶尔会两团靠近、交叠。用 JS 的 Web Animations 驱动。',
+};
+const win=document.getElementById('win');
+const q=new URLSearchParams(location.search);
+let v=q.get('v')||'a',skin=q.get('skin')||'dark',speed=+(q.get('speed')||1);
+document.getElementById('grid').innerHTML=Array.from({length:6},()=>'<div class="card glass"><div class="th"></div><div class="ln"></div><div class="ln s"></div></div>').join('');
+
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+let wander=[];
+function stopWander(){wander.forEach(w=>w.stop());wander=[];}
+function startWander(){
+  stopWander();if(RM.matches)return;
+  const box={x:[-160,160],y:[-120,120],s:[.8,1.25]};
+  win.querySelectorAll('.bw').forEach(el=>{
+    let alive=true,cur={x:0,y:0,s:1},anim=null;
+    const r=([a,b])=>a+Math.random()*(b-a);
+    const step=()=>{if(!alive)return;
+      const next={x:r(box.x),y:r(box.y),s:r(box.s)};
+      anim=el.animate([{transform:`translate(${cur.x}px,${cur.y}px) scale(${cur.s})`},{transform:`translate(${next.x}px,${next.y}px) scale(${next.s})`}],
+        {duration:r([9000,15000])/speed,easing:'cubic-bezier(.45,0,.55,1)',fill:'forwards'});
+      cur=next;anim.finished.then(step,()=>{});};
+    step();
+    wander.push({stop(){alive=false;anim?.cancel();el.style.transform='';}});
+  });
+}
+function apply(){
+  win.dataset.v=v;win.dataset.skin=skin;win.style.setProperty('--speed',speed);
+  document.getElementById('desc').innerHTML=DESC[v];
+  v==='c'?startWander():stopWander();
+  document.querySelectorAll('#vs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  document.querySelectorAll('#ss button').forEach(b=>b.classList.toggle('on',b.dataset.s===skin));
+  document.querySelectorAll('#sp button').forEach(b=>b.classList.toggle('on',+b.dataset.x===speed));
+}
+document.getElementById('vs').onclick=e=>{if(e.target.dataset.v){v=e.target.dataset.v;apply();}};
+document.getElementById('ss').onclick=e=>{if(e.target.dataset.s){skin=e.target.dataset.s;apply();}};
+document.getElementById('sp').onclick=e=>{if(e.target.dataset.x){speed=+e.target.dataset.x;apply();}};
+RM.addEventListener('change',apply);
+apply();
+</script>
+</body>
+</html>

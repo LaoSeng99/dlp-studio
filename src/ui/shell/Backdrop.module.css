@@ -1,0 +1,21 @@
+.backdrop { position: absolute; inset: 0; z-index: -1; pointer-events: none }
+.x { position: absolute; will-change: transform }
+.y { will-change: transform }
+.blob { border-radius: 50%; filter: blur(80px); opacity: var(--blobop); transition: background .3s }
+
+/* Coprime x/y periods (round4 variant A) so the combined Lissajous path takes hours to repeat. */
+.w1 { top: -140px; left: -60px; --tx: 23s; --ty: 31s; --dx: 150px; --dy: 110px }
+.w2 { top: 160px; right: -120px; --tx: 29s; --ty: 19s; --dx: -170px; --dy: 120px }
+.w3 { bottom: -180px; left: 300px; --tx: 37s; --ty: 27s; --dx: -200px; --dy: -120px }
+.w1 .blob { width: 420px; height: 420px; background: var(--b1) }
+.w2 .blob { width: 400px; height: 400px; background: var(--b2) }
+.w3 .blob { width: 360px; height: 360px; background: var(--b3) }
+
+.backdrop[data-drift="on"] .x { animation: driftX var(--tx) ease-in-out infinite alternate }
+.backdrop[data-drift="on"] .y { animation: driftY var(--ty) ease-in-out infinite alternate }
+@keyframes driftX { to { transform: translateX(var(--dx)) } }
+@keyframes driftY { to { transform: translateY(var(--dy)) } }
+
+@media (prefers-reduced-motion: reduce) {
+  .x, .y { animation: none !important }
+}

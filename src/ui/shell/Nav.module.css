@@ -1,0 +1,17 @@
+.nav { width: 208px; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; position: relative }
+.ni {
+  all: unset; box-sizing: border-box; position: relative; cursor: pointer;
+  display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 12px; border-radius: 8px;
+  color: var(--ink2); transition: background .15s, color .15s;
+}
+.ni:hover { background: var(--sel); color: var(--ink) }
+.ni.on { background: var(--glass2); color: var(--ink); font-weight: 600; box-shadow: var(--shadow) }
+.sep { flex: 1 }
+.ind {
+  position: absolute; left: 8px; top: 17px; width: 3px; height: 16px; border-radius: 2px;
+  background: var(--accent); pointer-events: none;
+  transition: top .38s var(--ease-spring-strong), opacity .2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ind { transition: opacity .15s }
+}

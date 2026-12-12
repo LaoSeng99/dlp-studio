@@ -12,7 +12,7 @@
 
 /* style.md §4: later @keyframes with the same name win, so these replace the ones above */
 @media (prefers-reduced-motion: reduce) {
-  :root { --enter-max: 150ms }
+  :root { --enter-max: 150ms; --stagger: 0ms }
   @keyframes rise { from { opacity: 0 } }
   @keyframes pop { }
   @keyframes pulse { }

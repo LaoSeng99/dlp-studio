@@ -52,7 +52,7 @@
 - [x] 目录重组成 `ui / store / core / platform`
 - [x] platform 双实现（tauri + fake），`npm run dev:fake` 能在浏览器里跑
 - [x] SQLite 迁移和设置读写
-- [ ] 外壳：导航、皮肤、切页动画、提示
+- [x] 外壳：导航、皮肤、切页动画、提示
 
 ## E. 阶段 2：依赖、首次启动和设置页
 

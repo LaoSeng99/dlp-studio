@@ -1,0 +1,3 @@
+.enter {
+  animation: rise min(420ms, var(--enter-max)) var(--ease-spring) calc(var(--i) * var(--stagger)) backwards;
+}

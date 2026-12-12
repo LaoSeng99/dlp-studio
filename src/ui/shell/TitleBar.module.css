@@ -1,0 +1,11 @@
+.tb { height: 40px; display: flex; align-items: center; gap: 10px; padding-left: 14px; flex-shrink: 0; font-size: 12px }
+.logo { width: 16px; height: 16px; border-radius: 5px; background: conic-gradient(from 200deg, #ff6a3d, #ffc46b, #8f7bff, #ff6a3d) }
+.name { font-weight: 600 }
+.sp { flex: 1 }
+.wc { display: flex; align-self: stretch }
+.wc button {
+  all: unset; width: 44px; display: flex; align-items: center; justify-content: center;
+  color: var(--ink2); font-size: 11px;
+}
+.wc button:hover { background: var(--sel) }
+.wc .close:hover { background: #c42b1c; color: #fff }

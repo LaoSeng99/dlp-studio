@@ -1,0 +1,17 @@
+.win {
+  width: 100%; height: 100%; overflow: hidden; position: relative; isolation: isolate;
+  display: flex; flex-direction: column;
+  background: var(--bg); color: var(--ink);
+  transition: background .3s, color .3s;
+}
+.body { flex: 1; display: flex; min-height: 0 }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative }
+
+.error { margin: 6px 20px 0 8px; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start }
+.error b { font-size: 15px }
+.error pre { font-family: var(--font-mono); font-size: 11.5px; color: var(--err); white-space: pre-wrap; word-break: break-all }
+.retry {
+  all: unset; cursor: pointer; height: 28px; padding: 0 11px; border-radius: 14px;
+  background: var(--primary); color: var(--primary-t); font-weight: 600; font-size: 12px;
+  display: flex; align-items: center;
+}

@@ -30,4 +30,5 @@
   --ease-spring-strong: cubic-bezier(.2,1.6,.4,1);
   /* one-shot entrances use min(<dur>, var(--enter-max)) so reduced motion caps them at 150ms */
   --enter-max: 10s;
+  --stagger: 35ms;
 }
