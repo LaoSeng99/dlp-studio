@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Backdrop } from "../../ui/shell/Backdrop";
 import s from "./FlipBench.module.css";
 import { summarize, type Summary } from "./stats";
 
@@ -25,7 +26,9 @@ const DURATION_MS = 320;
 const EASE: [number, number, number, number] = [0.2, 0.9, 0.2, 1];
 const EASE_CSS = "cubic-bezier(.2,.9,.2,1)";
 
-const label = (g: Group) => `${g.mode} / blur ${g.blur ? "on" : "off"}`;
+const DRIFT = new URLSearchParams(location.search).get("drift") === "on";
+
+const label = (g: Group) => `${g.mode} / blur ${g.blur ? "on" : "off"}${DRIFT ? " / drift" : ""}`;
 
 function mulberry32(seed: number) {
   return () => {
@@ -216,9 +219,7 @@ export function FlipBench() {
 
   return (
     <div className={s.bench} data-blur={group?.blur === false ? "off" : "on"}>
-      <div className={`${s.blob} ${s.b1}`} />
-      <div className={`${s.blob} ${s.b2}`} />
-      <div className={`${s.blob} ${s.b3}`} />
+      <Backdrop drift={DRIFT} />
       {group && <Scene key={samples.length} group={group} onDone={onDone} />}
       <div className={s.hud}>
         {rows ? (

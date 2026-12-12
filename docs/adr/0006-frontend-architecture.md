@@ -31,6 +31,7 @@
   - 四组（Motion / 手写 FLIP × blur 开 / 关）的 p50 都是 6.9ms，p95 都是 7.0–7.1ms，判定线是 20ms，所以都通过。Motion 不需要换成手写 FLIP。
   - 只有 Motion 出现过长帧：第 1 轮最长 215ms，有 5 帧超过 20ms；第 3 轮最长 48.6ms。两轮都是 Motion 在该 blur 设置下第一次跑。倒序的那一轮同样的组都很干净，所以看起来是冷启动，原因没有查证。
   - 失效边界：rAF 间隔只能反映主线程出帧。手写 FLIP 用的是 CSS transition，在合成线程上运行，GPU 的压力不一定都能在 rAF 里看到。低端核显、60Hz 显示器的机器没有测过。
+  - 背景色块漂移（style.md §3）加上以后用 `?bench=flip&drift=on` 重测，同一台机器、同一套条件：四组 p95 仍是 7.1ms，超过 20ms 的帧为 0%，和不开漂移时一样。上面的失效边界同样适用。
   - 复测方法：`npm run tauri dev -- --config <json>`，把 `build.devUrl` 设成 `http://localhost:1420/?bench=flip`，窗口设成 1000×680。加上 `&report=<url>` 时，结果会以 POST 的方式发到这个地址。
 
 ## 失效边界
