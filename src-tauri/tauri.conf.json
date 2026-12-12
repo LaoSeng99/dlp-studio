@@ -13,8 +13,11 @@
     "windows": [
       {
         "title": "dlp-studio",
-        "width": 800,
-        "height": 600
+        "width": 1000,
+        "height": 680,
+        "decorations": false,
+        "center": true,
+        "backgroundColor": "#17171c"
       }
     ],
     "security": {
