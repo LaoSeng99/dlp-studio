@@ -13,7 +13,11 @@ if (bench === "flip") {
 } else {
   loadPlatform().then((platform) => {
     const store = createAppStore(platform);
-    if (import.meta.env.DEV) Object.assign(window, { __dlp: { platform, store } });
+    if (import.meta.env.DEV) {
+      const dlp: Record<string, unknown> = { platform, store };
+      Object.assign(window, { __dlp: dlp });
+      import('./dev/run').then(({ devRun }) => (dlp.run = devRun(platform)));
+    }
     root.render(
       <React.StrictMode>
         <StoreProvider store={store}>
