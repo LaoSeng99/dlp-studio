@@ -1,0 +1,80 @@
+import initSqlJs from 'sql.js';
+import { describe, expect, it, vi } from 'vitest';
+import { lazyExecutor } from '../sql/executor';
+import { settingsRepo } from '../sql/repos/settings';
+import { migrationFiles, openSqlJsDb } from './db';
+
+const open = async () => openSqlJsDb(await initSqlJs());
+
+const HISTORY = `INSERT INTO history (kind, status, url, preset_id, args_json, finished_at) VALUES (?, ?, ?, ?, ?, ?)`;
+
+describe('sql.js database', () => {
+  it('runs the migration files Rust registers', async () => {
+    expect(migrationFiles()).toEqual(['../../../src-tauri/migrations/001_init.sql']);
+    const db = await open();
+    const tables = await db.select<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    );
+    expect(tables.map((t) => t.name)).toEqual(['history', 'list_items', 'lists', 'presets', 'settings']);
+  });
+
+  it('enforces foreign keys like sqlx does', async () => {
+    const db = await open();
+    await expect(
+      db.execute('INSERT INTO list_items (id, list_id, url, position) VALUES (?, ?, ?, ?)', ['i1', 'nope', 'https://example.com/c', 0]),
+    ).rejects.toMatch(/FOREIGN KEY/);
+  });
+
+  it('cascades list deletion to its items', async () => {
+    const db = await open();
+    await db.execute('INSERT INTO lists (id, name, preset_id, output_dir, created_at) VALUES (?, ?, ?, ?, ?)', ['l1', 'CC', 'video-best', 'D:\\L', 1]);
+    await db.execute('INSERT INTO list_items (id, list_id, url, position) VALUES (?, ?, ?, ?)', ['i1', 'l1', 'https://example.com/c', 0]);
+    await db.execute('DELETE FROM lists WHERE id = ?', ['l1']);
+    expect(await db.select('SELECT * FROM list_items')).toEqual([]);
+  });
+
+  it('rejects values outside the CHECK constraints with a string', async () => {
+    const db = await open();
+    const err = await db.execute(HISTORY, ['video', 'cancelled', 'https://example.com/v', 'video-best', '[]', 1]).catch((e: unknown) => e);
+    expect(typeof err).toBe('string');
+    expect(err).toMatch(/CHECK/);
+  });
+
+  it('history ids increase and lastInsertId reports them', async () => {
+    const db = await open();
+    const a = await db.execute(HISTORY, ['video', 'done', 'https://example.com/a', 'video-best', '[]', 1]);
+    const b = await db.execute(HISTORY, ['music', 'failed', 'https://example.com/b', 'music-best', '[]', 2]);
+    expect(a).toEqual({ rowsAffected: 1, lastInsertId: 1 });
+    expect(b.lastInsertId).toBe(2);
+  });
+
+  it('binds booleans as 0 and 1', async () => {
+    const db = await open();
+    await db.execute('INSERT INTO lists (id, name, preset_id, output_dir, created_at, redownload_next) VALUES (?, ?, ?, ?, ?, ?)', ['l1', 'CC', 'video-best', 'D:\\L', 1, true]);
+    expect(await db.select('SELECT redownload_next FROM lists')).toEqual([{ redownload_next: 1 }]);
+  });
+});
+
+describe('settings repo', () => {
+  it('upserts and reads back every key', async () => {
+    const repo = settingsRepo(await open());
+    expect(await repo.getAll()).toEqual({});
+    await repo.set('skin', '"dark"');
+    await repo.set('downloadLimit', '2');
+    await repo.set('skin', '"warm"');
+    expect(await repo.getAll()).toEqual({ skin: '"warm"', downloadLimit: '2' });
+  });
+});
+
+describe('lazyExecutor', () => {
+  it('opens once on first use and retries after a failed open', async () => {
+    const real = await open();
+    const opener = vi.fn().mockRejectedValueOnce('locked').mockResolvedValue(real);
+    const db = lazyExecutor(opener);
+    expect(opener).not.toHaveBeenCalled();
+    await expect(db.select('SELECT 1')).rejects.toBe('locked');
+    await db.select('SELECT 1');
+    await db.execute("INSERT INTO settings (key, value) VALUES ('a', '1')");
+    expect(opener).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1,5 +1,7 @@
+import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildArgs, flatten } from '../core/args/build';
+import { defaultSettings, encodeSettings, parseSettings } from '../core/settings';
 import { BUILTIN_PRESETS } from '../core/args/presets';
 import type { SceneId } from '../core/args/types';
 import { type ParsedLine, parseLine } from '../core/runner/parse';
@@ -50,6 +52,14 @@ describe('fake runner through the real parser', () => {
     for (const p of progress) {
       expect([p.downloadedBytes, p.totalBytes, p.speed, p.eta, p.percent].every((v) => typeof v === 'number')).toBe(true);
     }
+  });
+
+  it('settings round-trip through core encoding and the fake database', async () => {
+    vi.useRealTimers();
+    const { db } = createFakePlatform({ sqlJs: () => initSqlJs() });
+    const base = defaultSettings({ videoDir: 'C:\\V', musicDir: 'C:\\M' });
+    for (const [k, v] of encodeSettings({ downloadLimit: 4, skin: 'neutral' })) await db.settings.set(k, v);
+    expect(parseSettings(await db.settings.getAll(), base)).toEqual({ ...base, downloadLimit: 4, skin: 'neutral' });
   });
 
   it('accepts the isolation args core builds', async () => {

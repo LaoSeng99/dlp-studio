@@ -60,10 +60,11 @@ src-tauri/ Rust：进程、依赖、文件系统、窗口生命周期、SQLite �
 
 ## 4. 持久化
 
-- SQLite 用 `tauri-plugin-sql`。迁移脚本在 Rust 侧注册，查询写在 TS 的仓储层（`platform/db/*`）。表结构以 design §6 为起点。
+- SQLite 用 `tauri-plugin-sql`。迁移脚本在 Rust 侧注册，查询写在 TS 的仓储层（`platform/sql/repos/*`），只依赖 `SqlExecutor`。表结构以 design §6 为起点。
+- 迁移一旦在某台机器上执行过就不能再改。sqlx 会校验 checksum，对不上就拒绝打开数据库。所以 v1 发布后改表结构一律新增 `00N_*.sql`。fake 用 glob 读同一个目录，Rust 的测试会检查每个文件都注册了。
 - 数据库文件放在 `%LOCALAPPDATA%\dlp-studio\data.db`，和 bin、archives 同一个根目录。
 - 预设的 `opts_json` 读出来时先跟 `defaultOptions()` 合并，再交给 `buildArgs`。以后加新开关，旧数据不用迁移。
-- 设置也存 SQLite 的 `settings(key, value)` 表。store 启动时读一次，改动时写回。
+- 设置也存 SQLite 的 `settings(key, value)` 表，value 是 JSON。store 启动时读一次，改动时写回。读出来的值由 `core/settings.ts` 逐项校验，缺失或不合法就用默认值。
 - archive 文件归 yt-dlp 管，App 只在「从 archive 移除」时改它（design §7）。
 
 ## 5. 测试和预览

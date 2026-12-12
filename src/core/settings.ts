@@ -1,0 +1,92 @@
+export type Skin = 'dark' | 'warm' | 'neutral';
+
+export interface Settings {
+  downloadLimit: number;
+  prefetchLimit: number;
+  videoDir: string;
+  musicDir: string;
+  notifyOnDone: boolean;
+  skin: Skin | 'system';
+  prefetch: boolean;
+  pickFirst: boolean;
+  queueKind: 'video' | 'music';
+  queueQual: 'compat' | 'best';
+  lastDepsCheck: number | null;
+}
+
+type Check<T> = (v: unknown) => v is T;
+
+const intIn =
+  (min: number, max: number): Check<number> =>
+  (v): v is number =>
+    typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const oneOf =
+  <T extends string>(...xs: T[]): Check<T> =>
+  (v): v is T =>
+    typeof v === 'string' && (xs as string[]).includes(v);
+const isBool: Check<boolean> = (v): v is boolean => typeof v === 'boolean';
+const nonEmpty: Check<string> = (v): v is string => typeof v === 'string' && v.trim() !== '';
+const timeOrNull: Check<number | null> = (v): v is number | null =>
+  v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
+
+const CHECKS: { [K in keyof Settings]: Check<Settings[K]> } = {
+  downloadLimit: intIn(1, 5),
+  prefetchLimit: intIn(1, 6),
+  videoDir: nonEmpty,
+  musicDir: nonEmpty,
+  notifyOnDone: isBool,
+  skin: oneOf('dark', 'warm', 'neutral', 'system'),
+  prefetch: isBool,
+  pickFirst: isBool,
+  queueKind: oneOf('video', 'music'),
+  queueQual: oneOf('compat', 'best'),
+  lastDepsCheck: timeOrNull,
+};
+
+const KEYS = Object.keys(CHECKS) as (keyof Settings)[];
+
+/** The two folders come from the OS, so the caller supplies them. */
+export const defaultSettings = (dirs: { videoDir: string; musicDir: string }): Settings => ({
+  downloadLimit: 2,
+  prefetchLimit: 3,
+  videoDir: dirs.videoDir,
+  musicDir: dirs.musicDir,
+  notifyOnDone: true,
+  skin: 'system',
+  prefetch: true,
+  pickFirst: false,
+  queueKind: 'video',
+  queueQual: 'compat',
+  lastDepsCheck: null,
+});
+
+function decode(raw: string | undefined): unknown {
+  if (raw === undefined) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Each value is stored as JSON. Unknown keys are dropped; missing or invalid values fall back to `base`. */
+export function parseSettings(raw: Record<string, string>, base: Settings): Settings {
+  const out = { ...base };
+  for (const k of KEYS) {
+    const v = decode(raw[k]);
+    if (CHECKS[k](v)) (out as Record<keyof Settings, unknown>)[k] = v;
+  }
+  return out;
+}
+
+/** Throws on the first invalid value so a bad patch never reaches the database. */
+export function encodeSettings(patch: Partial<Settings>): [key: string, value: string][] {
+  const out: [string, string][] = [];
+  for (const k of KEYS) {
+    if (!(k in patch)) continue;
+    const v = patch[k];
+    if (!CHECKS[k](v)) throw new Error(`invalid setting ${k}: ${JSON.stringify(v)}`);
+    out.push([k, JSON.stringify(v)]);
+  }
+  return out;
+}

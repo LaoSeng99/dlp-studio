@@ -1,11 +1,16 @@
 import type { Dep, DepEvent, DepStatus, Release, RunEvent, Tool } from '../shared/events';
 import type { AppPaths } from '../shared/paths';
+import type { Repos } from './sql/repos';
+
+export type { Repos, SettingsRepo } from './sql/repos';
 
 export interface Platform {
   kind: 'tauri' | 'fake';
   paths(): Promise<AppPaths>;
   runner: RunnerApi;
   deps: DepsApi;
+  /** Opens the database on first use, which also runs pending migrations. */
+  db: Repos;
 }
 
 /** Rejections carry a string, as Tauri's invoke does. */
