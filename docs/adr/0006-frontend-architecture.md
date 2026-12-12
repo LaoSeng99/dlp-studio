@@ -21,7 +21,11 @@
 
 ## 待验证（阶段 1 第一步）
 
-- `tauri-plugin-sql` 能不能把数据库放在 `%LOCALAPPDATA%\dlp-studio\` 这个自定义路径下，以及迁移是怎么注册的。
+- ~~`tauri-plugin-sql` 自定义路径~~ 已验证（2026-12-12，plugin-sql 2.7.0）：
+  - 绝对路径可以用。插件用 `PathBuf::push` 把连接串拼到 `app_config_dir` 后面，push 绝对路径会整体替换（`wrapper.rs:365`）。
+  - 迁移按 `load` 收到的连接串原文匹配（`commands.rs:35`），所以 `dbUrl` 只由 Rust 的 `app_paths` 产出。重启后 `_sqlx_migrations` 仍然只有一行。
+  - `autoCreate` 默认是 true，这时插件会先建出空的 `%APPDATA%\com.dlpstudio.desktop`。所以改用 `load(dbUrl, { autoCreate: false })`，由 Rust 启动时先建好根目录和 0 字节的 `data.db`。实测之后没有再多出这个目录。
+  - sqlx 不会创建父目录，根目录必须由 Rust 先建。
 - Motion 的 `layout` 动画在 WebView2 里，几十张卡片同时重排时的帧率。
 
 ## 失效边界

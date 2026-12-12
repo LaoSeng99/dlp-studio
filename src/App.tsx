@@ -1,11 +1,22 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import reactLogo from "./assets/react.svg";
 import { invoke } from "@tauri-apps/api/core";
+import Database from "@tauri-apps/plugin-sql";
 import "./App.css";
 
 function App() {
   const [greetMsg, setGreetMsg] = useState("");
   const [name, setName] = useState("");
+  const [dbProbe, setDbProbe] = useState("db: loading");
+
+  useEffect(() => {
+    (async () => {
+      const paths = await invoke<{ dbUrl: string }>("app_paths");
+      const db = await Database.load(paths.dbUrl, { autoCreate: false });
+      const rows = await db.select<{ version: number }[]>("SELECT version FROM _sqlx_migrations");
+      setDbProbe(`db: ${paths.dbUrl} migrations=${rows.map((r) => r.version).join(",")}`);
+    })().catch((e) => setDbProbe(`db error: ${e}`));
+  }, []);
 
   async function greet() {
     // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -44,6 +55,7 @@ function App() {
         <button type="submit">Greet</button>
       </form>
       <p>{greetMsg}</p>
+      <p>{dbProbe}</p>
     </main>
   );
 }

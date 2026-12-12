@@ -81,8 +81,7 @@ impl Dep {
 }
 
 pub fn bin_dir() -> Result<PathBuf, String> {
-    let base = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
-    Ok(PathBuf::from(base).join("dlp-studio").join("bin"))
+    Ok(crate::paths::root()?.join("bin"))
 }
 
 #[derive(Deserialize)]

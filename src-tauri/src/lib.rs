@@ -1,4 +1,5 @@
 mod deps;
+mod paths;
 mod runner;
 
 #[tauri::command]
@@ -6,14 +7,40 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+fn migrations() -> Vec<tauri_plugin_sql::Migration> {
+    vec![tauri_plugin_sql::Migration {
+        version: 1,
+        description: "init",
+        sql: include_str!("../migrations/001_init.sql"),
+        kind: tauri_plugin_sql::MigrationKind::Up,
+    }]
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let paths = paths::app_paths_inner().expect("cannot resolve app paths");
+    // sqlx creates the db file but not its parent directory.
+    std::fs::create_dir_all(&paths.root).expect("cannot create app root");
+    // The frontend loads with autoCreate:false so plugin-sql skips creating an empty app_config_dir;
+    // a zero-byte file is a valid empty SQLite database.
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&paths.db)
+        .expect("cannot create database file");
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_sql::Builder::default()
+                .add_migrations(&paths.db_url, migrations())
+                .build(),
+        )
         .manage(runner::Runner::default())
         .manage(deps::DepsState::default())
         .invoke_handler(tauri::generate_handler![
             greet,
+            paths::app_paths,
             runner::run_job,
             runner::cancel_job,
             deps::deps_status,
