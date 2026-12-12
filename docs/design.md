@@ -14,7 +14,7 @@ yt-dlp 的本地图形前端。纯本地，无自有服务器，无账号。
 
 | 功能 | 说明 |
 | --- | --- |
-| F1 粘贴即下载 | 在 App 内粘贴 URL，用默认预设直接入队 |
+| F1 粘贴即下载 | 在 App 内粘贴 URL，用默认预设（视频·车机兼容，见 §4）直接入队 |
 | F2 粘贴后逐个选择 | 粘贴后先解析（`-J`），列出格式让用户选预设或具体格式 |
 | F3 用户列表 | 可建多个列表，每个列表有自己的 URL 集合、预设、输出目录、archive |
 | F4 下载历史 | 可查看、可删除（删除语义见 §7） |
@@ -41,6 +41,8 @@ React UI ──invoke/event──> Rust 后端 ──spawn──> yt-dlp.exe ─
 
 所有预设都自动附加 ADR-0003 的隔离参数。下面只列场景参数。
 
+默认预设是「视频·车机兼容」，F1 粘贴即下载用它入队。
+
 | 预设 | 参数 | 备注 |
 | --- | --- | --- |
 | 音乐·车机兼容 | `-f "bestaudio[ext=m4a]/bestaudio" -x --audio-format m4a --audio-quality 0` | 优先拿原生 AAC 流，避免 Opus→AAC 的有损转码。拿不到才转码 |
@@ -56,10 +58,12 @@ React UI ──invoke/event──> Rust 后端 ──spawn──> yt-dlp.exe ─
 | --- | --- | --- |
 | 嵌入元数据 / 封面 / 章节 | `--embed-metadata --embed-thumbnail --embed-chapters` | ffmpeg |
 | 嵌入字幕 | `--embed-subs --sub-langs <langs>` | MKV / MP4 |
+| 包含自动生成的字幕 | `--write-auto-subs` | 只在开了嵌入字幕时生效 |
 | SponsorBlock 去片段 | `--sponsorblock-remove default --force-keyframes-at-cuts` | ffmpeg，网络访问 SponsorBlock API |
+| 按章节拆成多个文件 | `--split-chapters` | ffmpeg |
 | 并发分片 | `-N <n>` | 无 |
 | 限速 | `--limit-rate <rate>` | 无 |
-| 浏览器伪装 | `--impersonate chrome:windows` | curl_cffi，exe 是否内置待 M0 验证 |
+| 浏览器伪装 | `--impersonate chrome:windows` | curl_cffi，官方 exe 已内置（M0 验证） |
 | 直播 | `--hls-use-mpegts` | 无 |
 
 说明：yt-dlp 默认不写字幕，加了 `--ignore-config` 后 `--no-write-subs --no-write-auto-subs` 是多余的，所以预设里不放。
