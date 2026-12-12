@@ -47,11 +47,15 @@ export class Pool {
   private paused = false;
   private readonly run: RunFn;
   private readonly cancelFn: CancelFn;
+  private readonly onChange?: () => void;
+  private last = { running: 0, queued: 0 };
 
-  constructor(limit: number, deps: { run: RunFn; cancel: CancelFn }) {
+  /** onChange fires when `running` or `queued` changes, after the pool has refilled its slots. */
+  constructor(limit: number, deps: { run: RunFn; cancel: CancelFn; onChange?: () => void }) {
     this.limit = checkLimit(limit);
     this.run = deps.run;
     this.cancelFn = deps.cancel;
+    this.onChange = deps.onChange;
   }
 
   get running(): number {
@@ -106,7 +110,6 @@ export class Pool {
   pause(): void {
     this.paused = true;
   }
-
   resume(): void {
     this.paused = false;
     this.pump();
@@ -115,10 +118,18 @@ export class Pool {
   private pump(): void {
     while (!this.paused && this.active.size < this.limit) {
       const i = this.queue.findIndex((e) => !e.held);
-      if (i < 0) return;
+      if (i < 0) break;
       const [e] = this.queue.splice(i, 1);
       this.start(e);
     }
+    this.notify();
+  }
+
+  private notify(): void {
+    const now = { running: this.active.size, queued: this.queue.length };
+    if (now.running === this.last.running && now.queued === this.last.queued) return;
+    this.last = now;
+    this.onChange?.();
   }
 
   private start(e: Entry): void {

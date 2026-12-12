@@ -234,3 +234,62 @@ describe('Pool', () => {
     }
   });
 });
+
+describe('Pool onChange', () => {
+  function watched(limit: number) {
+    const f = fake();
+    const seen: string[] = [];
+    const pool: Pool = new Pool(limit, { ...f, onChange: () => seen.push(`${pool.running}/${pool.queued}`) });
+    return { f, pool, seen };
+  }
+
+  it('reports running/queued after each change', () => {
+    const { f, pool, seen } = watched(1);
+    pool.enqueue(task('a'));
+    pool.enqueue(task('b'));
+    f.exit('a');
+    f.exit('b');
+    expect(seen).toEqual(['1/0', '1/1', '1/0', '0/0']);
+  });
+
+  it('a slot refilled in the same settle never reports a transient zero', () => {
+    const { f, pool, seen } = watched(1);
+    pool.enqueue(task('a'));
+    pool.enqueue(task('b'));
+    seen.length = 0;
+    f.exit('a');
+    expect(seen).toEqual(['1/0']);
+  });
+
+  it('stays quiet when the counts do not move', () => {
+    const { pool, seen } = watched(1);
+    pool.enqueue(task('a'));
+    pool.enqueue(task('b'));
+    seen.length = 0;
+    pool.hold('b');
+    pool.cancel('a');
+    pool.setLimit(1);
+    pool.pause();
+    pool.resume();
+    expect(seen).toEqual([]);
+  });
+
+  it('removing a queued task and a failed spawn both report', async () => {
+    const { f, pool, seen } = watched(1);
+    pool.enqueue(task('a'));
+    pool.enqueue(task('b'));
+    pool.cancel('b');
+    f.calls.get('a')!.reject('not found');
+    await flush();
+    expect(seen).toEqual(['1/0', '1/1', '1/0', '0/0']);
+  });
+
+  it('paused with tasks waiting reports zero running', () => {
+    const { f, pool, seen } = watched(1);
+    pool.enqueue(task('a'));
+    pool.pause();
+    pool.enqueue(task('b'));
+    f.exit('a');
+    expect(seen[seen.length - 1]).toBe('0/1');
+  });
+});

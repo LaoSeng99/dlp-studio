@@ -2,10 +2,11 @@ import type { StoreApi } from 'zustand/vanilla';
 import type { Pool } from '../core/runner/pool';
 import type { Platform } from '../platform/types';
 import type { AppSlice } from './slices/app';
+import type { QueueSlice } from './slices/queue';
 import type { SettingsSlice } from './slices/settings';
 import type { UiSlice } from './slices/ui';
 
-export type AppState = AppSlice & SettingsSlice & UiSlice;
+export type AppState = AppSlice & SettingsSlice & UiSlice & QueueSlice;
 
 export interface Pools {
   download: Pool;
@@ -15,6 +16,8 @@ export interface Pools {
 export interface SliceCtx {
   platform: Platform;
   pools: Pools;
+  /** Resolves once neither pool has a process running. Pause both pools first, or new tasks can start right after. */
+  waitIdle(): Promise<void>;
 }
 
 export type Slice<T> = (set: StoreApi<AppState>['setState'], get: StoreApi<AppState>['getState'], ctx: SliceCtx) => T;

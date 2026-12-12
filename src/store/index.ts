@@ -5,6 +5,7 @@ import { DOWNLOAD_LIMIT, PREFETCH_LIMIT, Pool, type RunFn } from '../core/runner
 import type { Platform } from '../platform/types';
 import { type ProgressSink, type ProgressState, createProgress } from './progress';
 import { createAppSlice } from './slices/app';
+import { createQueueSlice } from './slices/queue';
 import { createSettingsSlice } from './slices/settings';
 import { createUiSlice } from './slices/ui';
 import type { AppState, Pools } from './types';
@@ -15,18 +16,40 @@ export interface AppStore {
   app: StoreApi<AppState>;
   progress: { store: StoreApi<ProgressState>; sink: ProgressSink };
   pools: Pools;
+  waitIdle(): Promise<void>;
 }
+
+const isIdle = ({ counters: c }: AppState) => c.running === 0 && c.prefetching === 0;
 
 export function createAppStore(platform: Platform): AppStore {
   const run: RunFn = (id, segs, onEvent) => platform.runner.run(id, flatten(segs), onEvent);
-  const deps = { run, cancel: (id: string) => platform.runner.cancel(id) };
+  const deps = { run, cancel: (id: string) => platform.runner.cancel(id), onChange: () => syncCounters() };
   const pools: Pools = { download: new Pool(DOWNLOAD_LIMIT, deps), prefetch: new Pool(PREFETCH_LIMIT, deps) };
-  const ctx = { platform, pools };
+
+  const syncCounters = () => {
+    const c = app.getState().counters;
+    const running = pools.download.running;
+    const prefetching = pools.prefetch.running;
+    if (c.running !== running || c.prefetching !== prefetching) app.setState({ counters: { running, prefetching } });
+  };
+
+  const waitIdle = (): Promise<void> =>
+    new Promise((resolve) => {
+      if (isIdle(app.getState())) return resolve();
+      const off = app.subscribe((s) => {
+        if (!isIdle(s)) return;
+        off();
+        resolve();
+      });
+    });
+
+  const ctx = { platform, pools, waitIdle };
   const app = createStore<AppState>()((set, get) => ({
     ...createAppSlice(set, get, ctx),
     ...createSettingsSlice(set, get, ctx),
     ...createUiSlice(set, get, ctx),
+    ...createQueueSlice(set, get, ctx),
   }));
   platform.win.onThemeChange((t) => app.setState((s) => ({ systemTheme: t, resolvedSkin: resolveSkin(s.settings.skin, t) })));
-  return { app, progress: createProgress(), pools };
+  return { app, progress: createProgress(), pools, waitIdle };
 }
