@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSettings, encodeSettings, parseSettings } from './settings';
+import { defaultSettings, encodeSettings, parseSettings, resolveSkin } from './settings';
 
 const BASE = defaultSettings({ videoDir: 'C:\\Users\\u\\Videos', musicDir: 'C:\\Users\\u\\Music' });
 
@@ -61,5 +61,17 @@ describe('settings', () => {
   it('refuses to encode an invalid value', () => {
     expect(() => encodeSettings({ downloadLimit: 0 })).toThrow('downloadLimit');
     expect(() => encodeSettings({ videoDir: '' })).toThrow('videoDir');
+  });
+});
+
+describe('resolveSkin', () => {
+  it.each([
+    ['system', 'light', 'warm'],
+    ['system', 'dark', 'dark'],
+    ['neutral', 'dark', 'neutral'],
+    ['warm', 'dark', 'warm'],
+    ['dark', 'light', 'dark'],
+  ] as const)('%s on a %s system gives %s', (skin, system, out) => {
+    expect(resolveSkin(skin, system)).toBe(out);
   });
 });

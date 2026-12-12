@@ -7,10 +7,25 @@ export type { Repos, SettingsRepo } from './sql/repos';
 export interface Platform {
   kind: 'tauri' | 'fake';
   paths(): Promise<AppPaths>;
+  /** The OS Videos and Music folders, used as default output folders. */
+  userDirs(): Promise<{ videoDir: string; musicDir: string }>;
   runner: RunnerApi;
   deps: DepsApi;
   /** Opens the database on first use, which also runs pending migrations. */
   db: Repos;
+  win: WindowApi;
+}
+
+export type Theme = 'light' | 'dark';
+
+export interface WindowApi {
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  show(): Promise<void>;
+  close(): Promise<void>;
+  theme(): Promise<Theme>;
+  /** Returns an unsubscribe function. */
+  onThemeChange(h: (t: Theme) => void): () => void;
 }
 
 /** Rejections carry a string, as Tauri's invoke does. */

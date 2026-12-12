@@ -2,6 +2,8 @@ mod deps;
 mod paths;
 mod runner;
 
+use tauri::Manager;
+
 fn migrations() -> Vec<tauri_plugin_sql::Migration> {
     vec![tauri_plugin_sql::Migration {
         version: 1,
@@ -46,6 +48,19 @@ pub fn run() {
         )
         .manage(runner::Runner::default())
         .manage(deps::DepsState::default())
+        .setup(|app| {
+            // The window starts hidden and the frontend shows it after boot; if the frontend never
+            // gets there, show it anyway so the process is not left running invisibly.
+            if let Some(win) = app.get_webview_window("main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    if !win.is_visible().unwrap_or(true) {
+                        let _ = win.show();
+                    }
+                });
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             paths::app_paths,
             runner::run_job,

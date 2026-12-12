@@ -60,6 +60,12 @@ export const defaultSettings = (dirs: { videoDir: string; musicDir: string }): S
   lastDepsCheck: null,
 });
 
+export type SystemTheme = 'light' | 'dark';
+
+/** components.md §7.3: following the system maps light to warm. */
+export const resolveSkin = (skin: Settings['skin'], system: SystemTheme): Skin =>
+  skin !== 'system' ? skin : system === 'dark' ? 'dark' : 'warm';
+
 function decode(raw: string | undefined): unknown {
   if (raw === undefined) return undefined;
   try {

@@ -164,8 +164,10 @@ CommandPreview 上色：`iso` 虚线框，`scene` 和 `opts` 强调色，列表�
 ### 3.2 切片
 
 ```ts
-interface AppSlice { boot: 'booting'|'ready'|'error'; view: View; paths: AppPaths|null;
-  bootstrap(): Promise<void>; setView(v: View): void; minimize(): void; toggleMaximize(): void; requestClose(): Promise<void> }
+interface AppSlice { boot: 'booting'|'ready'|'error'; bootError: string|null; view: View; paths: AppPaths|null;
+  systemTheme: 'light'|'dark';
+  bootstrap(): Promise<void>; setView(v: View): void; minimize(): void; toggleMaximize(): void; requestClose(): Promise<void>;
+  reveal(): void }   // 窗口启动时隐藏，boot 结束（含失败）后 UI 调 reveal 显示；Rust 5s 后兜底 show
 
 interface Settings { downloadLimit: number; prefetchLimit: number; videoDir: string; musicDir: string;
   notifyOnDone: boolean; skin: 'dark'|'warm'|'neutral'|'system'; prefetch: boolean;
@@ -199,6 +201,7 @@ interface PresetsSlice { presets: Record<string, Preset>; userOrder: string[]; s
 interface PlatformsSlice { platforms: { state: 'idle'|'loading'|'ok'|'error'; version: string|null; names: string[] };
   query: string; loadPlatforms(): Promise<void> }
 
+// 阶段 1 只有 toast / showToast。sheet、modal、escape 随各自的组件加，pickFolder 随阶段 2 第 5 步（要装 plugin-dialog）
 interface UiSlice { toast: { id: number; text: string }|null; sheet: SheetState|null; modal: ModalKind|null;
   showToast(t: string): void; openSheet(s: SheetState): void; closeSheet(): void; escape(): void;
   pickFolder(initial?: string): Promise<string|null> }
@@ -245,6 +248,7 @@ interface ProgressSnap { percent: number|null; downloaded: number|null; total: n
 export interface Platform {
   kind: 'tauri' | 'fake';
   paths(): Promise<AppPaths>;                 // root、bin、cache、archives、db、dbUrl
+  userDirs(): Promise<{ videoDir: string; musicDir: string }>;   // 系统的视频、音乐文件夹，作默认输出目录
   runner: RunnerApi; deps: DepsApi; db: Repos; archive: ArchiveApi;
   shell: ShellApi; win: WindowApi; notify: NotifyApi; dialog: DialogApi;
 }
@@ -276,8 +280,10 @@ export interface HistoryRepo {
 export interface ArchiveApi { read(listId: string): Promise<string[]>; removeLines(listId: string, lines: string[]): Promise<number> }
 export interface ShellApi { openPath(p: string): Promise<void>; revealInFolder(p: string): Promise<void>; trash(paths: string[]): Promise<void> }
 export interface WindowApi {
-  minimize(): Promise<void>; toggleMaximize(): Promise<void>; destroy(): Promise<void>;
-  onCloseRequested(h: () => Promise<boolean>): () => void;   // 返回 true 表示允许关闭
+  minimize(): Promise<void>; toggleMaximize(): Promise<void>; show(): Promise<void>; close(): Promise<void>;
+  theme(): Promise<'light'|'dark'>; onThemeChange(h: (t: 'light'|'dark') => void): () => void;
+  destroy(): Promise<void>;                                   // 退出确认（D1）时再加
+  onCloseRequested(h: () => Promise<boolean>): () => void;   // 同上。返回 true 表示允许关闭
 }
 export interface NotifyApi { notify(title: string, body: string): Promise<void> }
 export interface DialogApi { pickFolder(initial?: string): Promise<string | null> }

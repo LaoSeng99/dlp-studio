@@ -2,11 +2,12 @@ import type { SqlJsStatic } from 'sql.js';
 import type { AppPaths } from '../../shared/paths';
 import { lazyExecutor } from '../sql/executor';
 import { createRepos } from '../sql/repos';
-import type { Platform } from '../types';
+import type { Platform, Theme } from '../types';
 import { type Clock, realClock } from './clock';
 import { loadBrowserSqlJs, openSqlJsDb } from './db';
 import { createFakeDeps } from './deps';
 import { createFakeRunner } from './runner';
+import { type FakeWindow, createFakeWindow } from './window';
 
 const ROOT = 'C:\\Users\\fake\\AppData\\Local\\dlp-studio';
 
@@ -24,16 +25,24 @@ export interface FakeOptions {
   clock?: Clock;
   /** Node tests pass sql.js's own init; the default fetches the wasm the browser way. */
   sqlJs?: () => Promise<SqlJsStatic>;
+  /** Fixes the system theme instead of following prefers-color-scheme. */
+  theme?: Theme;
 }
 
-export function createFakePlatform(opts: FakeOptions = {}): Platform {
+export interface FakePlatform extends Platform {
+  win: FakeWindow;
+}
+
+export function createFakePlatform(opts: FakeOptions = {}): FakePlatform {
   const clock = opts.clock ?? realClock;
   const sqlJs = opts.sqlJs ?? loadBrowserSqlJs;
   return {
     kind: 'fake',
     paths: async () => ({ ...PATHS }),
+    userDirs: async () => ({ videoDir: 'C:\\Users\\fake\\Videos', musicDir: 'C:\\Users\\fake\\Music' }),
     runner: createFakeRunner(clock),
     deps: createFakeDeps(opts.scenario ?? null, clock),
     db: createRepos(lazyExecutor(async () => openSqlJsDb(await sqlJs()))),
+    win: createFakeWindow(opts.theme),
   };
 }
