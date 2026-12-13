@@ -236,6 +236,69 @@ describe('queue slice', () => {
     expect(s().draftUrl).toBe('https://example.com/v/ok');
   });
 
+  describe('missing fragments', () => {
+    const GAP = 'https://example.com/v/fragment-gap';
+    const argsOf = (run: ReturnType<typeof vi.spyOn>, id: string) => (run.mock.calls as [string, string[]][]).filter(([x]) => x === id).map(([, a]) => a);
+
+    it('aborts, resumes after 30 s, 2 min and 5 min, then skips; only the final outcome reaches history', async () => {
+      const { s, only, run, insert } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText(GAP);
+      const id = only().id;
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(only()).toMatchObject({ status: 'waiting-retry', autoRetry: { round: 1, fragment: 4 } });
+      expect(only().autoRetry!.at! - Date.now()).toBeLessThanOrEqual(30_000);
+      expect(insert).not.toHaveBeenCalled();
+
+      await vi.runAllTimersAsync();
+      expect(only()).toMatchObject({ status: 'done', skipMode: true, skippedFragments: [4], autoRetry: { round: 3, at: null } });
+      const runs = argsOf(run, id);
+      expect(runs).toHaveLength(5);
+      expect(runs.slice(0, 4).every((a) => a.includes('--abort-on-unavailable-fragments'))).toBe(true);
+      expect(runs[4]).not.toContain('--abort-on-unavailable-fragments');
+      expect(insert).toHaveBeenCalledTimes(1);
+      expect(insert.mock.calls[0][0]).toMatchObject({ status: 'done' });
+    });
+
+    it('retryNow resumes at once; skipMissing switches to skip mode at once', async () => {
+      const { s, only, run } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText(GAP);
+      const id = only().id;
+      await vi.advanceTimersByTimeAsync(10_000);
+      s().retryNow(id);
+      expect(only().status).toBe('running');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(only()).toMatchObject({ status: 'waiting-retry', autoRetry: { round: 2 } });
+      s().skipMissing(id);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(only()).toMatchObject({ status: 'done', skipMode: true });
+      expect(argsOf(run, id)).toHaveLength(3);
+    });
+
+    it('cancel while waiting clears the timer and removes the task', async () => {
+      const { s, only, run, toasts } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText(GAP);
+      const id = only().id;
+      await vi.advanceTimersByTimeAsync(10_000);
+      s().cancel(id);
+      expect(s().tasks[id]).toBeUndefined();
+      expect(toasts).toEqual([CANCELLED_TOAST]);
+      await vi.runAllTimersAsync();
+      expect(argsOf(run, id)).toHaveLength(1);
+    });
+
+    it('a denied link fails at once, no auto retry', async () => {
+      const { s, only, insert } = await setup();
+      s().addFromText('https://example.com/v/denied');
+      await vi.runAllTimersAsync();
+      expect(only()).toMatchObject({ status: 'failed', autoRetry: null, error: { code: 'denied' } });
+      expect(insert).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('direct links', () => {
     const M1 = 'https://cdn.example/hls/01/master.m3u8?t=a';
     const M2 = 'https://cdn.example/hls/02/master.m3u8?t=b';

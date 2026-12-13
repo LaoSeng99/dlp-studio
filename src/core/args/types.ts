@@ -46,6 +46,8 @@ export type Job =
       output?: { name: string } | { hash: string };
       /** Skip missing fragments instead of aborting: the last resort after auto-resume gave up. */
       skipMissing?: boolean;
+      /** Drops -N: the retry after a .part-FragN error, which concurrent fragments can cause on Windows. */
+      singleConn?: boolean;
       /** Only live recordings get --hls-use-mpegts; on VOD it would skip FixupM3u8 (disguised-hls.md). */
       live?: boolean;
     }

@@ -4,7 +4,7 @@ import type { Job, Paths, Preset, Segment } from '../../core/args/types';
 import { fromJson } from '../../core/meta';
 import type { Settled } from '../../core/runner/pool';
 import { planStages } from '../../core/stage';
-import { createTask, reduceTask, type Task, type TaskEvent } from '../../core/task';
+import { createTask, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent } from '../../core/task';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
 import { extractUrls, findDuplicate, isDirectUrl, sanitizeName, urlHash8 } from '../../core/urls';
 import { runEffects } from '../effects';
@@ -41,6 +41,9 @@ export interface QueueSlice {
   /** Empty or unusable text means the title-hash8 default. Starts the task unless it waits for a format pick. */
   nameTask(id: string, raw: string): void;
   nameAllDefault(): void;
+  /** On a task waiting to auto-resume: resume now, or give up on the missing fragments and skip them. */
+  retryNow(id: string): void;
+  skipMissing(id: string): void;
 }
 
 export const prefetchId = (id: string) => `${id}:prefetch`;
@@ -49,7 +52,7 @@ export const prefetchId = (id: string) => `${id}:prefetch`;
 export const presetFor = (id: string): Preset =>
   BUILTIN_PRESETS.find((p) => p.id === id) ?? BUILTIN_PRESETS.find((p) => p.id === DEFAULT_PRESET_ID)!;
 
-const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['awaiting-name', 'queued', 'awaiting-format', 'running']);
+const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['awaiting-name', 'queued', 'awaiting-format', 'running', 'waiting-retry']);
 
 type SingleJob = Extract<Job, { kind: 'single' }>;
 /** What a task's args are built from, kept so naming, skip mode and a new link can rebuild them. */
@@ -73,9 +76,37 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     const next = reduceTask(t, ev);
     if (next === t) return;
     set({ tasks: { ...get().tasks, [id]: next } });
-    runEffects(t, next, { platform, toast: (s) => get().showToast(s) });
+    // A failure with a recovery plan is not final, so it skips history (components.md §5.1).
+    const plan = next.status === 'failed' && t.status !== 'failed' ? retryPlan(next) : null;
+    if (plan) applyPlan(id, plan);
+    else runEffects(t, next, { platform, toast: (s) => get().showToast(s) });
     if (next.status === 'cancelled' && t.status !== 'cancelled') finishCancel(id);
   };
+
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const clearTimer = (id: string) => {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+  };
+
+  /** Same args resume the .part; the flags rebuild them for skip mode or a single connection. */
+  const requeueWith = (id: string, flags: { skipMode?: boolean; singleConn?: boolean }) => {
+    const c = jobs.get(id);
+    if (!c) return;
+    clearTimer(id);
+    if (flags.skipMode) c.job = { ...c.job, skipMissing: true };
+    if (flags.singleConn) c.job = { ...c.job, singleConn: true };
+    const segments = segmentsOf(c);
+    dispatch(id, { type: 'requeue', ...flags });
+    enqueueDownload(id, segments, planArgsOf(segments), false);
+  };
+
+  function applyPlan(id: string, plan: RetryPlan) {
+    if (plan.kind === 'skip') return requeueWith(id, { skipMode: true });
+    if (plan.kind === 'single-conn') return requeueWith(id, { singleConn: true });
+    dispatch(id, { type: 'auto-retry', round: plan.round, at: Date.now() + plan.delayMs, fragment: plan.fragment });
+    timers.set(id, setTimeout(() => requeueWith(id, {}), plan.delayMs));
+  }
 
   /** The toast promises every process has ended, so it waits for the prefetch too. */
   const finishCancel = (id: string): void => {
@@ -174,6 +205,14 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       if (then === 'queued') pools.download.release(id);
     },
 
+    retryNow(id) {
+      if (get().tasks[id]?.status === 'waiting-retry') requeueWith(id, {});
+    },
+
+    skipMissing(id) {
+      if (get().tasks[id]?.status === 'waiting-retry') requeueWith(id, { skipMode: true });
+    },
+
     nameAllDefault() {
       for (const id of get().naming) get().nameTask(id, '');
     },
@@ -266,6 +305,11 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       // Prefetch first: if it was only queued, it leaves synchronously and the download's settle can toast right away.
       pools.prefetch.cancel(prefetchId(id));
       pools.download.cancel(id);
+      // Waiting to resume, it has no pool entry and no process, so nothing else will settle it.
+      if (t.status === 'waiting-retry') {
+        clearTimer(id);
+        dispatch(id, { type: 'settled', settled: { kind: 'removed' }, at: Date.now() });
+      }
     },
   };
 };

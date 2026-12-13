@@ -98,7 +98,7 @@ const nodeOf = (s: Stage): Node => (s.kind === 'starting' ? 'start' : s.kind ===
 /** `cur` is -1 when no node is lit; `past` counts the nodes drawn as finished. */
 export function timelineState(plan: StagePlan, stage: Stage | null, status: TaskStatus): { cur: number; past: number; error: boolean } {
   if (status === 'done') return { cur: -1, past: plan.nodes.length, error: false };
-  if (status !== 'running' && status !== 'failed') return { cur: -1, past: 0, error: false };
+  if (status !== 'running' && status !== 'failed' && status !== 'waiting-retry') return { cur: -1, past: 0, error: false };
   const i = Math.max(0, plan.nodes.indexOf(nodeOf(stage ?? { kind: 'starting' })));
   return { cur: i, past: i, error: status === 'failed' };
 }

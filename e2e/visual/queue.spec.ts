@@ -139,6 +139,24 @@ test('queue · a clashing name warns; the cards say where they stand in line', a
   expect(errors).toEqual([]);
 });
 
+test('queue · a missing fragment waits to resume (mock I2), skip finishes it', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await page.evaluate(() => {
+    const dlp = (window as any).__dlp;
+    dlp.retryDelays.ms = [600_000, 600_000, 600_000];
+    dlp.store.app.getState().addFromText('https://example.com/v/fragment-gap');
+  });
+  const card = page.locator('article[data-status="waiting-retry"]');
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByText('自动重试 1/3')).toBeVisible();
+  await expect(card.getByText(/片段 4 下载不到，9:5\d 后接着下/)).toBeVisible();
+  await expect(page).toHaveScreenshot('retry-wait-dark.png', { animations: 'disabled', mask: [card.locator('[class*="big"]'), card.getByText(/后接着下/)] });
+
+  await card.getByRole('button', { name: '跳过缺的片段' }).click();
+  await expect(page.locator('article[data-status="done"]')).toBeVisible({ timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
 test('queue · clear finished drops done and failed cards, active ones stay', async ({ page }) => {
   const errors = await openApp(page, 'dark', 'queue', 'queue');
   const failed = page.locator('[data-id="members-only"]');

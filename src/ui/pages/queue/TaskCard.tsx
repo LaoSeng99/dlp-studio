@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo, type ReactNode, useEffect, useState } from 'react';
 import { maskQuery } from '../../../core/args/display';
 import { fmtClock, fmtSpeed } from '../../../core/fmt';
 import { cardSubtitle, nodeLabel, presetShort, queuePosition } from '../../../core/queue';
@@ -14,8 +14,9 @@ import s from './TaskCard.module.css';
 export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
   const t = useApp((a) => a.tasks[id]);
   if (!t) return null;
+  const tone = t.status === 'failed' ? s.errc : t.status === 'waiting-retry' ? s.warnc : '';
   return (
-    <article className={`glass ${s.card} ${t.status === 'failed' ? s.errc : ''}`} data-id={id} data-status={t.status}>
+    <article className={`glass ${s.card} ${tone}`} data-id={id} data-status={t.status}>
       <Thumb t={t} />
       <div className={s.info}>
         <div>
@@ -27,9 +28,41 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
           <Foot t={t} />
         </div>
       </div>
+      {t.status === 'waiting-retry' && <RetryActs id={t.id} />}
     </article>
   );
 });
+
+/** mock I2: resume now, or give up on the missing fragments. */
+function RetryActs({ id }: { id: string }) {
+  const { retryNow, skipMissing } = useActions();
+  return (
+    <div className={s.acts}>
+      <Button onClick={() => retryNow(id)}>
+        <Icon name="retry" />
+        现在重试
+      </Button>
+      <Button variant="soft" onClick={() => skipMissing(id)}>
+        跳过缺的片段
+      </Button>
+    </div>
+  );
+}
+
+/** Seconds left until `at`, re-rendered once a second. Only this leaf ticks. */
+function useCountdown(at: number | null): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (at === null) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [at]);
+  return at === null ? 0 : Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+function Countdown({ at, className }: { at: number | null; className?: string }) {
+  return <span className={className}>{fmtClock(useCountdown(at))}</span>;
+}
 
 function Title({ t }: { t: Task }) {
   if (t.meta.title !== undefined) return <div className={s.t}>{t.meta.title}</div>;
@@ -41,7 +74,7 @@ function Title({ t }: { t: Task }) {
 }
 
 function Thumb({ t }: { t: Task }) {
-  const running = t.status === 'running';
+  const running = t.status === 'running' || t.status === 'waiting-retry';
   const cover = t.meta.thumbnail;
   const cls = [s.thumb];
   let img: ReactNode = null;
@@ -109,6 +142,14 @@ function Corner({ t }: { t: Task }) {
       </span>
     );
   }
+  if (t.status === 'waiting-retry' && t.autoRetry) {
+    return (
+      <span className={s.q}>
+        <Icon name="clock" />
+        自动重试 {t.autoRetry.round}/3
+      </span>
+    );
+  }
   return null;
 }
 
@@ -138,6 +179,9 @@ function Overlay({ t }: { t: Task }) {
         <Icon name="alert" />
       </div>
     );
+  }
+  if (t.status === 'waiting-retry') {
+    return <Countdown at={t.autoRetry?.at ?? null} className={`${s.big} ${s.clock}`} />;
   }
   if (t.status !== 'running') return null;
   const st = t.stage ?? { kind: 'starting' as const };
@@ -230,6 +274,19 @@ function Foot({ t }: { t: Task }) {
           </Button>
         </>
       );
+    case 'waiting-retry': {
+      const frag = t.autoRetry?.fragment;
+      return (
+        <>
+          <span className={s.w}>
+          {frag === null || frag === undefined ? '有片段' : `片段 ${frag} `}下载不到，
+          <Countdown at={t.autoRetry?.at ?? null} /> 后接着下
+          </span>
+          <span className={s.sp} />
+          {x}
+        </>
+      );
+    }
     case 'failed':
       return (
         <>

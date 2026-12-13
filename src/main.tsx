@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { autoRetryDelays } from "./core/task";
 import { loadPlatform } from "./platform";
 import { createAppStore } from "./store";
 import { StoreProvider } from "./store/context";
@@ -14,7 +15,7 @@ if (bench === "flip") {
   loadPlatform().then((platform) => {
     const store = createAppStore(platform);
     if (import.meta.env.DEV) {
-      const dlp: Record<string, unknown> = { platform, store };
+      const dlp: Record<string, unknown> = { platform, store, retryDelays: autoRetryDelays };
       Object.assign(window, { __dlp: dlp });
       import('./dev/run').then(({ devRun }) => (dlp.run = devRun(platform)));
     }

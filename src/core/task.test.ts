@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DownloadMeta } from './runner/parse';
 import type { StagePlan } from './stage';
-import { createTask, metaFromDownload, reduceTask, STDERR_TAIL, type Task, type TaskEvent } from './task';
+import { autoRetryDelays, createTask, metaFromDownload, reduceTask, retryPlan, STDERR_TAIL, type Task, type TaskEvent } from './task';
 
 const PLAN: StagePlan = { nodes: ['start', 'video', 'audio', 'pp', 'done'], ppLabel: '合并' };
 const SEGS = [{ tag: 'url' as const, args: ['https://example.com/v'] }];
@@ -253,5 +253,46 @@ describe('requeue', () => {
     expect(reduceTask(done, { type: 'requeue' })).toBe(done);
     const r = started();
     expect(reduceTask(r, { type: 'requeue' })).toBe(r);
+  });
+});
+
+describe('auto retry', () => {
+  const ABORT = ['ERROR: ', 'Giving up after 10 retries', 'ERROR: fragment 3 not found, unable to continue'];
+  const fragFail = (t: Task = started()) => run(t, [...ABORT.map((line): TaskEvent => ({ type: 'stderr', line })), exit(1)]);
+
+  it('a fragment abort resumes three times with growing delays, then skips', () => {
+    let t = fragFail();
+    for (let round = 1; round <= 3; round++) {
+      expect(retryPlan(t)).toEqual({ kind: 'resume', round, delayMs: autoRetryDelays.ms[round - 1], fragment: 3 });
+      t = reduceTask(t, { type: 'auto-retry', round, at: 5000, fragment: 3 });
+      expect(t).toMatchObject({ status: 'waiting-retry', autoRetry: { round, at: 5000 } });
+      t = run(t, [{ type: 'requeue' }, { type: 'start', segments: SEGS, at: 1 }]);
+      expect(t.autoRetry).toEqual({ round, at: null, fragment: 3 });
+      t = fragFail(t);
+    }
+    expect(retryPlan(t)).toEqual({ kind: 'skip' });
+    t = run(t, [{ type: 'requeue', skipMode: true }, { type: 'start', segments: SEGS, at: 1 }]);
+    expect(t.skipMode).toBe(true);
+    expect(retryPlan(fragFail(t))).toBeNull();
+  });
+
+  it('a .part-Frag error retries once on a single connection', () => {
+    const t = run(started(), [{ type: 'stderr', line: 'ERROR: unable to open for writing: [Errno 2] x.part-Frag12' }, exit(1)]);
+    expect(retryPlan(t)).toEqual({ kind: 'single-conn' });
+    const again = run(t, [{ type: 'requeue', singleConn: true }, { type: 'start', segments: SEGS, at: 1 }, ...[{ type: 'stderr', line: 'ERROR: x.part-Frag12' } as TaskEvent], exit(1)]);
+    expect(retryPlan(again)).toBeNull();
+  });
+
+  it('denied, other errors and anything not failed get no plan', () => {
+    expect(retryPlan(run(started(), [{ type: 'stderr', line: 'ERROR: HTTP Error 403: Forbidden' }, exit(1)]))).toBeNull();
+    expect(retryPlan(started())).toBeNull();
+    expect(retryPlan(run(started(), [exit(0)]))).toBeNull();
+  });
+
+  it('auto-retry applies only to a failed task; cancel while waiting ends as cancelled', () => {
+    const q = make();
+    expect(reduceTask(q, { type: 'auto-retry', round: 1, at: 1, fragment: null })).toBe(q);
+    const waiting = reduceTask(fragFail(), { type: 'auto-retry', round: 1, at: 1, fragment: 3 });
+    expect(reduceTask(waiting, { type: 'settled', settled: { kind: 'removed' }, at: 2 }).status).toBe('cancelled');
   });
 });

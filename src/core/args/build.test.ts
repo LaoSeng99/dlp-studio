@@ -124,6 +124,12 @@ describe('direct links and fragments', () => {
     expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--abort-on-unavailable-fragments');
   });
 
+  it('singleConn drops -N', () => {
+    const p = preset('video-best', { concurrentFragments: 8 });
+    expect(seg(single, p, 'opts')).toEqual(['-N', '8']);
+    expect(seg({ ...single, singleConn: true }, p, 'opts')).toEqual([]);
+  });
+
   it('--hls-use-mpegts only for a live single download', () => {
     const p = preset('video-best', { hlsUseMpegts: true });
     expect(seg(single, p, 'opts')).toEqual([]);

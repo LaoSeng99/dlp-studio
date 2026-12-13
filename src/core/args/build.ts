@@ -60,7 +60,7 @@ function outputTemplate(o: PresetOptions, output: { name: string } | { hash: str
   return t.endsWith('.%(ext)s') ? `${t.slice(0, -'.%(ext)s'.length)}-${output.hash}.%(ext)s` : `${t}-${output.hash}`;
 }
 
-function optionArgs(o: PresetOptions, live: boolean): string[] {
+function optionArgs(o: PresetOptions, live: boolean, singleConn: boolean): string[] {
   const a: string[] = [];
   if (o.embedMetadata) a.push('--embed-metadata');
   if (o.embedThumbnail) a.push('--embed-thumbnail');
@@ -74,7 +74,7 @@ function optionArgs(o: PresetOptions, live: boolean): string[] {
   if (o.splitChapters) a.push('--split-chapters');
   const n = o.concurrentFragments;
   if (!Number.isInteger(n) || n < 1 || n > 16) throw new Error(`invalid concurrentFragments: ${n}`);
-  if (n > 1) a.push('-N', String(n));
+  if (n > 1 && !singleConn) a.push('-N', String(n));
   if (o.limitRate) {
     if (!RATE_RE.test(o.limitRate)) throw new Error(`invalid limitRate: ${o.limitRate}`);
     a.push('--limit-rate', o.limitRate);
@@ -118,7 +118,7 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
     iso,
     { tag: 'io', args: [...IO_ARGS] },
     { tag: 'scene', args: scene },
-    { tag: 'opts', args: optionArgs(o, job.kind === 'single' && !!job.live) },
+    { tag: 'opts', args: optionArgs(o, job.kind === 'single' && !!job.live, job.kind === 'single' && !!job.singleConn) },
     { tag: 'mode', args: mode },
     url,
   ];

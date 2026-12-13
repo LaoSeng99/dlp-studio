@@ -6,7 +6,16 @@ import type { Settled } from './runner/pool';
 import type { Node, StagePlan } from './stage';
 import { hostOf } from './urls';
 
-export type TaskStatus = 'awaiting-name' | 'queued' | 'awaiting-format' | 'running' | 'done' | 'failed' | 'cancelled';
+export type TaskStatus =
+  | 'awaiting-name'
+  | 'queued'
+  | 'awaiting-format'
+  | 'running'
+  /** Aborted on a missing fragment; resumes by itself at `autoRetry.at`. Not written to history. */
+  | 'waiting-retry'
+  | 'done'
+  | 'failed'
+  | 'cancelled';
 
 export type Stage =
   | { kind: 'starting' }
@@ -57,6 +66,11 @@ export interface Task {
   /** Cleared by the next progress line. */
   retry: FragmentRetry | null;
   skippedFragments: number[];
+  /** Auto-resume rounds used so far; `at` is set only while waiting. Survives requeue. */
+  autoRetry: { round: number; at: number | null; fragment: number | null } | null;
+  /** Fallbacks already applied: skipping missing fragments, and a single connection after a .part-Frag error. */
+  skipMode: boolean;
+  singleConn: boolean;
   addedAt: number;
   startedAt?: number;
   finishedAt?: number;
@@ -78,8 +92,33 @@ export type TaskEvent =
   /** A direct link got its name (null: the default). `then` is awaiting-format when the user picks formats first. */
   | { type: 'named'; name: string | null; then: 'queued' | 'awaiting-format' }
   | { type: 'formats'; requested: RequestedFormat[]; plan: StagePlan }
-  | { type: 'requeue' }
+  | { type: 'requeue'; skipMode?: boolean; singleConn?: boolean }
+  | { type: 'auto-retry'; round: number; at: number; fragment: number | null }
   | { type: 'settled'; settled: Settled; at: number };
+
+export const AUTO_RETRY_ROUNDS = 3;
+/** components.md §5.1: 30 s, 2 min, 5 min. Mutable only so dev builds can shorten it for end-to-end runs. */
+export const autoRetryDelays = { ms: [30_000, 120_000, 300_000] };
+
+export type RetryPlan =
+  | { kind: 'resume'; round: number; delayMs: number; fragment: number | null }
+  | { kind: 'skip' }
+  | { kind: 'single-conn' };
+
+/** What to do after a failure: resume later, skip missing fragments, retry on one connection, or nothing. */
+export function retryPlan(t: Task): RetryPlan | null {
+  if (t.status !== 'failed' || !t.error) return null;
+  if (t.error.code === 'part-frag') return t.singleConn ? null : { kind: 'single-conn' };
+  if (t.error.code !== 'fragment' || t.skipMode) return null;
+  const round = t.autoRetry?.round ?? 0;
+  if (round >= AUTO_RETRY_ROUNDS) return { kind: 'skip' };
+  let fragment: number | null = null;
+  for (const line of t.stderrTail) {
+    const m = /fragment (\d+) not found/.exec(line);
+    if (m) fragment = Number(m[1]);
+  }
+  return { kind: 'resume', round: round + 1, delayMs: autoRetryDelays.ms[round], fragment };
+}
 
 export const STDERR_TAIL = 20;
 
@@ -114,6 +153,9 @@ export function createTask(i: {
     stderrTail: [],
     retry: null,
     skippedFragments: [],
+    autoRetry: null,
+    skipMode: false,
+    singleConn: false,
     addedAt: i.now,
   };
 }
@@ -192,11 +234,18 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       return t.status === 'awaiting-format' ? { ...t, status: 'queued' } : t;
     case 'formats':
       return FINISHED.has(t.status) ? t : { ...t, requested: ev.requested, plan: ev.plan };
+    case 'auto-retry':
+      return t.status === 'failed'
+        ? { ...t, status: 'waiting-retry', autoRetry: { round: ev.round, at: ev.at, fragment: ev.fragment } }
+        : t;
     case 'requeue':
-      if (t.status !== 'failed' && t.status !== 'cancelled') return t;
+      if (t.status !== 'failed' && t.status !== 'cancelled' && t.status !== 'waiting-retry') return t;
       return {
         ...t,
         status: 'queued',
+        autoRetry: t.autoRetry && { ...t.autoRetry, at: null },
+        skipMode: t.skipMode || !!ev.skipMode,
+        singleConn: t.singleConn || !!ev.singleConn,
         stage: null,
         requested: null,
         segments: null,
