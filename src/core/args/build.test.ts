@@ -119,8 +119,11 @@ describe('direct links and fragments', () => {
     expect(() => mode({ output })).toThrow(/invalid output/);
   });
 
-  it('skipMissing drops --abort-on-unavailable-fragments; list sync never aborts', () => {
+  it('skipMissing swaps --abort-on-unavailable-fragments for --keep-fragments; list sync does neither', () => {
     expect(mode({ skipMissing: true })).not.toContain('--abort-on-unavailable-fragments');
+    expect(mode({ skipMissing: true })).toContain('--keep-fragments');
+    expect(mode({})).not.toContain('--keep-fragments');
+    expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--keep-fragments');
     expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--abort-on-unavailable-fragments');
   });
 

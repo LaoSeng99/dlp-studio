@@ -44,6 +44,12 @@ export function SettingsPage() {
           </OptRow>
           <DirRow label="视频保存到" desc="粘贴即下载的默认位置。列表有自己的位置" field="videoDir" />
           <DirRow label="音乐保存到" field="musicDir" />
+          <OptRow
+            label="自动跳过无法下载的片段"
+            desc="片段重试 10 次还下不到就跳过，不再等 30 秒 / 2 分钟 / 5 分钟自动续传。下载完会问你要不要补"
+          >
+            <Toggle label="自动跳过无法下载的片段" on={st.autoSkipFragments} onChange={(v) => set({ autoSkipFragments: v })} />
+          </OptRow>
           <OptRow label="下载完成后通知" desc="Windows 系统通知">
             <Toggle label="下载完成后通知" on={st.notifyOnDone} onChange={(v) => set({ notifyOnDone: v })} />
           </OptRow>

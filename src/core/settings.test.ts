@@ -5,7 +5,7 @@ const BASE = defaultSettings({ videoDir: 'C:\\Users\\u\\Videos', musicDir: 'C:\\
 
 describe('settings', () => {
   it('defaults follow the design doc and the mock', () => {
-    expect(BASE).toMatchObject({ downloadLimit: 2, prefetchLimit: 3, notifyOnDone: true, prefetch: true, pickFirst: false, queuePresetId: 'video-compat' });
+    expect(BASE).toMatchObject({ downloadLimit: 2, prefetchLimit: 3, notifyOnDone: true, prefetch: true, pickFirst: false, autoSkipFragments: true, queuePresetId: 'video-compat' });
   });
 
   it('an empty table gives the defaults', () => {

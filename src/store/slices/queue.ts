@@ -74,6 +74,8 @@ interface JobCtx {
   preset: Preset;
   paths: Paths;
   pickFirst: boolean;
+  /** settings.autoSkipFragments when pasted; a fresh re-download starts in this mode again. */
+  autoSkip: boolean;
 }
 
 export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools, progress }) => {
@@ -108,12 +110,12 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     const c = jobs.get(id);
     if (!c) return;
     clearTimer(id);
-    if (flags.fresh) c.job = { ...c.job, skipMissing: false, singleConn: false, forceOverwrites: true };
+    if (flags.fresh) c.job = { ...c.job, skipMissing: c.autoSkip, singleConn: false, forceOverwrites: true };
     else c.job = { ...c.job, forceOverwrites: false };
     if (flags.skipMode) c.job = { ...c.job, skipMissing: true };
     if (flags.singleConn) c.job = { ...c.job, singleConn: true };
     const segments = segmentsOf(c);
-    dispatch(id, { type: 'requeue', ...flags });
+    dispatch(id, { type: 'requeue', ...flags, ...(flags.fresh ? { skipMode: c.autoSkip } : {}) });
     enqueueDownload(id, segments, planArgsOf(segments), false);
   };
 
@@ -358,7 +360,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       const { paths, settings } = get();
       if (!paths) throw new Error('the app has not booted yet');
       const preset = presetFor(settings.queuePresetId);
-      const { pickFirst } = settings;
+      const { pickFirst, autoSkipFragments: autoSkip } = settings;
       const kind = preset.base.startsWith('music') ? 'music' : 'video';
       const argPaths: Paths = {
         bin: paths.bin,
@@ -382,8 +384,8 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
         const id = `t${++seq}`;
         const direct = isDirectUrl(url);
         // A direct link is held until named; the hash keeps it apart from every other master.m3u8 meanwhile.
-        const job: SingleJob = { kind: 'single', url, ...(direct ? { output: { hash: urlHash8(url) } } : {}) };
-        const ctx: JobCtx = { job, preset, paths: argPaths, pickFirst };
+        const job: SingleJob = { kind: 'single', url, skipMissing: autoSkip, ...(direct ? { output: { hash: urlHash8(url) } } : {}) };
+        const ctx: JobCtx = { job, preset, paths: argPaths, pickFirst, autoSkip };
         jobs.set(id, ctx);
         const segments = segmentsOf(ctx);
         const planArgs = planArgsOf(segments);
@@ -395,6 +397,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
           pickFirst,
           prefetch: settings.prefetch,
           direct,
+          skipMode: autoSkip,
           plan: planStages(planArgs),
           now: Date.now(),
         });

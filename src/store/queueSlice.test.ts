@@ -242,7 +242,7 @@ describe('queue slice', () => {
 
     it('aborts, resumes after 30 s, 2 min and 5 min, then skips; only the final outcome reaches history', async () => {
       const { s, only, run, insert } = await setup();
-      await s().updateSettings({ prefetch: false });
+      await s().updateSettings({ prefetch: false, autoSkipFragments: false });
       s().addFromText(GAP);
       const id = only().id;
 
@@ -263,7 +263,7 @@ describe('queue slice', () => {
 
     it('retryNow resumes at once; skipMissing switches to skip mode at once', async () => {
       const { s, only, run } = await setup();
-      await s().updateSettings({ prefetch: false });
+      await s().updateSettings({ prefetch: false, autoSkipFragments: false });
       s().addFromText(GAP);
       const id = only().id;
       await vi.advanceTimersByTimeAsync(10_000);
@@ -279,7 +279,7 @@ describe('queue slice', () => {
 
     it('cancel while waiting clears the timer and removes the task', async () => {
       const { s, only, run, toasts } = await setup();
-      await s().updateSettings({ prefetch: false });
+      await s().updateSettings({ prefetch: false, autoSkipFragments: false });
       s().addFromText(GAP);
       const id = only().id;
       await vi.advanceTimersByTimeAsync(10_000);
@@ -288,6 +288,20 @@ describe('queue slice', () => {
       expect(toasts).toEqual([CANCELLED_TOAST]);
       await vi.runAllTimersAsync();
       expect(argsOf(run, id)).toHaveLength(1);
+    });
+
+    it('auto-skip (the default) skips from the first run, keeps fragments and never waits', async () => {
+      const { s, only, run } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText(GAP);
+      const id = only().id;
+      expect(only().skipMode).toBe(true);
+      await vi.runAllTimersAsync();
+      expect(only()).toMatchObject({ skipMode: true, skippedFragments: [4], autoRetry: null });
+      const runs = argsOf(run, id);
+      expect(runs).toHaveLength(1);
+      expect(runs[0]).toEqual(expect.arrayContaining(['--keep-fragments', '--fragment-retries', '10']));
+      expect(runs[0]).not.toContain('--abort-on-unavailable-fragments');
     });
 
     it('a denied link fails at once, no auto retry', async () => {
@@ -355,7 +369,7 @@ describe('queue slice', () => {
 
     it('redownload starts an incomplete file over with --force-overwrites; a later resume drops it', async () => {
       const { s, only, run } = await setup();
-      await s().updateSettings({ prefetch: false });
+      await s().updateSettings({ prefetch: false, autoSkipFragments: false });
       s().addFromText('https://example.com/v/fragment-gap');
       await vi.runAllTimersAsync();
       const id = only().id;

@@ -103,7 +103,7 @@ export type TaskEvent =
   /** A direct link got its name (null: the default). `then` is awaiting-format when the user picks formats first. */
   | { type: 'named'; name: string | null; then: 'queued' | 'awaiting-format' }
   | { type: 'formats'; requested: RequestedFormat[]; plan: StagePlan }
-  /** `fresh` re-downloads a finished task from scratch and forgets earlier fallbacks. */
+  /** `fresh` re-downloads a finished task from scratch and forgets earlier fallbacks; `skipMode` then sets the mode afresh. */
   | { type: 'requeue'; skipMode?: boolean; singleConn?: boolean; fresh?: boolean }
   /** A failed task gets a fresh link (an expired signed URL); output name and progress on disk stay. */
   | { type: 'relink'; url: string }
@@ -148,6 +148,8 @@ export function createTask(i: {
   prefetch: boolean;
   /** A direct link waits for its name before anything else. */
   direct?: boolean;
+  /** Starts in skip mode (settings.autoSkipFragments). */
+  skipMode?: boolean;
   plan: StagePlan;
   now: number;
 }): Task {
@@ -171,7 +173,7 @@ export function createTask(i: {
     retry: null,
     skippedFragments: [],
     autoRetry: null,
-    skipMode: false,
+    skipMode: !!i.skipMode,
     singleConn: false,
     incomplete: null,
     toolRuns: [],
@@ -273,7 +275,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
         ...t,
         status: 'queued',
         autoRetry: ev.fresh ? null : t.autoRetry && { ...t.autoRetry, at: null },
-        skipMode: !ev.fresh && (t.skipMode || !!ev.skipMode),
+        skipMode: ev.fresh ? !!ev.skipMode : t.skipMode || !!ev.skipMode,
         singleConn: !ev.fresh && (t.singleConn || !!ev.singleConn),
         incomplete: null,
         toolRuns: [],

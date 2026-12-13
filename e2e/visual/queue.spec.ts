@@ -161,9 +161,10 @@ test('queue · a clashing name warns; the cards say where they stand in line', a
 
 test('queue · a missing fragment waits to resume (mock I2), skip finishes it', async ({ page }) => {
   const errors = await openApp(page, 'dark');
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const dlp = (window as any).__dlp;
     dlp.retryDelays.ms = [600_000, 600_000, 600_000];
+    await dlp.store.app.getState().updateSettings({ autoSkipFragments: false });
     dlp.store.app.getState().addFromText('https://example.com/v/fragment-gap');
   });
   const card = page.locator('article[data-status="waiting-retry"]');

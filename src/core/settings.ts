@@ -11,6 +11,8 @@ export interface Settings {
   skin: Skin | 'system';
   prefetch: boolean;
   pickFirst: boolean;
+  /** Skip unavailable fragments from the start instead of aborting and auto-resuming (round6 N2). */
+  autoSkipFragments: boolean;
   /** May name a deleted custom preset. The queue falls back to the default when it does. */
   queuePresetId: string;
   lastDepsCheck: number | null;
@@ -42,6 +44,7 @@ const CHECKS: { [K in keyof Settings]: Check<Settings[K]> } = {
   skin: oneOf('dark', 'warm', 'neutral', 'system'),
   prefetch: isBool,
   pickFirst: isBool,
+  autoSkipFragments: isBool,
   queuePresetId: nonEmpty,
   lastDepsCheck: timeOrNull,
 };
@@ -58,6 +61,7 @@ export const defaultSettings = (dirs: { videoDir: string; musicDir: string }): S
   skin: 'system',
   prefetch: true,
   pickFirst: false,
+  autoSkipFragments: true,
   queuePresetId: DEFAULT_PRESET_ID,
   lastDepsCheck: null,
 });
