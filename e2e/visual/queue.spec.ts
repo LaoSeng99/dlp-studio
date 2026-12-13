@@ -172,6 +172,8 @@ test('queue · auto-skip asks about gaps (round6 G1); refilling fetches them and
 });
 
 test('queue · a source done before asks first (round6 D1); 跳过 drops it, 重新下载 runs it', async ({ page }) => {
+  // The masked "下载完成" time is proportional text, so its width (and the mask's) follows the clock.
+  await page.clock.setFixedTime(new Date('2026-12-13T10:00:00'));
   const errors = await openApp(page, 'dark');
   const add = () => page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText('https://example.com/v/ok?from=a'));
   await add();
