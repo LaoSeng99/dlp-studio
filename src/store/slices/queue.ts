@@ -60,12 +60,21 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     get().showToast(CANCELLED_TOAST);
   };
 
-  const enqueuePrefetch = (id: string, url: string, preset: Preset, paths: Paths, planArgs: string[]) => {
+  /** The picker cannot open without formats, so the task downloads with its preset instead (components.md §7.2). */
+  const fallBackToPreset = (id: string) => {
+    const t = get().tasks[id];
+    if (t?.status !== 'awaiting-format') return;
+    dispatch(id, { type: 'use-preset' });
+    pools.download.release(id);
+    get().showToast(`没能读取可选规格，已按预设「${presetFor(t.presetId).name}」下载`);
+  };
+
+  const enqueuePrefetch = (id: string, url: string, preset: Preset, paths: Paths, planArgs: string[], anyFormat: boolean) => {
     const stdout: string[] = [];
     prefetchLive.add(id);
     pools.prefetch.enqueue({
       id: prefetchId(id),
-      segments: buildArgs({ kind: 'prefetch', url }, preset, paths),
+      segments: buildArgs({ kind: 'prefetch', url, anyFormat }, preset, paths),
       onEvent: (ev) => {
         if (ev.type === 'line' && ev.stream === 'stdout') stdout.push(ev.text);
       },
@@ -76,6 +85,11 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
           const info = r.kind === 'exit' && r.code === 0 ? fromJson(stdout.join('\n')) : null;
           if (!info) {
             dispatch(id, { type: 'meta-failed' });
+            fallBackToPreset(id);
+          } else if (anyFormat) {
+            // Without the preset's -f, the size and requested formats describe yt-dlp's default pick, not this download.
+            const { sizeBytes: _s, sizeApprox: _a, ...meta } = info.meta;
+            dispatch(id, { type: 'meta', meta, source: 'prefetch' });
           } else {
             dispatch(id, { type: 'meta', meta: info.meta, source: 'prefetch' });
             // DLPFMTS from the download itself wins if it came first.
@@ -89,7 +103,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     });
   };
 
-  const enqueueDownload = (id: string, segments: Segment[], planArgs: string[]) => {
+  const enqueueDownload = (id: string, segments: Segment[], planArgs: string[], held: boolean) => {
     pools.download.enqueue({
       id,
       segments,
@@ -111,7 +125,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
         progress.settle(id);
         dispatch(id, { type: 'settled', settled: r, at: Date.now() });
       },
-    });
+    }, { held });
   };
 
   return {
@@ -123,6 +137,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       const { paths, settings } = get();
       if (!paths) throw new Error('the app has not booted yet');
       const preset = presetFor(settings.queuePresetId);
+      const { pickFirst } = settings;
       const kind = preset.base.startsWith('music') ? 'music' : 'video';
       const argPaths: Paths = {
         bin: paths.bin,
@@ -145,14 +160,15 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
           url,
           presetId: preset.id,
           kind,
-          pickFirst: false,
+          pickFirst,
           prefetch: settings.prefetch,
           plan: planStages(planArgs),
           now: Date.now(),
         });
         set({ tasks: { ...get().tasks, [id]: task }, order: [...get().order, id] });
-        if (settings.prefetch) enqueuePrefetch(id, url, preset, argPaths, planArgs);
-        enqueueDownload(id, segments, planArgs);
+        // Picking first forces a prefetch even with prefetch off: the picker needs the format list.
+        if (settings.prefetch || pickFirst) enqueuePrefetch(id, url, preset, argPaths, planArgs, pickFirst);
+        enqueueDownload(id, segments, planArgs, pickFirst);
       }
       if (duplicate) get().showToast(DUPLICATE_TOAST);
     },

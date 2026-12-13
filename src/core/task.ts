@@ -71,6 +71,8 @@ export type TaskEvent =
   | { type: 'meta'; meta: MetaFields; source: 'prefetch' | 'download' }
   | { type: 'meta-failed' }
   | { type: 'choose'; choice: FormatChoice; plan: StagePlan }
+  /** Gives up picking and downloads with the preset, e.g. when the prefetch failed (components.md §7.2). */
+  | { type: 'use-preset' }
   | { type: 'formats'; requested: RequestedFormat[]; plan: StagePlan }
   | { type: 'requeue' }
   | { type: 'settled'; settled: Settled; at: number };
@@ -177,6 +179,8 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       return t.status === 'queued' || t.status === 'awaiting-format'
         ? { ...t, choice: ev.choice, plan: ev.plan, status: 'queued' }
         : t;
+    case 'use-preset':
+      return t.status === 'awaiting-format' ? { ...t, status: 'queued' } : t;
     case 'formats':
       return FINISHED.has(t.status) ? t : { ...t, requested: ev.requested, plan: ev.plan };
     case 'requeue':

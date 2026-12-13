@@ -182,6 +182,56 @@ describe('queue slice', () => {
     expect(only().presetId).toBe('video-compat');
   });
 
+  describe('pick first', () => {
+    it('holds the download, prefetches without -f, and keeps no size from that -J', async () => {
+      const { s, only, run, ran } = await setup();
+      await s().updateSettings({ pickFirst: true });
+      s().addFromText('https://example.com/v/ok');
+      const id = only().id;
+      expect(only()).toMatchObject({ status: 'awaiting-format', meta: { state: 'pending' } });
+      expect(ran()).toEqual([prefetchId(id)]);
+      expect(run.mock.calls[0][1]).not.toContain('-f');
+      expect(s().counters).toEqual({ running: 0, prefetching: 1 });
+
+      await vi.runAllTimersAsync();
+      expect(only()).toMatchObject({ status: 'awaiting-format', requested: null, meta: { state: 'ok', title: 'Sample Clip' } });
+      expect(only().meta.sizeBytes).toBeUndefined();
+      expect(ran()).toEqual([prefetchId(id)]);
+    });
+
+    it('prefetch off does not skip the prefetch', async () => {
+      const { s, only, ran } = await setup();
+      await s().updateSettings({ pickFirst: true, prefetch: false });
+      s().addFromText('https://example.com/v/ok');
+      expect(ran()).toEqual([prefetchId(only().id)]);
+    });
+
+    it('a failed prefetch falls back to the preset with a toast and downloads', async () => {
+      const { s, only, ran, toasts } = await setup();
+      await s().updateSettings({ pickFirst: true });
+      s().addFromText('https://example.com/v/meta-fail');
+      await vi.runAllTimersAsync();
+      expect(toasts).toEqual(['没能读取可选规格，已按预设「视频·车机兼容」下载']);
+      expect(only()).toMatchObject({ status: 'done', choice: null, meta: { state: 'ok' } });
+      expect(ran()).toEqual([prefetchId(only().id), only().id]);
+    });
+
+    it('cancel while waiting: removed from the pool, gone once the prefetch has exited', async () => {
+      const { s, only, ran, toasts } = await setup();
+      await s().updateSettings({ pickFirst: true });
+      s().addFromText('https://example.com/v/slow');
+      const id = only().id;
+      await vi.advanceTimersByTimeAsync(0);
+      s().cancel(id);
+      expect(s().tasks[id]?.status).toBe('cancelled');
+      expect(toasts).toEqual([]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s().tasks[id]).toBeUndefined();
+      expect(toasts).toEqual([CANCELLED_TOAST]);
+      expect(ran()).toEqual([prefetchId(id)]);
+    });
+  });
+
   it('throws before boot', () => {
     const store = createAppStore(createFakePlatform({ sqlJs: () => initSqlJs(), theme: 'light' }));
     expect(() => store.app.getState().addFromText('https://example.com/v/ok')).toThrow(/booted/);

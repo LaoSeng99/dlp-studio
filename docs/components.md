@@ -227,7 +227,9 @@ interface ProgressSnap { percent: number|null; downloaded: number|null; total: n
 2. 每个 url 先 `findDuplicate`。重复就 toast「这个链接已经在队列里了」。
 3. `createTask` + `planStages(sceneArgs)`，写进 `tasks` 和 `order`。
 4. 开了预取，或者开了「先选规格」时，往预取池 enqueue `${id}:prefetch`。exit 时用 `meta.fromJson` 解析 stdout，dispatch `meta`，解析失败 dispatch `meta-failed`。
-5. 往下载池 enqueue `${id}`。`awaiting-format` 的任务 enqueue 后立刻 `hold`。这一条和「先选规格」强制预取都随阶段 4 的 picker 切片接上，阶段 3 一律按 queued 入队。
+   - 「先选规格」的任务强制预取，即使预取开关是关的。预取不带预设的 `-f`（`anyFormat`），所以丢掉 `-J` 给的大小，也不 dispatch `formats`，因为它们描述的是 yt-dlp 的默认选择，不是这次下载。
+   - 预取失败时，「先选规格」的任务 dispatch `use-preset`（awaiting-format 变 queued，choice 仍是 null），然后 `release`，并 toast「没能读取可选规格，已按预设「…」下载」（§7.2）。
+5. 往下载池 enqueue `${id}`。`awaiting-format` 的任务用 `enqueue(task, { held: true })` 入队。不能 enqueue 之后再 `hold`，因为 enqueue 里会同步 pump，有空位时任务已经启动了。
    - `onStart`：dispatch `start`，带上这次的 segments。
    - `onEvent`：`core/taskEvents.ts` 的 `eventsOfLine` 把一行翻成 TaskEvent，`fakeScenarios.test.ts` 用的也是它。progress 和 ffmpeg-progress 写进 progressSink。stderr 里只有普通日志行进 `stderrTail`（保留最后 20 行），打在 stderr 上的进度行不进，否则每行进度都会换掉 Task 的引用。
    - `onSettled`：flush 进度，dispatch `settled`，再跑 `runEffects(prev, next)`。
@@ -351,7 +353,7 @@ export interface Task { id; url; host; presetId; choice: FormatChoice|null; kind
 export type TaskEvent = {type:'start';segments;at} | {type:'stage';stage} | {type:'file';path} | {type:'stderr';line}
   | {type:'progress'} | {type:'retry';fragment;attempt;max} | {type:'fragment-skip';index}
   | {type:'meta';meta;source:'prefetch'|'download'} | {type:'meta-failed'} | {type:'choose';choice;plan}
-  | {type:'formats';requested;plan} | {type:'requeue'} | {type:'settled';settled:Settled;at};
+  | {type:'use-preset'} | {type:'formats';requested;plan} | {type:'requeue'} | {type:'settled';settled:Settled;at};
 // TaskError = { code: 'login'|'geo'|'denied'|'fragment'|'part-frag'|'unavailable'|'unsupported'|'server'|'network'|'spawn'|'unknown'; message }
 export function createTask(i: { id; url; presetId; kind; pickFirst: boolean; prefetch: boolean; plan; now }): Task;
 export function reduceTask(t: Task, ev: TaskEvent): Task;
@@ -360,7 +362,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 要测的边界：
 - 结果判定：cancelled 之后再来 settled 就忽略。`removed` 判为 cancelled。exit 0 加 `cancelled:true` 判为 cancelled。exit 非 0 判为 failed，error 来自 `humanizeError`。`error`（spawn 失败）判为 failed。文件已经存在时 yt-dlp 不下载，但照样输出 DLPFILE，另有一行 `already-downloaded`，判为 done（`docs/spikes/stage3-io.md` #3、#4）。
 - 元数据按字段「谁先到用谁」，后到的不覆盖。任务结束后才到的元数据也写入。
-- `choose` 只在 queued 或 awaiting-format 下生效，会把 awaiting-format 变成 queued。
+- `choose` 只在 queued 或 awaiting-format 下生效，会把 awaiting-format 变成 queued。`use-preset` 只在 awaiting-format 下生效，不设 choice。
 - 阶段只往前走。
 
 `core/outcome.ts` 的 `humanizeError(lines)`：把要求登录、视频不可用、网络错误、地区限制、片段下载不到映射成中文。单独一行的 `ERROR: ` 要和下一行拼起来（`docs/spikes/retry-fragments.md` #3）。匹配不上就显示最后一行 `ERROR:`。

@@ -155,6 +155,19 @@ describe('choose', () => {
   });
 });
 
+describe('use-preset', () => {
+  it('turns awaiting-format into queued and keeps choice null', () => {
+    expect(reduceTask(make({ pickFirst: true }), { type: 'use-preset' })).toMatchObject({ status: 'queued', choice: null });
+  });
+
+  it('does nothing in any other status', () => {
+    const q = make();
+    expect(reduceTask(q, { type: 'use-preset' })).toBe(q);
+    const r = started();
+    expect(reduceTask(r, { type: 'use-preset' })).toBe(r);
+  });
+});
+
 describe('formats', () => {
   const requested = [{ formatId: '18', vcodec: 'avc1', acodec: 'mp4a', sizeBytes: null, sizeApprox: false }];
   const plan: StagePlan = { nodes: ['start', 'av', 'done'], ppLabel: '处理' };

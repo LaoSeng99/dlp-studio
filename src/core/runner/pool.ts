@@ -66,11 +66,12 @@ export class Pool {
     return this.queue.length;
   }
 
-  enqueue(task: PoolTask): void {
+  /** `held` enters the queue already held; a hold() after enqueue is too late when a slot is free. */
+  enqueue(task: PoolTask, opts: { held?: boolean } = {}): void {
     if (this.active.has(task.id) || this.queue.some((e) => e.task.id === task.id)) {
       throw new Error(`duplicate task id: ${task.id}`);
     }
-    this.queue.push({ task, held: false, spawned: false, cancelRequested: false, settled: false });
+    this.queue.push({ task, held: opts.held ?? false, spawned: false, cancelRequested: false, settled: false });
     this.pump();
   }
 

@@ -98,6 +98,17 @@ describe('Pool', () => {
     expect(f.started()).toEqual(['a', 'b']);
   });
 
+  it('enqueue held: never starts even with a free slot, until released', () => {
+    const f = fake();
+    const pool = new Pool(2, f);
+    pool.enqueue(task('a'), { held: true });
+    pool.enqueue(task('b'));
+    expect(f.started()).toEqual(['b']);
+    expect(pool.queued).toBe(1);
+    pool.release('a');
+    expect(f.started()).toEqual(['b', 'a']);
+  });
+
   it('cannot hold a task that already started', () => {
     const f = fake();
     const pool = new Pool(1, f);
