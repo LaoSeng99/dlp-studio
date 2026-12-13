@@ -388,7 +388,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 - 并发分片在 Windows 上报 `.part-FragN` 找不到（用户遇到过，没复现）：`humanizeError` 识别出来以后，自动用 `-N 1` 续传重试一次。
 
 缺片段先问、下载过先问（round6 G1、D1，`docs/spikes/archive-and-gaps.md`）：
-- 参数：`--fragment-retries` 移到 mode 段，中止模式 3 次，跳过模式和列表同步 10 次。跳过模式加 `--keep-fragments`（直播不加）。
+- 参数：`--fragment-retries` 移到 mode 段，单个下载不论中止还是跳过都是 3 次，列表同步 10 次（列表不留片段，没法补）。跳过模式加 `--keep-fragments`（直播不加）。
 - `awaiting-gap`：跳过过片段的非直播任务，verify 判出 incomplete 或 broken 时不结束，`verified` 带 `{ ok: 'gap', reason, broken }`，Task 记 `gap` 和 `gapRound`，不写历史。`queue.fillGaps` 调 `files.discardGapOutput` 后用同一份参数 `requeueWith`，`gapRound + 1`。`queue.acceptGaps` 发 `gap-accepted`：不是 broken 就 done 并带 `incomplete`，是 broken 就 failed。跳过模式的任务进入 done（或从 awaiting-gap 进入 failed）时，store 调 `files.removeFragments` 清掉片段。卡片的片段条来自 `parse.ts` 的 `fragment-total`（`[hlsnative] Total fragments: N`），只有一路分片流时才画。
 - `awaiting-dup`：粘贴后的任务一律先 held 入池，`history.findDone({ urlKey })` 查完才放行（直链这时才进命名队列）。查到就发 `seen`，Task 记 `seen: { past, then }`，排进 `seenQueue`，由 `SeenModal` 一次问一个，它排在命名窗口前面。预取拿到非 Generic 的 extractor 和 id 时再查一次，这时任务必须还没开始（queued 的先 `pool.hold`）。`skipSeen` 走 cancel 但不弹「已取消」提示。`downloadAgain` 给 job 加 `forceOverwrites`，发 `seen-again` 回到 `then`。查库失败只弹提示，不拦下载。
 - `urlKey(u)` 是 `host + pathname`，保留非默认端口，不含查询参数和 `#`。

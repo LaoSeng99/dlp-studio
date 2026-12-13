@@ -46,7 +46,7 @@ export function SettingsPage() {
           <DirRow label="音乐保存到" field="musicDir" />
           <OptRow
             label="自动跳过无法下载的片段"
-            desc="片段重试 10 次还下不到就跳过，不再等 30 秒 / 2 分钟 / 5 分钟自动续传。下载完会问你要不要补"
+            desc="片段重试 3 次还下不到就跳过，不再等 30 秒 / 2 分钟 / 5 分钟自动续传。下载完会问你要不要补"
           >
             <Toggle label="自动跳过无法下载的片段" on={st.autoSkipFragments} onChange={(v) => set({ autoSkipFragments: v })} />
           </OptRow>

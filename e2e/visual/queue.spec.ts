@@ -208,7 +208,7 @@ test('queue · a missing fragment waits to resume (mock I2), skip finishes it', 
   await card.getByRole('button', { name: '跳过缺的片段' }).click();
   const gap = page.locator('article[data-status="awaiting-gap"]');
   await expect(gap).toBeVisible({ timeout: 15_000 });
-  await expect(gap.getByText('缺 1 个片段（约 2 秒），已经重试过 10 次')).toBeVisible();
+  await expect(gap.getByText('缺 1 个片段（约 2 秒），已经重试过 3 次')).toBeVisible();
   await expect(gap.getByRole('img', { name: '缺 1 / 10 个片段' })).toBeVisible();
   await expect(page).toHaveScreenshot('gap-wait-dark.png', { animations: 'disabled' });
   await gap.getByRole('button', { name: '就这样，完成' }).click();

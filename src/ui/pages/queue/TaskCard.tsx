@@ -420,7 +420,7 @@ function Foot({ t }: { t: Task }) {
     case 'awaiting-gap': {
       const reason = t.gap?.reason ?? '';
       if (t.gap?.broken) return <span className={s.w}>{reason}</span>;
-      return <span className={s.w}>{t.gapRound > 0 ? `补了 ${t.gapRound} 次还${reason}，可能这段已经没了` : `${reason}，已经重试过 10 次`}</span>;
+      return <span className={s.w}>{t.gapRound > 0 ? `补了 ${t.gapRound} 次还${reason}，可能这段已经没了` : `${reason}，已经重试过 3 次`}</span>;
     }
     case 'waiting-retry': {
       const frag = t.autoRetry?.fragment;

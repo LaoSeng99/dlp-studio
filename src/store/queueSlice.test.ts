@@ -329,7 +329,7 @@ describe('queue slice', () => {
       expect(only()).toMatchObject({ skipMode: true, skippedFragments: [4], autoRetry: null });
       const runs = argsOf(run, id);
       expect(runs).toHaveLength(1);
-      expect(runs[0]).toEqual(expect.arrayContaining(['--keep-fragments', '--fragment-retries', '10']));
+      expect(runs[0]).toEqual(expect.arrayContaining(['--keep-fragments', '--fragment-retries', '3']));
       expect(runs[0]).not.toContain('--abort-on-unavailable-fragments');
     });
 

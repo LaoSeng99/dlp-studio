@@ -30,8 +30,8 @@ export const IO_ARGS: readonly string[] = [
   '--retry-sleep', 'fragment:exp=1:4',
 ];
 
-// Aborting runs: 3 tries (~7 s) so the app's auto-resume takes over. Skipping runs: 10, so a hiccup is not a lost fragment.
-const fragmentRetries = (skipping: boolean) => ['--fragment-retries', skipping ? '10' : '3'];
+// Single: 3 tries (~7 s each); a missed fragment can be refilled later. List sync keeps no fragments, so it tries 10.
+const fragmentRetries = (refillable: boolean) => ['--fragment-retries', refillable ? '3' : '10'];
 
 const RATE_RE = /^\d+(\.\d+)?[KMG]?$/;
 
@@ -111,14 +111,14 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
           // Without it a missing fragment is skipped and the exit code is still 0 (retry-fragments.md).
           // Kept fragments let a later run fetch only the skipped ones (archive-and-gaps.md).
           ...(job.skipMissing ? (job.live ? [] : ['--keep-fragments']) : ['--abort-on-unavailable-fragments']),
-          ...fragmentRetries(!!job.skipMissing),
+          ...fragmentRetries(true),
           ...(job.forceOverwrites ? ['--force-overwrites'] : []),
         ]
       : [
           '-P', paths.outputDir,
           '-o', trim(LIST_TEMPLATE, o.trimTitle),
           '-i',
-          ...fragmentRetries(true),
+          ...fragmentRetries(false),
           ...(job.redownload ? [] : ['--download-archive', winJoin(paths.archivesDir, `${job.listId}.txt`)]),
         ];
 

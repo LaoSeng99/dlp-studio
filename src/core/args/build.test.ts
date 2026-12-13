@@ -127,10 +127,11 @@ describe('direct links and fragments', () => {
     expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--abort-on-unavailable-fragments');
   });
 
-  it('fragment retries: 3 when aborting, 10 when skipping or syncing a list', () => {
+  it('fragment retries: 3 for a single download in either mode, 10 when syncing a list', () => {
     const retries = (args: string[] | undefined) => args?.[args.indexOf('--fragment-retries') + 1];
     expect(retries(mode({}))).toBe('3');
-    expect(retries(mode({ skipMissing: true }))).toBe('10');
+    expect(retries(mode({ skipMissing: true }))).toBe('3');
+    expect(retries(mode({ skipMissing: true, live: true }))).toBe('3');
     expect(retries(seg(list, preset(), 'mode'))).toBe('10');
     expect(IO_ARGS).not.toContain('--fragment-retries');
   });
