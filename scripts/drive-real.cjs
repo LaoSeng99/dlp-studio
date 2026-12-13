@@ -117,7 +117,85 @@ async function pick(page) {
   }
 }
 
-const COMMANDS = { setup, update, pick, shot: (page) => shot(page, process.argv[3] || 'shot') };
+const pwsh = (cmd) => execFileSync('pwsh', ['-NoProfile', '-Command', cmd], { encoding: 'utf8' });
+
+/** A clip ffmpeg makes from its test pattern, so no third-party content is involved (ADR-0004). */
+function makeClip(dir) {
+  const ffmpeg = path.join(process.env.LOCALAPPDATA, 'dlp-studio', 'bin', 'ffmpeg', 'ffmpeg.exe');
+  const file = path.join(dir, 'test-pattern.mp4');
+  execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=20', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=20',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-c:a', 'aac', '-shortest', file]);
+  return file;
+}
+
+function serve(file) {
+  const http = require('http');
+  const server = http.createServer((req, res) => {
+    if (req.url !== '/test-pattern.mp4') return res.writeHead(404).end();
+    const { size } = fs.statSync(file);
+    res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': size, 'Accept-Ranges': 'none' });
+    // ~1.3 MB/s, slow enough for the card to show percent and speed.
+    const data = fs.readFileSync(file);
+    let at = 0;
+    const timer = setInterval(() => {
+      if (at >= data.length || res.destroyed) { clearInterval(timer); res.end(); return; }
+      res.write(data.subarray(at, (at += 64 * 1024)));
+    }, 50);
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+/** Real OS clipboard, real Ctrl+V on the real window. Restores the clipboard and videoDir afterwards. */
+async function paste(page) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-paste-'));
+  const outDir = path.join(tmp, 'out');
+  fs.mkdirSync(outDir);
+  const server = await serve(makeClip(tmp));
+  const url = `http://127.0.0.1:${server.address().port}/test-pattern.mp4`;
+  const clip = pwsh('Get-Clipboard -Raw');
+  let midShot = false;
+  const original = await appState(page, (s) => s.settings.videoDir);
+  try {
+    await page.evaluate((d) => window.__dlp.store.app.getState().updateSettings({ videoDir: d, queuePresetId: 'video-compat' }), outDir);
+    await page.evaluate(() => {
+      const st = window.__dlp.store.app.getState();
+      st.clearFinished();
+      st.setView('queue');
+    });
+    pwsh(`Set-Clipboard -Value '${url}'`);
+    await page.locator('body').click({ position: { x: 600, y: 450 } });
+    await page.keyboard.press('Control+V');
+    log('pasted', url);
+
+    let seen = '';
+    const deadline = Date.now() + 120000;
+    while (Date.now() < deadline) {
+      const s = await appState(page, (s) => {
+        const t = Object.values(s.tasks)[0];
+        return t ? JSON.stringify({ status: t.status, stage: t.stage, meta: t.meta.state, title: t.meta.title, files: t.files, error: t.error }) : 'none';
+      });
+      if (s !== seen) { log(s); seen = s; }
+      const pct = await page.evaluate(() => Object.values(window.__dlp.store.progress.store.getState().byId)[0]?.percent ?? null);
+      if (pct !== null && pct > 30 && pct < 90 && !midShot) {
+        midShot = true;
+        log('percent', pct);
+        await shot(page, 'paste-running');
+      }
+      if (/"status":"(done|failed)"/.test(s)) break;
+      await page.waitForTimeout(100);
+    }
+    await shot(page, 'paste-end');
+    log('segments:', await appState(page, (s) => JSON.stringify(Object.values(s.tasks)[0]?.segments?.flatMap((x) => x.args))));
+    log('out dir:', fs.readdirSync(outDir).join(', ') || '(empty)');
+  } finally {
+    await page.evaluate((d) => window.__dlp.store.app.getState().updateSettings({ videoDir: d }), original);
+    pwsh(clip ? `Set-Clipboard -Value @'\n${clip.replace(/\r?\n$/, '')}\n'@` : 'Set-Clipboard -Value $null');
+    server.close();
+    log('restored videoDir and clipboard; tmp left at', tmp);
+  }
+}
+
+const COMMANDS = { setup, update, pick, paste, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];
