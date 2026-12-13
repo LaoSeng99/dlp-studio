@@ -52,6 +52,25 @@ cargo test --lib real_install -- --ignored    # 下载约 160MB，需联网
 
 不设 `DLP_TEST_ROOT` 就装到临时目录，只做测试。项目规则 5（先 `--help` 再用参数）用的是 `bin\yt-dlp\yt-dlp.exe --help`。
 
+## 真实 App 端到端
+
+每个阶段结束前用真实 yt-dlp 跑一次。先让 WebView2 开 CDP 端口再启动，然后用 `scripts/drive-real.cjs` 驱动窗口：
+
+```powershell
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
+npm run tauri dev                       # 另开一个终端跑下面的
+node scripts/drive-real.cjs setup       # 记录三张依赖卡的状态变化，最后点「开始使用」
+node scripts/drive-real.cjs update      # 跳到组件卡，检查更新，有新版就更新
+node scripts/drive-real.cjs pick        # 用系统对话框改视频目录，再改回原值
+node scripts/drive-real.cjs shot <名字>  # 截一张图
+```
+
+- 截图存在 `e2e\visual\out\real\`。
+- `setup` 要先关掉 App，把 `%LOCALAPPDATA%\dlp-studio\bin` 改名，App 才会进引导页。
+- `update` 要先关掉 App，把 `bin\versions.json` 里 yt-dlp 的 `digest` 改成别的值，App 才会认为有新版本。App 只在启动时读这个文件。
+- `pick` 调用 `scripts/pick-folder.ps1`。这个对话框在 UIA 里挂在 Tauri 窗口下面，里面的控件只能用 Win32 消息操作。
+- 脚本会写真实的 `data.db` 和 `bin`，不是 fake。
+
 ## UI mock 和 Playwright
 
 - `docs/ui/round2/hybrid.html` 是选定的界面方向，`docs/ui/style.md` 是风格和动画规范。
