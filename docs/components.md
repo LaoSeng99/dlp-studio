@@ -354,7 +354,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 ```
 
 要测的边界：
-- 结果判定：cancelled 之后再来 settled 就忽略。`removed` 判为 cancelled。exit 0 加 `cancelled:true` 判为 cancelled。exit 非 0 判为 failed，error 来自 `humanizeError`。`error`（spawn 失败）判为 failed。exit 0 但没有 DLPFILE（文件已存在）判为 done，阶段 3 的 spike 要确认这种情况。
+- 结果判定：cancelled 之后再来 settled 就忽略。`removed` 判为 cancelled。exit 0 加 `cancelled:true` 判为 cancelled。exit 非 0 判为 failed，error 来自 `humanizeError`。`error`（spawn 失败）判为 failed。文件已经存在时 yt-dlp 不下载，但照样输出 DLPFILE，另有一行 `already-downloaded`，判为 done（`docs/spikes/stage3-io.md` #3、#4）。
 - 元数据按字段「谁先到用谁」，后到的不覆盖。任务结束后才到的元数据也写入。
 - `choose` 只在 queued 或 awaiting-format 下生效，会把 awaiting-format 变成 queued。
 - 阶段只往前走。
@@ -362,15 +362,16 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 `core/outcome.ts` 的 `humanizeError(lines)`：把要求登录、视频不可用、网络错误、地区限制、片段下载不到映射成中文。单独一行的 `ERROR: ` 要和下一行拼起来（`docs/spikes/retry-fragments.md` #3）。匹配不上就显示最后一行 `ERROR:`。
 
 重试和片段缺失（`docs/spikes/retry-fragments.md`）：
-- `parse.ts` 新增 `{kind:'retry'; fragment: number|null; attempt: number; max: number}` 和 `{kind:'fragment-skip'; index: number}`。两类行都可能出现在 stdout，解析不分流。
+- `parse.ts`（已完成，`docs/spikes/stage3-io.md`）：`retry`、`fragment-skip`、`meta`（DLPMETA）、`formats`（DLPFMTS）、`already-downloaded`、`ffmpeg-progress`（直播只有这个进度）。`progress` 带 `formatId`。各类行都可能出现在 stdout 或 stderr，解析不分流。
 - Task 新增 `retry: {fragment, attempt, max}|null`（下一条进度行到来时清空）和 `skippedFragments: number[]`。
 - 片段策略（用户已定）：普通下载带 `--abort-on-unavailable-fragments`。因为片段中止而失败时，store 的 effects 自动重新入队，用同一份参数续传，最多 3 次，间隔 30 秒、2 分钟、5 分钟。Task 加 `autoRetry: {round, at}|null`，卡片显示倒计时。3 次都失败后，换成去掉这个参数的跳过模式再入队一次。
 - 下载后检查：跳过过片段，或者用了 ffmpeg 下载器的任务，进入 `running` 下的 `verifying` 阶段，跑 `ffprobe -v error -show_entries format=duration`。打不开就判 failed（「缺的是关键片段，文件打不开」）。能打开就判 done，带 `incomplete: true`。如果时长比 `-J` 的 `duration` 短 2 秒以上，也标 incomplete。
 - 签名链接（`docs/spikes/retry-fragments.md` 「带签名 token 的链接」）：`humanizeError` 把 401、403、410 归成 `denied`，effects 遇到 `denied` 不自动重试。直链任务（通用提取器）的 `-o` 用 `%(title)s-<hash8>.%(ext)s`，hash 由 core 的 `urls.ts` 按主机加路径算（不含查询参数）。新增 `queue.replaceUrl(id, url)`：换链接后沿用原来的 `-o`，重新入队。
 - 显示层 `core/args/display.ts` 加 `maskQuery(url)`。卡片、历史、命令预览用它，复制和实际参数不用。
 - Rust 的 `Tool` 枚举加 `Ffprobe` 和 `Ffmpeg`（`runner.rs:36`），路径和 yt-dlp 一样，只来自 bin 目录。
-- 伪装分片和时间戳（`docs/spikes/disguised-hls.md`）：`verifying` 阶段的 ffprobe 同时读 `format_name` 和 `duration`。容器是 `mpegts` 但扩展名不是 `.ts`，或者时长超过预期 1.5 倍，就跑 `ffmpeg -f mpegts -i <in> -c copy <out>` 修复，然后再检查一次。修复命令和 yt-dlp 的命令一样，显示在卡片的命令面板里（硬规则 1 的精神：执行了什么都给用户看）。预期时长取 `-J` 的 `duration`，没有就累加 EXTINF（待阶段 3 spike 确认）。
-- `buildArgs`：`opts.hlsUseMpegts` 只在直播任务里输出，点播任务即使预设打开了也不加。build.test 补一条用例。
+- 伪装分片和时间戳（`docs/spikes/disguised-hls.md`）：`verifying` 阶段的 ffprobe 同时读 `format_name` 和 `duration`。容器是 `mpegts` 但扩展名不是 `.ts`，或者时长超过预期 1.5 倍，就跑 `ffmpeg -f mpegts -i <in> -c copy <out>` 修复，然后再检查一次。修复命令和 yt-dlp 的命令一样，显示在卡片的命令面板里（硬规则 1 的精神：执行了什么都给用户看）。预期时长取 `-J` 或 DLPMETA 的 `duration`。generic 点播 HLS 也有，是 yt-dlp 累加 EXTINF 得到的（`stage3-io.md` #7）。
+- `buildArgs`：`opts.hlsUseMpegts` 只在直播任务里输出，点播任务即使预设打开了也不加。build.test 补一条用例。直播里它只是跳过结束后的 `FixupM3u8`，录制中的 `.part` 加不加都是 MPEG-TS（`stage3-io.md` 直播 C）。
+- 直播「停止并保存」：向任务的控制台发 `CTRL_C_EVENT`（`AttachConsole` 子进程，再 `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)`），yt-dlp 会让 ffmpeg 收尾并照常输出 DLPFILE。发送方要先忽略 Ctrl+C，发完要恢复，而且要和 spawn 互斥，否则之后 spawn 的子进程会继承「忽略 Ctrl+C」（`stage3-io.md` 直播 D、G）。「取消」仍然关 Job Object。
 - 并发分片在 Windows 上报 `.part-FragN` 找不到（用户遇到过，没复现）：`humanizeError` 识别出来以后，自动用 `-N 1` 续传重试一次。
 
 ### 5.2 `core/stage.ts`
@@ -385,7 +386,7 @@ export function timelineState(plan: StagePlan, stage: Stage|null, status: TaskSt
 ```
 
 要测的边界：
-- 区分视频流和音频流时，先用 `.f<id>.` 去 `requested` 里查 vcodec。没有 `requested` 时，第一个文件算视频，第二个算音频。
+- 区分视频流和音频流时，用进度行的 `formatId` 去 DLPFMTS 里查 vcodec 和 acodec（`stage3-io.md` #2）。DLPFMTS 是空数组时只有一个流，按 `planStages` 的节点走。
 - 单文件格式只有一个 `av` 节点。有 `-x` 时只有一个音频节点。
 - `percent` 为 null 的进度行。
 - 多个后处理器先后出现：阶段停在 pp，只换标签。
@@ -486,7 +487,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 
 - 下载页的预设下拉按 round3 A3 做，已经合并进 `hybrid.html`。设置里只存 `queuePresetId`，分段按钮的高亮由它推出来。id 找不到时（自定义预设被删了）用 `DEFAULT_PRESET_ID`。
 
-0. **spike（硬规则 5）**：`IO_ARGS` 加 `--no-quiet` 和 `--retry-sleep`（已验证可行），补上 parse 的 retry 和 fragment-skip。默认跳过之后再下一次是否需要 `--force-overwrites`。`--print "video:DLPMETA|…"` 能不能用。`--progress-template` 里能不能用 `%(info.format_id)s` 区分视频流和音频流。文件已经存在时 after_move 还打不打印。直播的「停止并保存」怎么让 yt-dlp 正常收尾（关 Job Object 会直接杀掉进程，来不及收尾，要找到能代替 Ctrl+C 的办法）。确认后更新 `IO_ARGS` 和 `parse.ts`。V。
+0. **spike（硬规则 5）**：`IO_ARGS` 加 `--no-quiet` 和 `--retry-sleep`（已验证可行），补上 parse 的 retry 和 fragment-skip。默认跳过之后再下一次是否需要 `--force-overwrites`。`--print "video:DLPMETA|…"` 能不能用。`--progress-template` 里能不能用 `%(info.format_id)s` 区分视频流和音频流。文件已经存在时 after_move 还打不打印。直播的「停止并保存」怎么让 yt-dlp 正常收尾（关 Job Object 会直接杀掉进程，来不及收尾，要找到能代替 Ctrl+C 的办法）。确认后更新 `IO_ARGS` 和 `parse.ts`。V。（已完成，见 `docs/spikes/stage3-io.md`）
 1. core `urls.ts`、`task.ts`、`outcome.ts`。V。
 2. core `stage.ts`、`meta.ts`。V。
 3. fake 补全：-J 夹具、两种下载脚本、错误场景。V。

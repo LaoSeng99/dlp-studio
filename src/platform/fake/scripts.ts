@@ -31,7 +31,16 @@ const out = (text: string, delay = 0): ScriptLine => ({ delay, ev: { type: 'line
 const err = (text: string, delay = 0): ScriptLine => ({ delay, ev: { type: 'line', stream: 'stderr', text } });
 const exit = (code: number, delay = 0): ScriptLine => ({ delay, ev: { type: 'exit', code, cancelled: false } });
 
-function stream(filename: string, total: number, tick: number, speed: number): ScriptLine[] {
+function info(formatId: string, formats: { format_id: string; vcodec: string; acodec: string }[], tick: number): ScriptLine[] {
+  const meta = { id: 'fake-id', title: TITLE, duration: 212, extractor_key: 'Generic', format_id: formatId };
+  return [
+    out(`[info] fake-id: Downloading 1 format(s): ${formatId}`, tick),
+    out(`DLPMETA|${JSON.stringify(meta)}`),
+    out(`DLPFMTS|${JSON.stringify(formats)}`),
+  ];
+}
+
+function stream(formatId: string, filename: string, total: number, tick: number, speed: number): ScriptLine[] {
   const lines = [out(`[download] Destination: ${filename}`, tick)];
   for (let step = 0; step <= 10; step++) {
     const downloaded = Math.round((total * step) / 10);
@@ -44,7 +53,7 @@ function stream(filename: string, total: number, tick: number, speed: number): S
       _percent: step * 10,
       filename,
     };
-    lines.push(out(`DLP|${JSON.stringify(progress)}`, tick));
+    lines.push(out(`DLP|${formatId}|${JSON.stringify(progress)}`, tick));
   }
   return lines;
 }
@@ -87,16 +96,20 @@ export function downloadScript(args: string[]): ScriptLine[] {
   if (args.includes('-x')) {
     const ext = valueAfter(args, '--audio-format') ?? 'opus';
     file = `${base}.${ext}`;
-    lines.push(out('[info] fake-id: Downloading 1 format(s): 251', tick));
-    lines.push(...stream(`${base}.webm`, 4_718_592, tick, speed));
+    lines.push(...info('251', [], tick));
+    lines.push(...stream('251', `${base}.webm`, 4_718_592, tick, speed));
     lines.push(...postprocess('ExtractAudio', `[ExtractAudio] Destination: ${file}`, tick));
   } else {
     const recode = valueAfter(args, '--recode-video');
     const ext = recode ?? valueAfter(args, '--merge-output-format') ?? 'mkv';
     file = `${base}.${ext}`;
-    lines.push(out('[info] fake-id: Downloading 1 format(s): 137+140', tick));
-    lines.push(...stream(`${base}.f137.mp4`, 52_428_800, tick, speed));
-    lines.push(...stream(`${base}.f140.m4a`, 3_145_728, tick, speed));
+    const formats = [
+      { format_id: '137', vcodec: 'avc1.640028', acodec: 'none' },
+      { format_id: '140', vcodec: 'none', acodec: 'mp4a.40.2' },
+    ];
+    lines.push(...info('137+140', formats, tick));
+    lines.push(...stream('137', `${base}.f137.mp4`, 52_428_800, tick, speed));
+    lines.push(...stream('140', `${base}.f140.m4a`, 3_145_728, tick, speed));
     lines.push(...postprocess('Merger', `[Merger] Merging formats into "${file}"`, tick));
     if (recode) lines.push(...postprocess('VideoConvertor', `[VideoConvertor] Converting video; Destination: ${file}`, tick));
   }

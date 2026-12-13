@@ -32,7 +32,11 @@ describe('fake runner through the real parser', () => {
     const { events, parsed } = await runToExit(argsFor('video-compat'));
     expect(last(events)).toEqual({ type: 'exit', code: 0, cancelled: false });
     const kinds = new Set(parsed.map((p) => p.kind));
-    expect(kinds).toEqual(new Set(['progress', 'postprocess', 'file', 'log']));
+    expect(kinds).toEqual(new Set(['meta', 'formats', 'progress', 'postprocess', 'file', 'log']));
+    const ids = parsed.flatMap((p) => (p.kind === 'progress' ? [p.formatId] : []));
+    expect([...new Set(ids)]).toEqual(['137', '140']);
+    const fmts = parsed.find((p) => p.kind === 'formats');
+    expect(fmts?.kind === 'formats' && fmts.formats.map((f) => f.formatId)).toEqual(['137', '140']);
     expect(parsed.filter((p) => p.kind === 'postprocess').map((p) => p.postprocessor)).toEqual(['Merger', 'Merger']);
     expect(parsed.filter((p) => p.kind === 'file')).toEqual([{ kind: 'file', path: 'D:\\Videos\\Sample Clip.mp4' }]);
     const filenames = new Set(parsed.flatMap((p) => (p.kind === 'progress' ? [p.filename] : [])));

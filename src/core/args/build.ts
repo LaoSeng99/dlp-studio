@@ -15,12 +15,18 @@ export function isolationArgs(paths: Paths): string[] {
   ];
 }
 
+/** Verified in docs/spikes/stage3-io.md. `--no-quiet` must follow `--print`, which implies `--quiet`. */
 export const IO_ARGS: readonly string[] = [
   '--progress',
   '--newline',
-  '--progress-template', 'download:DLP|%(progress)j',
+  '--progress-template', 'download:DLP|%(info.format_id)s|%(progress)j',
   '--progress-template', 'postprocess:DLPPP|%(progress)j',
+  '--print', 'video:DLPMETA|%(.{id,title,duration,filesize,filesize_approx,uploader,thumbnail,extractor_key,is_live,format_id,vcodec,acodec})j',
+  '--print', 'video:DLPFMTS|%(requested_formats.:.{format_id,vcodec,acodec,filesize,filesize_approx})j',
   '--print', 'after_move:DLPFILE|%(filepath)s',
+  '--no-quiet',
+  '--retry-sleep', 'http:exp=1:8',
+  '--retry-sleep', 'fragment:exp=1:8',
 ];
 
 const RATE_RE = /^\d+(\.\d+)?[KMG]?$/;
