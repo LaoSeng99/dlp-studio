@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -49,26 +49,38 @@ fn minimal_path() -> PathBuf {
     PathBuf::from(root).join("System32")
 }
 
-pub(crate) fn decode_line(mut buf: &[u8]) -> String {
-    if let [rest @ .., b'\n'] = buf {
-        buf = rest;
+/// A bare CR also ends a line, because ffmpeg separates its live stats that way. CRLF counts once.
+pub(crate) fn read_lines(mut reader: impl BufRead, mut on_line: impl FnMut(String)) {
+    let mut line = Vec::new();
+    let mut after_cr = false;
+    loop {
+        let chunk = match reader.fill_buf() {
+            Ok([]) => break,
+            Ok(c) => c,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        };
+        for &b in chunk {
+            match b {
+                b'\n' if after_cr => {}
+                b'\r' | b'\n' => {
+                    on_line(String::from_utf8_lossy(&line).into_owned());
+                    line.clear();
+                }
+                _ => line.push(b),
+            }
+            after_cr = b == b'\r';
+        }
+        let n = chunk.len();
+        reader.consume(n);
     }
-    if let [rest @ .., b'\r'] = buf {
-        buf = rest;
+    if !line.is_empty() {
+        on_line(String::from_utf8_lossy(&line).into_owned());
     }
-    String::from_utf8_lossy(buf).into_owned()
 }
 
 fn pump<R: Read>(src: R, stream: Stream, emit: Arc<dyn Fn(RunEvent) + Send + Sync>) {
-    let mut reader = BufReader::new(src);
-    let mut buf = Vec::new();
-    loop {
-        buf.clear();
-        match reader.read_until(b'\n', &mut buf) {
-            Ok(0) | Err(_) => break,
-            Ok(_) => emit(RunEvent::Line { stream, text: decode_line(&buf) }),
-        }
-    }
+    read_lines(BufReader::new(src), |text| emit(RunEvent::Line { stream, text }));
 }
 
 pub struct JobHandle {
@@ -237,13 +249,30 @@ mod tests {
         status.code() == Some(1)
     }
 
+    fn lines(bytes: &[u8], capacity: usize) -> Vec<String> {
+        let mut out = Vec::new();
+        read_lines(BufReader::with_capacity(capacity, bytes), |l| out.push(l));
+        out
+    }
+
     #[test]
-    fn decode_strips_crlf_and_tolerates_bad_bytes() {
-        assert_eq!(decode_line("下载完成\r\n".as_bytes()), "下载完成");
-        assert_eq!(decode_line(b"a\n"), "a");
-        assert_eq!(decode_line(b"no-newline"), "no-newline");
-        assert_eq!(decode_line(b"x\xffy\n"), "x\u{fffd}y");
-        assert_eq!(decode_line(b"\r\n"), "");
+    fn read_lines_splits_on_lf_cr_and_crlf() {
+        for cap in [1, 2, 3, 8192] {
+            assert_eq!(lines("下载完成\r\n".as_bytes(), cap), ["下载完成"], "cap {cap}");
+            assert_eq!(lines(b"a\nb\n", cap), ["a", "b"]);
+            assert_eq!(lines(b"no-newline", cap), ["no-newline"]);
+            assert_eq!(lines(b"x\xffy\n", cap), ["x\u{fffd}y"]);
+            assert_eq!(lines(b"\r\n\n", cap), ["", ""]);
+            assert_eq!(
+                lines(b"frame= 1 time=00:00:01\rframe= 2 time=00:00:02\r[http] Opening\n", cap),
+                ["frame= 1 time=00:00:01", "frame= 2 time=00:00:02", "[http] Opening"]
+            );
+        }
+    }
+
+    #[test]
+    fn read_lines_keeps_utf8_split_across_chunks() {
+        assert_eq!(lines("片段\r\n".as_bytes(), 1), ["片段"]);
     }
 
     #[test]
