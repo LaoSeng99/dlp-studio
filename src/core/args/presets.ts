@@ -1,16 +1,23 @@
 import type { Preset, PresetOptions, SceneId } from './types';
 
-export const SCENES: Record<SceneId, { name: string; args: string[] }> = {
+/** `short` is the card chip, `desc` the queue's preset line (mock PRESETS). */
+export const SCENES: Record<SceneId, { name: string; short: string; desc: string; args: string[] }> = {
   'music-compat': {
     name: '音乐·车机兼容',
+    short: '音乐·车机',
+    desc: '优先拿原生 AAC，拿不到才转码成 m4a',
     args: ['-f', 'bestaudio[ext=m4a]/bestaudio', '-x', '--audio-format', 'm4a', '--audio-quality', '0'],
   },
   'music-best': {
     name: '音乐·最高音质',
+    short: '音乐·最高',
+    desc: '保留原始编码（通常是 Opus）',
     args: ['-f', 'bestaudio/best', '-x'],
   },
   'video-compat': {
     name: '视频·车机兼容',
+    short: '视频·车机',
+    desc: 'H.264 + AAC，最高 1080p，MP4',
     args: [
       '-f',
       'bestvideo[vcodec^=avc1][height<=1080]+bestaudio[acodec^=mp4a]/best[ext=mp4]',
@@ -20,10 +27,14 @@ export const SCENES: Record<SceneId, { name: string; args: string[] }> = {
   },
   'video-best': {
     name: '视频·最高画质',
+    short: '视频·最高',
+    desc: '任意编码，MKV 封装，不转码',
     args: ['-f', 'bestvideo+bestaudio/best', '--merge-output-format', 'mkv'],
   },
   'video-recode': {
     name: '视频·强制转码',
+    short: '视频·转码',
+    desc: '慢，兼容性最好',
     args: ['--recode-video', 'mp4'],
   },
 };

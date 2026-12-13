@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flatten } from '../core/args/build';
 import { createFakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
-import { CANCELLED_TOAST, DUPLICATE_TOAST, prefetchId } from './slices/queue';
+import { CANCELLED_TOAST, DUPLICATE_TOAST, NO_URL_TOAST, prefetchId } from './slices/queue';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
 afterEach(() => vi.useRealTimers());
@@ -180,6 +180,60 @@ describe('queue slice', () => {
     await s().updateSettings({ queuePresetId: 'my-deleted' });
     s().addFromText('https://example.com/v/ok');
     expect(only().presetId).toBe('video-compat');
+  });
+
+  it('retryTask runs a failed task again with the same args and the same id', async () => {
+    const { s, only, run } = await setup();
+    s().addFromText('https://example.com/v/removed');
+    await vi.runAllTimersAsync();
+    const { id, segments } = only();
+    s().retryTask(id);
+    expect(only()).toMatchObject({ status: 'running', error: null, stderrTail: [] });
+    const calls = run.mock.calls.filter(([x]) => x === id);
+    expect(calls).toHaveLength(2);
+    expect(calls[1][1]).toEqual(flatten(segments!));
+    await vi.runAllTimersAsync();
+    expect(only().status).toBe('failed');
+  });
+
+  it('retryTask ignores tasks that did not fail', async () => {
+    const { s, only, run } = await setup();
+    s().addFromText('https://example.com/v/ok');
+    await vi.runAllTimersAsync();
+    const before = run.mock.calls.length;
+    s().retryTask(only().id);
+    expect(run.mock.calls.length).toBe(before);
+  });
+
+  it('clearFinished drops done and failed tasks and leaves active ones', async () => {
+    const { s } = await setup();
+    s().addFromText('https://example.com/v/ok\nhttps://example.com/v/removed');
+    await vi.runAllTimersAsync();
+    s().addFromText('https://example.com/v/slow');
+    const [slow] = s().order.slice(-1);
+    s().clearFinished();
+    expect(s().order).toEqual([slow]);
+    expect(Object.keys(s().tasks)).toEqual([slow]);
+  });
+
+  it('submitDraft adds and clears; a draft without a link stays and toasts', async () => {
+    const { s, toasts } = await setup();
+    s().setDraft('hello');
+    s().submitDraft();
+    expect(s().draftUrl).toBe('hello');
+    expect(toasts).toEqual([NO_URL_TOAST]);
+    s().setDraft('https://example.com/v/ok');
+    s().submitDraft();
+    expect(s().draftUrl).toBe('');
+    expect(s().order).toHaveLength(1);
+  });
+
+  it('a duplicate-only draft is kept, since nothing was added', async () => {
+    const { s } = await setup();
+    s().addFromText('https://example.com/v/ok');
+    s().setDraft('https://example.com/v/ok');
+    s().submitDraft();
+    expect(s().draftUrl).toBe('https://example.com/v/ok');
   });
 
   describe('pick first', () => {

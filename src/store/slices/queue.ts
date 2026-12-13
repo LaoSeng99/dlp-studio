@@ -12,6 +12,7 @@ import type { Slice } from '../types';
 
 export const DUPLICATE_TOAST = '这个链接已经在队列里了';
 export const CANCELLED_TOAST = '已取消，相关进程已全部结束';
+export const NO_URL_TOAST = '没有找到链接';
 
 export interface Counters {
   running: number;
@@ -24,9 +25,17 @@ export interface QueueSlice {
   tasks: Record<string, Task>;
   /** Cards on screen. A cancelled task leaves at once and stays in `tasks` until its processes have ended. */
   order: string[];
-  /** Throws before boot. Duplicates are skipped with a toast. */
-  addFromText(text: string): void;
+  /** The URL box. In the store because the command preview shows it. */
+  draftUrl: string;
+  /** Throws before boot. Duplicates are skipped with a toast; text without a link toasts too. Returns how many were added. */
+  addFromText(text: string): number;
+  setDraft(text: string): void;
+  /** Adds the draft and clears it; a draft without a link stays so the user can fix it. */
+  submitDraft(): void;
   cancel(id: string): void;
+  /** Runs a failed task again with the same args, so yt-dlp resumes its .part file. */
+  retryTask(id: string): void;
+  clearFinished(): void;
 }
 
 export const prefetchId = (id: string) => `${id}:prefetch`;
@@ -132,6 +141,29 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     counters: { running: 0, prefetching: 0 },
     tasks: {},
     order: [],
+    draftUrl: '',
+
+    setDraft: (draftUrl) => set({ draftUrl }),
+
+    submitDraft() {
+      if (get().addFromText(get().draftUrl) > 0) set({ draftUrl: '' });
+    },
+
+    retryTask(id) {
+      const t = get().tasks[id];
+      if (t?.status !== 'failed' || !t.segments) return;
+      const { segments } = t;
+      dispatch(id, { type: 'requeue' });
+      enqueueDownload(id, segments, planArgsOf(segments), false);
+    },
+
+    clearFinished() {
+      const { tasks, order } = get();
+      const gone = new Set(order.filter((id) => tasks[id]?.status === 'done' || tasks[id]?.status === 'failed'));
+      if (gone.size === 0) return;
+      const kept = Object.fromEntries(Object.entries(tasks).filter(([id]) => !gone.has(id)));
+      set({ tasks: kept, order: order.filter((id) => !gone.has(id)) });
+    },
 
     addFromText(text) {
       const { paths, settings } = get();
@@ -145,8 +177,14 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
         outputDir: kind === 'music' ? settings.musicDir : settings.videoDir,
         archivesDir: paths.archives,
       };
+      const { urls } = extractUrls(text);
+      if (urls.length === 0) {
+        if (text.trim()) get().showToast(NO_URL_TOAST);
+        return 0;
+      }
       let duplicate = false;
-      for (const url of extractUrls(text).urls) {
+      let added = 0;
+      for (const url of urls) {
         // All tasks, not just `order`: a cancelled task whose process has not ended still owns its .part file.
         if (findDuplicate(url, Object.values(get().tasks))) {
           duplicate = true;
@@ -169,8 +207,10 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
         // Picking first forces a prefetch even with prefetch off: the picker needs the format list.
         if (settings.prefetch || pickFirst) enqueuePrefetch(id, url, preset, argPaths, planArgs, pickFirst);
         enqueueDownload(id, segments, planArgs, pickFirst);
+        added++;
       }
       if (duplicate) get().showToast(DUPLICATE_TOAST);
+      return added;
     },
 
     cancel(id) {

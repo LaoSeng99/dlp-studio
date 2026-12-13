@@ -25,10 +25,26 @@ export function Seg<T extends string>({ value, options, onChange, label }: {
   );
 }
 
-export function Toggle({ on, onChange, label }: { on: boolean; onChange(on: boolean): void; label: string }) {
+/** With `text`, the label is shown next to the switch (mock `.toggle-pill`); without it, only screen readers get it. */
+export function Toggle({ on, onChange, label, text, disabled }: {
+  on: boolean;
+  onChange(on: boolean): void;
+  label: string;
+  text?: boolean;
+  disabled?: boolean;
+}) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} className={s.toggle} onClick={() => onChange(!on)}>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={text ? undefined : label}
+      className={s.toggle}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+    >
       <span className={s.sw} />
+      {text && label}
     </button>
   );
 }

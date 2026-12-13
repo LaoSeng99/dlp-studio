@@ -82,7 +82,9 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 - **QueueTop** `.top .bar.glass`：UrlInput `#url`、两组 Pills（种类、规格）、GoButton `.go`
 - **SubBar** `.subbar`：预设说明 `#pdesc`、Toggle「粘贴后先选规格」（阶段 4 接线）、CmdPill `#cmdbtn`
 - **SyncBar** `.syncbar`：订阅 `aggregateList` 的结果，`fade`
-- **QueueGrid** `.scroll .sec .grid`：`useShallow(selectQueueSections)` 只拿两个 id 数组
+- **QueueGrid** `.scroll .sec .grid`：两个数组各用一个 `useShallow` selector（`core/queue.ts` 的 `queueSections`）。不能一个 selector 返回 `{active, finished}`，因为 `useShallow` 只比一层，两个新数组每次都不相等，React 会无限重渲染
+- 阶段 3 里还没接线、先做成 disabled 的控件：「粘贴后先选规格」开关（阶段 4）、「命令」按钮（第 7 步）、完成卡片的「打开」「位置」（第 8 步）。「下载」按钮在输入框为空时 disabled
+- 空状态 `.qempty` 照 hybrid.html 的 E1 做。`?scenario=queue` 由 `src/dev/seed.ts` 摆出 mock 的队列，只在 fake 模式加载
   - **TaskCard** `.card.glass`（`React.memo`，订阅 `tasks[id]`）：入队 `rise`、移除滑出、换区 FLIP
     - **CardThumb** `.thumb .ph .loading .chip .dur .fetch`：扫光 `sh`、转圈 `spin`、封面 `fade`
       - **ProgressOverlay** `.big .lab .shimmer`：订阅进度 store 的 percent。下载阶段数字直接更新，后处理阶段扫光
@@ -181,7 +183,8 @@ interface DepsSlice { deps: Record<Dep, { status: DepStatus|null; latest: Releas
 
 interface QueueSlice { tasks: Record<string, Task>; order: string[]; draftUrl: string;
   counters: { running: number; prefetching: number }; layoutCause: 'remove'|'reorder';
-  addFromText(text: string): void; submitDraft(): void; cancel(id: string): void; retry(id: string): void;
+  addFromText(text: string): number; setDraft(t: string): void; submitDraft(): void; cancel(id: string): void;
+  retryTask(id: string): void;   // 不叫 retry：所有切片合在一个平铺的 state 里，deps 已经有 retry(dep)
   clearFinished(): void; openFile(id: string): void; revealFile(id: string): void }
 
 interface PickerSlice { picker: { taskId: string }|null; open(id: string): void; apply(c: FormatChoice): void; close(): void }

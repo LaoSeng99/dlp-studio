@@ -1,0 +1,102 @@
+import { expect, type Page, test } from '@playwright/test';
+import { openApp } from './app';
+
+const state = (page: Page) =>
+  page.evaluate(() => {
+    const st = (window as any).__dlp.store.app.getState();
+    return { order: st.order as string[], presetId: st.settings.queuePresetId as string, draft: st.draftUrl as string };
+  });
+
+for (const skin of ['dark', 'warm'] as const) {
+  test(`queue · ${skin}`, async ({ page }) => {
+    const errors = await openApp(page, skin, 'queue', 'queue');
+    await expect(page.locator('[data-id="members-only"]')).toBeVisible();
+    await expect(page).toHaveScreenshot(`queue-${skin}.png`, { animations: 'disabled' });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('queue · Ctrl+V anywhere adds the link, the card runs to done', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const errors = await openApp(page, 'dark');
+  await expect(page.getByText('粘贴链接开始下载')).toBeVisible();
+  await page.evaluate(() => navigator.clipboard.writeText('https://example.com/v/ok'));
+  await page.locator('body').click({ position: { x: 600, y: 400 } });
+  await page.keyboard.press('Control+V');
+
+  const card = page.locator('article[data-status]');
+  await expect(card).toHaveCount(1);
+  await expect(card).toHaveAttribute('data-status', 'done', { timeout: 15_000 });
+  await expect(card.getByText('Sample Clip')).toBeVisible();
+  await expect(page.getByText('已结束1')).toBeVisible();
+
+  await page.keyboard.press('Control+V');
+  await expect(page.getByText('这个链接已经在队列里了')).toHaveCount(0);
+  expect((await state(page)).order).toHaveLength(2);
+  expect(errors).toEqual([]);
+});
+
+test('queue · the URL box submits on Enter and keeps a draft without a link', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  const box = page.getByRole('textbox', { name: '链接' });
+  const go = page.getByRole('main').getByRole('button', { name: '下载' });
+  await expect(go).toBeDisabled();
+
+  await box.fill('not a link');
+  await box.press('Enter');
+  await expect(page.getByText('没有找到链接')).toBeVisible();
+  await expect(box).toHaveValue('not a link');
+
+  await box.fill('https://example.com/v/slow');
+  await go.click();
+  await expect(box).toHaveValue('');
+  await expect(page.locator('article[data-status="running"]')).toHaveCount(1);
+
+  await box.fill('https://example.com/v/slow');
+  await box.press('Enter');
+  await expect(page.getByText('这个链接已经在队列里了')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('queue · cancel removes the card and toasts once both processes ended', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText('https://example.com/v/slow'));
+  const card = page.locator('article[data-status="running"]');
+  await expect(card).toHaveCount(1);
+  await card.getByRole('button', { name: '取消' }).click();
+  await expect(page.getByText('已取消，相关进程已全部结束')).toBeVisible();
+  await expect(page.getByText('粘贴链接开始下载')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('queue · pills and the preset menu both set queuePresetId', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await page.getByRole('radiogroup', { name: '种类' }).getByRole('radio', { name: '音乐' }).click();
+  expect((await state(page)).presetId).toBe('music-compat');
+  await expect(page.getByText('保存到 音乐')).toBeVisible();
+
+  await page.getByRole('button', { name: '音乐·车机兼容' }).click();
+  await page.getByRole('menuitemradio', { name: /视频·强制转码/ }).click();
+  expect((await state(page)).presetId).toBe('video-recode');
+  await expect(page.getByRole('radiogroup', { name: '种类' }).getByRole('radio', { checked: true })).toHaveCount(0);
+
+  await page.getByRole('radiogroup', { name: '规格' }).getByRole('radio', { name: '最高规格' }).click();
+  expect((await state(page)).presetId).toBe('video-best');
+
+  await page.getByRole('button', { name: '视频·最高画质' }).click();
+  await expect(page.getByRole('menu', { name: '选择预设' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: '选择预设' })).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('queue · clear finished drops done and failed cards, active ones stay', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'queue', 'queue');
+  const failed = page.locator('[data-id="members-only"]');
+  await expect(failed.getByText('需要登录才能观看')).toBeVisible();
+  await page.getByRole('button', { name: '清除已完成' }).click();
+  await expect(failed).toHaveCount(0);
+  await expect(page.locator('[data-id="spring"]')).toHaveCount(0);
+  await expect(page.locator('[data-id="sintel"]')).toBeVisible();
+  expect(errors).toEqual([]);
+});

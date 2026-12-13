@@ -1,3 +1,107 @@
-import { Placeholder } from '../Placeholder';
+import { useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { queueSections } from '../../../core/queue';
+import type { AppState } from '../../../store';
+import { useActions, useApp } from '../../../store/context';
+import { presetFor } from '../../../store/slices/queue';
+import { Icon } from '../../components/Icon';
+import { Enter } from '../../motion/Enter';
+import s from './QueuePage.module.css';
+import { QueueTop } from './QueueTop';
+import { TaskCard } from './TaskCard';
 
-export const QueuePage = () => <Placeholder title="下载" note="下载队列在阶段 3 实现。" />;
+// One selector per array: useShallow compares one level deep, so an object of two fresh arrays would never settle.
+const selectActive = (a: AppState) => queueSections(a.tasks, a.order).active;
+const selectFinished = (a: AppState) => queueSections(a.tasks, a.order).finished;
+
+const isEditable = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement);
+
+export function QueuePage() {
+  const empty = useApp((a) => a.order.length === 0);
+  const { addFromText } = useActions();
+
+  // Reads the paste event, not the clipboard API: nothing is read until the user presses Ctrl+V (components.md §4).
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (isEditable(e.target)) return;
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (!text) return;
+      e.preventDefault();
+      addFromText(text);
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [addFromText]);
+
+  return (
+    <>
+      <Enter i={0}>
+        <QueueTop />
+      </Enter>
+      {empty ? <EmptyQueue /> : <QueueGrid />}
+    </>
+  );
+}
+
+function QueueGrid() {
+  const active = useApp(useShallow(selectActive));
+  const finished = useApp(useShallow(selectFinished));
+  const { clearFinished } = useActions();
+  return (
+    <div className={s.scroll}>
+      <Enter i={1} className={s.grid}>
+        <div className={s.sec}>
+          进行中<small>{active.length}</small>
+          <span className={s.r}>
+            <Slots />
+          </span>
+        </div>
+        {active.map((id) => (
+          <TaskCard key={id} id={id} />
+        ))}
+        <div className={s.sec}>
+          已结束<small>{finished.length}</small>
+          {finished.length > 0 && (
+            <span className={s.r}>
+              <button type="button" className={s.link} onClick={clearFinished}>
+                清除已完成
+              </button>
+            </span>
+          )}
+        </div>
+        {finished.map((id) => (
+          <TaskCard key={id} id={id} />
+        ))}
+      </Enter>
+    </div>
+  );
+}
+
+function Slots() {
+  const { running, prefetching } = useApp((a) => a.counters);
+  const limit = useApp((a) => a.settings.downloadLimit);
+  const prefetchLimit = useApp((a) => a.settings.prefetchLimit);
+  return (
+    <>
+      下载 {running}/{limit} · 获取预览 {prefetching}/{prefetchLimit}
+    </>
+  );
+}
+
+function EmptyQueue() {
+  const name = useApp((a) => presetFor(a.settings.queuePresetId).name);
+  return (
+    <div className={s.qempty}>
+      <div className={s.ic}>
+        <Icon name="download" />
+      </div>
+      <b>粘贴链接开始下载</b>
+      <div>
+        在窗口任意位置按 <span className={s.kbd}>Ctrl</span> + <span className={s.kbd}>V</span>，用「{name}」直接下载
+        <br />
+        想先挑清晰度和格式，打开上面的「粘贴后先选规格」
+      </div>
+    </div>
+  );
+}
