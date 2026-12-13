@@ -2,11 +2,12 @@ import type { StoreApi } from 'zustand/vanilla';
 import type { Pool } from '../core/runner/pool';
 import type { Platform } from '../platform/types';
 import type { AppSlice } from './slices/app';
+import type { DepsSlice } from './slices/deps';
 import type { QueueSlice } from './slices/queue';
 import type { SettingsSlice } from './slices/settings';
 import type { UiSlice } from './slices/ui';
 
-export type AppState = AppSlice & SettingsSlice & UiSlice & QueueSlice;
+export type AppState = AppSlice & SettingsSlice & DepsSlice & UiSlice & QueueSlice;
 
 export interface Pools {
   download: Pool;

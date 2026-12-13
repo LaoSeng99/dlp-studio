@@ -46,4 +46,15 @@ describe('fake deps', () => {
     const status = await deps.status();
     expect(status.find((s) => s.dep === 'deno')?.installed).toBe(false);
   });
+
+  it('setup-error: the second deno install succeeds', async () => {
+    const deps = createFakeDeps('setup-error');
+    const first = deps.install('deno', () => {}).catch(() => 'failed');
+    await vi.runAllTimersAsync();
+    expect(await first).toBe('failed');
+    const second = deps.install('deno', () => {});
+    await vi.runAllTimersAsync();
+    await expect(second).resolves.toMatchObject({ tag: 'v2.6.0' });
+    expect((await deps.status()).find((s) => s.dep === 'deno')?.installed).toBe(true);
+  });
 });

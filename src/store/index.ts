@@ -5,6 +5,7 @@ import { DOWNLOAD_LIMIT, PREFETCH_LIMIT, Pool, type RunFn } from '../core/runner
 import type { Platform } from '../platform/types';
 import { type ProgressSink, type ProgressState, createProgress } from './progress';
 import { createAppSlice } from './slices/app';
+import { createDepsSlice } from './slices/deps';
 import { createQueueSlice } from './slices/queue';
 import { createSettingsSlice } from './slices/settings';
 import { createUiSlice } from './slices/ui';
@@ -47,6 +48,7 @@ export function createAppStore(platform: Platform): AppStore {
   const app = createStore<AppState>()((set, get) => ({
     ...createAppSlice(set, get, ctx),
     ...createSettingsSlice(set, get, ctx),
+    ...createDepsSlice(set, get, ctx),
     ...createUiSlice(set, get, ctx),
     ...createQueueSlice(set, get, ctx),
   }));

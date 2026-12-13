@@ -43,14 +43,17 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
       const status = await platform.deps.status();
       pools.download.setLimit(settings.downloadLimit);
       pools.prefetch.setLimit(settings.prefetchLimit);
+      get().loadDeps(status);
+      const setup = needsSetup(status);
       set({
         paths,
         settings,
         systemTheme: theme,
         resolvedSkin: resolveSkin(settings.skin, theme),
-        view: needsSetup(status) ? 'setup' : 'queue',
+        view: setup ? 'setup' : 'queue',
         boot: 'ready',
       });
+      if (setup) void get().installMissing();
     } catch (e) {
       set({ boot: 'error', bootError: errText(e) });
     }

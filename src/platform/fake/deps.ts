@@ -12,10 +12,11 @@ const RELEASES: Record<Dep, Release> = {
 
 const toInstalled = ({ tag, publishedAt, asset, digest }: Release): Installed => ({ tag, publishedAt, asset, digest });
 
-/** Scenarios: `fresh` has nothing installed; `setup-error` also fails deno at 23%. Anything else starts up to date. */
+/** `fresh`: nothing installed. `setup-error`: also fails deno's first install at 23%. Else up to date. */
 export function createFakeDeps(scenario: string | null, clock: Clock = realClock): DepsApi {
   const empty = scenario === 'fresh' || scenario === 'setup-error';
   const installed = new Map<Dep, Installed>(empty ? [] : DEPS.map((d) => [d, toInstalled(RELEASES[d])]));
+  let denoTimeouts = scenario === 'setup-error' ? 1 : 0;
 
   return {
     async status(): Promise<DepStatus[]> {
@@ -28,7 +29,8 @@ export function createFakeDeps(scenario: string | null, clock: Clock = realClock
 
     install(dep, onEvent: (ev: DepEvent) => void) {
       const r = RELEASES[dep];
-      const failAt = scenario === 'setup-error' && dep === 'deno' ? 23 : null;
+      const failAt = dep === 'deno' && denoTimeouts > 0 ? 23 : null;
+      if (failAt !== null) denoTimeouts--;
       return new Promise<Release>((resolve, reject) => {
         const steps: Step[] = [{ delay: 50, run: () => onEvent({ type: 'resolved', tag: r.tag, size: r.size }) }];
         for (let pct = 1; pct <= 100; pct++) {
