@@ -1,0 +1,218 @@
+import type { Segment } from './args/types';
+import type { FormatChoice } from './formats';
+import { humanizeError, spawnFailed, type TaskError } from './outcome';
+import type { DownloadMeta } from './runner/parse';
+import type { Settled } from './runner/pool';
+import type { Node, StagePlan } from './stage';
+import { hostOf } from './urls';
+
+export type TaskStatus = 'queued' | 'awaiting-format' | 'running' | 'done' | 'failed' | 'cancelled';
+
+export type Stage =
+  | { kind: 'starting' }
+  | { kind: 'download'; stream: 'video' | 'audio' | 'av' }
+  | { kind: 'postprocess'; name: string };
+
+export interface MetaFields {
+  title?: string;
+  durationSec?: number;
+  sizeBytes?: number;
+  sizeApprox?: boolean;
+  uploader?: string;
+  thumbnail?: string;
+  extractor?: string;
+  videoId?: string;
+  isLive?: boolean;
+}
+
+export interface TaskMeta extends MetaFields {
+  state: 'pending' | 'ok' | 'failed' | 'off';
+}
+
+export interface FragmentRetry {
+  fragment: number | null;
+  attempt: number;
+  max: number;
+}
+
+export interface Task {
+  id: string;
+  url: string;
+  host: string;
+  presetId: string;
+  choice: FormatChoice | null;
+  kind: 'video' | 'music';
+  status: TaskStatus;
+  stage: Stage | null;
+  plan: StagePlan;
+  meta: TaskMeta;
+  segments: Segment[] | null;
+  files: string[];
+  error: TaskError | null;
+  stderrTail: string[];
+  /** Cleared by the next progress line. */
+  retry: FragmentRetry | null;
+  skippedFragments: number[];
+  addedAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+}
+
+export type TaskEvent =
+  | { type: 'start'; segments: Segment[]; at: number }
+  | { type: 'stage'; stage: Stage }
+  | { type: 'progress' }
+  | ({ type: 'retry' } & FragmentRetry)
+  | { type: 'fragment-skip'; index: number }
+  | { type: 'file'; path: string }
+  | { type: 'stderr'; line: string }
+  | { type: 'meta'; meta: MetaFields; source: 'prefetch' | 'download' }
+  | { type: 'meta-failed' }
+  | { type: 'choose'; choice: FormatChoice; plan: StagePlan }
+  | { type: 'requeue' }
+  | { type: 'settled'; settled: Settled; at: number };
+
+export const STDERR_TAIL = 20;
+
+export function createTask(i: {
+  id: string;
+  url: string;
+  presetId: string;
+  kind: 'video' | 'music';
+  pickFirst: boolean;
+  prefetch: boolean;
+  plan: StagePlan;
+  now: number;
+}): Task {
+  return {
+    id: i.id,
+    url: i.url,
+    host: hostOf(i.url),
+    presetId: i.presetId,
+    choice: null,
+    kind: i.kind,
+    status: i.pickFirst ? 'awaiting-format' : 'queued',
+    stage: null,
+    plan: i.plan,
+    meta: { state: i.prefetch || i.pickFirst ? 'pending' : 'off' },
+    segments: null,
+    files: [],
+    error: null,
+    stderrTail: [],
+    retry: null,
+    skippedFragments: [],
+    addedAt: i.now,
+  };
+}
+
+export function metaFromDownload(m: DownloadMeta): MetaFields {
+  const out: MetaFields = { isLive: m.isLive };
+  if (m.title !== null) out.title = m.title;
+  if (m.durationSec !== null) out.durationSec = m.durationSec;
+  if (m.sizeBytes !== null) {
+    out.sizeBytes = m.sizeBytes;
+    out.sizeApprox = m.sizeApprox;
+  }
+  if (m.uploader !== null) out.uploader = m.uploader;
+  if (m.thumbnail !== null) out.thumbnail = m.thumbnail;
+  if (m.extractor !== null) out.extractor = m.extractor;
+  if (m.id !== null) out.videoId = m.id;
+  return out;
+}
+
+const FINISHED: ReadonlySet<TaskStatus> = new Set(['done', 'failed', 'cancelled']);
+
+const nodeOf = (s: Stage): Node => (s.kind === 'starting' ? 'start' : s.kind === 'download' ? s.stream : 'pp');
+
+const sameStage = (a: Stage, b: Stage) =>
+  a.kind === b.kind &&
+  (a.kind !== 'download' || a.stream === (b as typeof a).stream) &&
+  (a.kind !== 'postprocess' || a.name === (b as typeof a).name);
+
+/** First value wins per field; sizeBytes and sizeApprox travel together. */
+function mergeMeta(cur: TaskMeta, add: MetaFields): TaskMeta {
+  const n: Record<string, unknown> = { ...cur, state: 'ok' };
+  for (const [k, v] of Object.entries(add)) {
+    if (k === 'sizeApprox' || v === undefined || n[k] !== undefined) continue;
+    n[k] = v;
+    if (k === 'sizeBytes') n.sizeApprox = add.sizeApprox ?? false;
+  }
+  const next = n as unknown as TaskMeta;
+  const changed =
+    cur.state !== 'ok' || (Object.keys(next) as (keyof TaskMeta)[]).some((k) => next[k] !== cur[k]);
+  return changed ? next : cur;
+}
+
+function settle(t: Task, s: Settled, at: number): Task {
+  let status: TaskStatus;
+  let error: TaskError | null = null;
+  if (s.kind === 'removed' || (s.kind === 'exit' && s.cancelled)) {
+    status = 'cancelled';
+  } else if (s.kind === 'exit' && s.code === 0) {
+    status = 'done';
+  } else if (s.kind === 'exit') {
+    status = 'failed';
+    error = humanizeError(t.stderrTail, s.code);
+  } else {
+    status = 'failed';
+    error = spawnFailed(s.message);
+  }
+  return { ...t, status, error, retry: null, finishedAt: at };
+}
+
+/** Pure. An event that does not apply returns the same reference, so the store can skip the set. */
+export function reduceTask(t: Task, ev: TaskEvent): Task {
+  switch (ev.type) {
+    case 'meta': {
+      const meta = mergeMeta(t.meta, ev.meta);
+      return meta === t.meta ? t : { ...t, meta };
+    }
+    case 'meta-failed':
+      return t.meta.state === 'pending' ? { ...t, meta: { ...t.meta, state: 'failed' } } : t;
+    case 'choose':
+      return t.status === 'queued' || t.status === 'awaiting-format'
+        ? { ...t, choice: ev.choice, plan: ev.plan, status: 'queued' }
+        : t;
+    case 'requeue':
+      if (t.status !== 'failed' && t.status !== 'cancelled') return t;
+      return {
+        ...t,
+        status: 'queued',
+        stage: null,
+        segments: null,
+        files: [],
+        error: null,
+        stderrTail: [],
+        retry: null,
+        skippedFragments: [],
+        startedAt: undefined,
+        finishedAt: undefined,
+      };
+    case 'settled':
+      return FINISHED.has(t.status) ? t : settle(t, ev.settled, ev.at);
+    case 'start':
+      return t.status === 'queued'
+        ? { ...t, status: 'running', stage: { kind: 'starting' }, segments: ev.segments, startedAt: ev.at }
+        : t;
+  }
+
+  if (t.status !== 'running') return t;
+  switch (ev.type) {
+    case 'stage': {
+      const next = t.plan.nodes.indexOf(nodeOf(ev.stage));
+      const cur = t.stage ? t.plan.nodes.indexOf(nodeOf(t.stage)) : -1;
+      if (next < 0 || next < cur || (t.stage && sameStage(t.stage, ev.stage))) return t;
+      return { ...t, stage: ev.stage };
+    }
+    case 'progress':
+      return t.retry ? { ...t, retry: null } : t;
+    case 'retry':
+      return { ...t, retry: { fragment: ev.fragment, attempt: ev.attempt, max: ev.max } };
+    case 'fragment-skip':
+      return t.skippedFragments.includes(ev.index) ? t : { ...t, skippedFragments: [...t.skippedFragments, ev.index] };
+    case 'file':
+      return t.files.includes(ev.path) ? t : { ...t, files: [...t.files, ev.path] };
+    case 'stderr':
+      return { ...t, stderrTail: [...t.stderrTail, ev.line].slice(-STDERR_TAIL) };
+  }
+}

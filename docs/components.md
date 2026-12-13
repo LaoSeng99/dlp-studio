@@ -343,12 +343,15 @@ export type TaskStatus = 'queued'|'awaiting-format'|'running'|'done'|'failed'|'c
 export type Stage = { kind:'starting' } | { kind:'download'; stream:'video'|'audio'|'av' } | { kind:'postprocess'; name:string };
 export interface Task { id; url; host; presetId; choice: FormatChoice|null; kind:'video'|'music';
   status: TaskStatus; stage: Stage|null; plan: StagePlan;
-  meta: { state:'pending'|'ok'|'failed'|'off'; title?; durationSec?; sizeBytes?; sizeApprox?: boolean; uploader?; thumbnail?; extractor?; videoId?; formats?: StreamSet };
-  segments: Segment[]|null; files: string[]; error: string|null; stderrTail: string[];
+  meta: { state:'pending'|'ok'|'failed'|'off'; title?; durationSec?; sizeBytes?; sizeApprox?: boolean; uploader?; thumbnail?; extractor?; videoId?; isLive?: boolean; formats?: StreamSet };
+  segments: Segment[]|null; files: string[]; error: TaskError|null; stderrTail: string[];
+  retry: {fragment; attempt; max}|null; skippedFragments: number[];
   addedAt: number; startedAt?: number; finishedAt?: number }
 export type TaskEvent = {type:'start';segments;at} | {type:'stage';stage} | {type:'file';path} | {type:'stderr';line}
+  | {type:'progress'} | {type:'retry';fragment;attempt;max} | {type:'fragment-skip';index}
   | {type:'meta';meta;source:'prefetch'|'download'} | {type:'meta-failed'} | {type:'choose';choice;plan}
-  | {type:'settled';settled:Settled;at};
+  | {type:'requeue'} | {type:'settled';settled:Settled;at};
+// TaskError = { code: 'login'|'geo'|'denied'|'fragment'|'part-frag'|'unavailable'|'unsupported'|'server'|'network'|'spawn'|'unknown'; message }
 export function createTask(i: { id; url; presetId; kind; pickFirst: boolean; prefetch: boolean; plan; now }): Task;
 export function reduceTask(t: Task, ev: TaskEvent): Task;
 ```
