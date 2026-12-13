@@ -1,5 +1,6 @@
 import type { RunEvent } from '../../shared/events';
-import { type FakeFormat, infoJson, LIVE_TITLE, selectFormats, sizeOf, TITLE } from './fixtures';
+import { containerOf, type FileFacts } from './files';
+import { DURATION, type FakeFormat, infoJson, LIVE_TITLE, selectFormats, sizeOf, TITLE } from './fixtures';
 
 export interface ScriptLine {
   delay: number;
@@ -49,11 +50,41 @@ interface Ctx {
   base: string;
 }
 
+/** Applies a `-o` template the way yt-dlp would for this fake video; `.%(ext)s` is added back by the caller. */
+function stemOf(template: string | null, title: string): string {
+  if (!template) return title;
+  return template
+    .replace(/\.%\(ext\)s$/, '')
+    .replace(/%\(title\)(\.\d+)?s/g, title)
+    .replace(/%\((\w+)\)s/g, '$1')
+    .replace(/%%/g, '%');
+}
+
 function context(args: string[]): Ctx {
   const url = args[args.length - 1] ?? '';
   const slow = url.includes('slow');
   const dir = (valueAfter(args, '-P') ?? DEFAULT_DIR).replace(/[\\/]+$/, '');
-  return { url, tick: slow ? 1500 : 200, speed: slow ? 48_000 : 4_200_000, base: `${dir}\\${url.includes('livestream') ? LIVE_TITLE : TITLE}` };
+  const title = url.includes('livestream') ? LIVE_TITLE : TITLE;
+  return { url, tick: slow ? 1500 : 200, speed: slow ? 48_000 : 4_200_000, base: `${dir}\\${stemOf(valueAfter(args, '-o'), title)}` };
+}
+
+/** Fake ffprobe: reports the facts the fake download or remux recorded for the path. */
+export function probeScript(args: string[], facts: Map<string, FileFacts>): ScriptLine[] {
+  const path = args[args.length - 1];
+  const f = facts.get(path);
+  if (!f) return [err(`${path}: Invalid data found when processing input`, 50), exit(1)];
+  return [out(JSON.stringify({ format: { format_name: f.formatName, duration: f.durationSec.toFixed(6) } }), 50), exit(0)];
+}
+
+/** Fake ffmpeg remux (`-f mpegts -i <in> -c copy -f <muxer> <out>`): fixes the timestamps unless marked unfixable. */
+export function remuxScript(args: string[], facts: Map<string, FileFacts>): ScriptLine[] {
+  const input = valueAfter(args, '-i');
+  const f = input ? facts.get(input) : undefined;
+  if (!input || !f) return [err(`${input}: No such file or directory`, 50), exit(1)];
+  const muxer = args[args.lastIndexOf('-f') + 1];
+  const fixed: FileFacts = f.unfixable ? f : { formatName: muxer === 'matroska' ? containerOf('mkv') : containerOf(muxer), durationSec: Math.min(f.durationSec, DURATION) };
+  facts.set(args[args.length - 1], fixed);
+  return [exit(0, 100)];
 }
 
 export function script(args: string[]): ScriptLine[] {
@@ -181,13 +212,16 @@ export function downloadScript(args: string[]): ScriptLine[] {
   return lines;
 }
 
+/** How many seconds the fake live stream records before it ends by itself. */
+export const liveSeconds = (args: string[]): number => (args[args.length - 1]?.includes('slow') ? 600 : 20);
+
 const hms = (sec: number) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, '0')).join(':');
 
 /** Live: no DLP| lines while recording, only ffmpeg stats on stderr (stage3-io.md live B). The fake stream ends by itself. */
 function liveScript(c: Ctx, head: ScriptLine): ScriptLine[] {
   const info = infoJson(c.url, null, true)!;
   const file = `${c.base}.mp4`;
-  const count = c.url.includes('slow') ? 600 : 20;
+  const count = liveSeconds([c.url]);
   const lines: ScriptLine[] = [head, ...infoLines(info, [], c.tick), out(`[download] Destination: ${file}`)];
   for (let i = 1; i <= count; i++) {
     const kib = i * 256;

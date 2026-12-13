@@ -48,6 +48,8 @@ export type Job =
       skipMissing?: boolean;
       /** Drops -N: the retry after a .part-FragN error, which concurrent fragments can cause on Windows. */
       singleConn?: boolean;
+      /** "重新下载" of an incomplete file. Implies --no-continue (stage3-io.md #3), so never on an auto-resume. */
+      forceOverwrites?: boolean;
       /** Only live recordings get --hls-use-mpegts; on VOD it would skip FixupM3u8 (disguised-hls.md). */
       live?: boolean;
     }

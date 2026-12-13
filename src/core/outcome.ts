@@ -10,6 +10,8 @@ export type ErrorCode =
   | 'server'
   | 'network'
   | 'spawn'
+  /** The download finished but the after-check found the file unusable. */
+  | 'broken'
   | 'unknown';
 
 export interface TaskError {

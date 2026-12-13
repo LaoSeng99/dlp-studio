@@ -375,7 +375,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 - `parse.ts`（已完成，`docs/spikes/stage3-io.md`）：`retry`、`fragment-skip`、`meta`（DLPMETA）、`formats`（DLPFMTS）、`already-downloaded`、`ffmpeg-progress`（直播只有这个进度）。`progress` 带 `formatId`。各类行都可能出现在 stdout 或 stderr，解析不分流。
 - Task 新增 `retry: {fragment, attempt, max}|null`（下一条进度行到来时清空）和 `skippedFragments: number[]`。
 - 片段策略（用户已定）：普通下载带 `--abort-on-unavailable-fragments`。因为片段中止而失败时，store 的 effects 自动重新入队，用同一份参数续传，最多 3 次，间隔 30 秒、2 分钟、5 分钟。Task 加 `autoRetry: {round, at}|null`，卡片显示倒计时。3 次都失败后，换成去掉这个参数的跳过模式再入队一次。
-- 下载后检查：跳过过片段，或者用了 ffmpeg 下载器的任务，进入 `running` 下的 `verifying` 阶段，跑 `ffprobe -v error -show_entries format=duration`。打不开就判 failed（「缺的是关键片段，文件打不开」）。能打开就判 done，带 `incomplete: true`。如果时长比 `-J` 的 `duration` 短 2 秒以上，也标 incomplete。
+- （已实现，`core/verify.ts` + `queue.verify`。触发条件改为：跳过过片段、直播、或者链接是 m3u8。ffprobe 和 ffmpeg 不进池，用 `${id}:check` 直接跑，跑过的命令记在 `Task.toolRuns`，等第 7 步的命令面板显示。「不完整」卡片的「重新下载」带 `--force-overwrites`，之后的自动续传会去掉它）下载后检查：跳过过片段，或者用了 ffmpeg 下载器的任务，进入 `running` 下的 `verifying` 阶段，跑 `ffprobe -v error -show_entries format=duration`。打不开就判 failed（「缺的是关键片段，文件打不开」）。能打开就判 done，带 `incomplete: true`。如果时长比 `-J` 的 `duration` 短 2 秒以上，也标 incomplete。
 - 签名链接（`docs/spikes/retry-fragments.md` 「带签名 token 的链接」）：`humanizeError` 把 401、403、410 归成 `denied`，effects 遇到 `denied` 不自动重试。直链任务（通用提取器）的 `-o` 用 `%(title)s-<hash8>.%(ext)s`，hash 由 core 的 `urls.ts` 按主机加路径算（不含查询参数）。新增 `queue.replaceUrl(id, url)`：换链接后沿用原来的 `-o`，重新入队。
 - 显示层 `core/args/display.ts` 加 `maskQuery(url)`。卡片、历史、命令预览用它，复制和实际参数不用。
 - Rust 的 `Tool` 枚举加 `Ffprobe` 和 `Ffmpeg`（`runner.rs:36`），路径和 yt-dlp 一样，只来自 bin 目录。

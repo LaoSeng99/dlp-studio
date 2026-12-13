@@ -15,6 +15,12 @@ export interface Platform {
   db: Repos;
   win: WindowApi;
   dialog: DialogApi;
+  files: FilesApi;
+}
+
+export interface FilesApi {
+  /** Moves `<target>.dlp-repair.tmp` over `target`; Rust refuses any other pair. */
+  replace(tmp: string, target: string): Promise<void>;
 }
 
 export interface DialogApi {

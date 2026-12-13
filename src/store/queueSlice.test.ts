@@ -299,6 +299,92 @@ describe('queue slice', () => {
     });
   });
 
+  describe('after-check', () => {
+    const hls = (marker: string) => `https://cdn.example/hls/${marker}/master.m3u8`;
+    const tools = (t: { toolRuns: { tool: string }[] }) => t.toolRuns.map((r) => r.tool);
+    const addDirect = async (s: () => ReturnType<Awaited<ReturnType<typeof setup>>['s']>, url: string) => {
+      s().addFromText(url);
+      s().nameAllDefault();
+      await vi.runAllTimersAsync();
+    };
+
+    it('skip mode ends as done but incomplete, after ffprobe', async () => {
+      const { s, only } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText('https://example.com/v/fragment-gap');
+      await vi.runAllTimersAsync();
+      expect(only()).toMatchObject({ status: 'done', incomplete: '缺 1 个片段（约 2 秒）' });
+      expect(tools(only())).toEqual(['ffprobe']);
+    });
+
+    it('a clean HLS download is probed and passes', async () => {
+      const { s, only } = await setup();
+      await addDirect(s, hls('ok'));
+      expect(only()).toMatchObject({ status: 'done', incomplete: null });
+      expect(tools(only())).toEqual(['ffprobe']);
+    });
+
+    it('a plain link is not probed', async () => {
+      const { s, only } = await setup();
+      s().addFromText('https://example.com/v/ok');
+      await vi.runAllTimersAsync();
+      expect(only()).toMatchObject({ status: 'done', toolRuns: [] });
+    });
+
+    it('disguised segments: MPEG-TS inside the mp4 is remuxed, replaced and probed again', async () => {
+      const { s, only, platform } = await setup();
+      await addDirect(s, hls('disguised'));
+      const t = only();
+      expect(t).toMatchObject({ status: 'done', incomplete: null });
+      expect(tools(t)).toEqual(['ffprobe', 'ffmpeg', 'ffprobe']);
+      const file = t.files[0];
+      expect(t.toolRuns[1].args).toEqual(['-v', 'error', '-y', '-f', 'mpegts', '-i', file, '-c', 'copy', '-f', 'mp4', `${file}.dlp-repair.tmp`]);
+      expect(platform.files.facts.get(file)).toEqual({ formatName: 'mov,mp4,m4a,3gp,3g2,mj2', durationSec: 212 });
+      expect(platform.files.facts.has(`${file}.dlp-repair.tmp`)).toBe(false);
+    });
+
+    it('still MPEG-TS after the remux, or unopenable: failed as broken, written to history', async () => {
+      const { s, insert } = await setup();
+      await addDirect(s, hls('unfixable'));
+      await addDirect(s, hls('broken'));
+      const [a, b] = s().order.map((id) => s().tasks[id]);
+      expect(a).toMatchObject({ status: 'failed', error: { code: 'broken', message: '重新封装后仍然不对：容器还是 MPEG-TS' } });
+      expect(b).toMatchObject({ status: 'failed', error: { code: 'broken', message: '缺的是关键片段，文件打不开' } });
+      expect(insert.mock.calls.map(([r]) => r.status)).toEqual(['failed', 'failed']);
+    });
+
+    it('redownload starts an incomplete file over with --force-overwrites; a later resume drops it', async () => {
+      const { s, only, run } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText('https://example.com/v/fragment-gap');
+      await vi.runAllTimersAsync();
+      const id = only().id;
+      const before = run.mock.calls.length;
+      s().redownload(id);
+      expect(only()).toMatchObject({ status: 'running', skipMode: false, autoRetry: null, incomplete: null });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(only().status).toBe('waiting-retry');
+      s().retryNow(id);
+      const later = (run.mock.calls as unknown as [string, string[]][]).slice(before).filter(([x]) => x === id).map(([, a]) => a);
+      expect(later[0]).toContain('--force-overwrites');
+      expect(later[1]).not.toContain('--force-overwrites');
+    });
+
+    it('cancel during the check stops the tool and ends as cancelled', async () => {
+      const { s, only, cancel, toasts } = await setup();
+      s().addFromText(hls('disguised'));
+      s().nameAllDefault();
+      const id = only().id;
+      for (let i = 0; i < 3000 && only()?.stage?.kind !== 'verifying'; i++) await vi.advanceTimersByTimeAsync(10);
+      expect(only().stage).toEqual({ kind: 'verifying' });
+      s().cancel(id);
+      expect(cancel).toHaveBeenCalledWith(`${id}:check`);
+      await vi.runAllTimersAsync();
+      expect(s().tasks[id]).toBeUndefined();
+      expect(toasts).toContain(CANCELLED_TOAST);
+    });
+  });
+
   describe('direct links', () => {
     const M1 = 'https://cdn.example/hls/01/master.m3u8?t=a';
     const M2 = 'https://cdn.example/hls/02/master.m3u8?t=b';

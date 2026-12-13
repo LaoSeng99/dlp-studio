@@ -35,12 +35,17 @@ pub enum RunEvent {
 #[serde(rename_all = "kebab-case")]
 pub enum Tool {
     YtDlp,
+    Ffprobe,
+    Ffmpeg,
 }
 
+/// Every tool comes from the bin dir by absolute path, never from PATH (ADR-0003).
 fn tool_path(tool: Tool) -> Result<PathBuf, String> {
     let bin = bin_dir()?;
     Ok(match tool {
         Tool::YtDlp => Dep::YtDlp.exe_path(&bin),
+        Tool::Ffmpeg => Dep::Ffmpeg.exe_path(&bin),
+        Tool::Ffprobe => bin.join(Dep::Ffmpeg.dir()).join("ffprobe.exe"),
     })
 }
 

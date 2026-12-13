@@ -17,6 +17,7 @@ const PATHS = {
   code: <path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16" />,
   download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16z" />,
+  warn: <><path d="M12 4 2.5 20h19z" /><path d="M12 10v4M12 17v.01" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

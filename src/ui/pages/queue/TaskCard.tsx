@@ -14,14 +14,18 @@ import s from './TaskCard.module.css';
 export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
   const t = useApp((a) => a.tasks[id]);
   if (!t) return null;
-  const tone = t.status === 'failed' ? s.errc : t.status === 'waiting-retry' ? s.warnc : '';
+  const warn = t.status === 'waiting-retry' || (t.status === 'done' && !!t.incomplete);
+  const tone = t.status === 'failed' ? s.errc : warn ? s.warnc : '';
   return (
     <article className={`glass ${s.card} ${tone}`} data-id={id} data-status={t.status}>
       <Thumb t={t} />
       <div className={s.info}>
         <div>
           <Title t={t} />
-          <div className={s.sub}>{cardSubtitle(t)}</div>
+          <div className={s.sub}>
+            {cardSubtitle(t)}
+            {t.incomplete && <span className={s.subWarn}> · 不完整</span>}
+          </div>
         </div>
         <Timeline t={t} />
         <div className={s.foot}>
@@ -29,6 +33,7 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
         </div>
       </div>
       {t.status === 'waiting-retry' && <RetryActs id={t.id} />}
+      {t.status === 'done' && t.incomplete && <IncompleteActs id={t.id} />}
     </article>
   );
 });
@@ -44,6 +49,23 @@ function RetryActs({ id }: { id: string }) {
       </Button>
       <Button variant="soft" onClick={() => skipMissing(id)}>
         跳过缺的片段
+      </Button>
+    </div>
+  );
+}
+
+/** mock I2 "不完整": open it anyway (wired in step 8) or start over. */
+function IncompleteActs({ id }: { id: string }) {
+  const { redownload } = useActions();
+  return (
+    <div className={s.acts}>
+      <Button disabled>
+        <Icon name="play" />
+        打开
+      </Button>
+      <Button variant="soft" onClick={() => redownload(id)}>
+        <Icon name="retry" />
+        重新下载
       </Button>
     </div>
   );
@@ -166,6 +188,13 @@ function QueueChip({ id }: { id: string }) {
 }
 
 function Overlay({ t }: { t: Task }) {
+  if (t.status === 'done' && t.incomplete) {
+    return (
+      <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--warn)' }} role="img" aria-label="不完整">
+        <Icon name="warn" />
+      </div>
+    );
+  }
   if (t.status === 'done') {
     return (
       <div className={s.badge} style={{ background: 'var(--ok)' }} role="img" aria-label="已完成">
@@ -190,7 +219,7 @@ function Overlay({ t }: { t: Task }) {
   return (
     <>
       <div className={s.shimmer} />
-      <div className={s.lab}>{postprocessLabel(st.name)}中…</div>
+      <div className={s.lab}>{st.kind === 'verifying' ? '检查' : postprocessLabel(st.name)}中…</div>
     </>
   );
 }
@@ -261,6 +290,7 @@ function Foot({ t }: { t: Task }) {
         </>
       );
     case 'done':
+      if (t.incomplete) return <span className={s.w}>{t.incomplete}，播放时会跳一下</span>;
       // Wired in step 8, when the platform gets a shell API.
       return (
         <>
@@ -320,6 +350,7 @@ function RunningFoot({ t }: { t: Task }) {
     );
   }
   if (!st || st.kind === 'starting') return <span>读取格式</span>;
+  if (st.kind === 'verifying') return <span>ffprobe 检查文件</span>;
   if (st.kind === 'postprocess') return <span>ffmpeg 处理中，没有百分比</span>;
   return <Stats id={t.id} />;
 }

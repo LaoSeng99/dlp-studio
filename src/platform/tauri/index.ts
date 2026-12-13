@@ -21,5 +21,6 @@ export function createTauriPlatform(): Platform {
     db: createRepos(lazyExecutor(async () => openTauriDb((await paths()).dbUrl))),
     win: tauriWindow(),
     dialog: tauriDialog,
+    files: { replace: (tmp, target) => invoke('replace_file', { tmp, target }) },
   };
 }

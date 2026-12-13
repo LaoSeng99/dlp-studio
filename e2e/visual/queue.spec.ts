@@ -153,7 +153,12 @@ test('queue · a missing fragment waits to resume (mock I2), skip finishes it', 
   await expect(page).toHaveScreenshot('retry-wait-dark.png', { animations: 'disabled', mask: [card.locator('[class*="big"]'), card.getByText(/后接着下/)] });
 
   await card.getByRole('button', { name: '跳过缺的片段' }).click();
-  await expect(page.locator('article[data-status="done"]')).toBeVisible({ timeout: 15_000 });
+  const done = page.locator('article[data-status="done"]');
+  await expect(done).toBeVisible({ timeout: 15_000 });
+  await expect(done.getByText('缺 1 个片段（约 2 秒），播放时会跳一下')).toBeVisible();
+  await expect(done.getByText('· 不完整')).toBeVisible();
+  await expect(page).toHaveScreenshot('incomplete-dark.png', { animations: 'disabled' });
+  await expect(done.getByRole('button', { name: '重新下载' })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 

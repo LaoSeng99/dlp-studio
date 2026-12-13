@@ -20,7 +20,15 @@ export type TaskStatus =
 export type Stage =
   | { kind: 'starting' }
   | { kind: 'download'; stream: 'video' | 'audio' | 'av' }
-  | { kind: 'postprocess'; name: string };
+  | { kind: 'postprocess'; name: string }
+  /** ffprobe after the download, and the remux when it is needed. Drawn on the pp node. */
+  | { kind: 'verifying' };
+
+/** ffprobe / ffmpeg runs after the download, kept so the command panel can show them next to yt-dlp's. */
+export interface ToolRun {
+  tool: 'ffprobe' | 'ffmpeg';
+  args: string[];
+}
 
 export interface MetaFields {
   title?: string;
@@ -71,6 +79,9 @@ export interface Task {
   /** Fallbacks already applied: skipping missing fragments, and a single connection after a .part-Frag error. */
   skipMode: boolean;
   singleConn: boolean;
+  /** Done but with a hole, e.g. "缺 1 个片段（约 2 秒）"; null when the file checked out or was not checked. */
+  incomplete: string | null;
+  toolRuns: ToolRun[];
   addedAt: number;
   startedAt?: number;
   finishedAt?: number;
@@ -92,7 +103,11 @@ export type TaskEvent =
   /** A direct link got its name (null: the default). `then` is awaiting-format when the user picks formats first. */
   | { type: 'named'; name: string | null; then: 'queued' | 'awaiting-format' }
   | { type: 'formats'; requested: RequestedFormat[]; plan: StagePlan }
-  | { type: 'requeue'; skipMode?: boolean; singleConn?: boolean }
+  /** `fresh` re-downloads a finished task from scratch and forgets earlier fallbacks. */
+  | { type: 'requeue'; skipMode?: boolean; singleConn?: boolean; fresh?: boolean }
+  | { type: 'verify' }
+  | ({ type: 'tool-run' } & ToolRun)
+  | { type: 'verified'; result: { ok: true; incomplete: string | null } | { ok: false; message: string }; at: number }
   | { type: 'auto-retry'; round: number; at: number; fragment: number | null }
   | { type: 'settled'; settled: Settled; at: number };
 
@@ -156,6 +171,8 @@ export function createTask(i: {
     autoRetry: null,
     skipMode: false,
     singleConn: false,
+    incomplete: null,
+    toolRuns: [],
     addedAt: i.now,
   };
 }
@@ -178,6 +195,15 @@ export function metaFromDownload(m: DownloadMeta): MetaFields {
 const FINISHED: ReadonlySet<TaskStatus> = new Set(['done', 'failed', 'cancelled']);
 
 const nodeOf = (s: Stage): Node => (s.kind === 'starting' ? 'start' : s.kind === 'download' ? s.stream : 'pp');
+
+/** Verifying sits on pp; a plan without pp (one single-file stream) puts it on that stream. */
+export function nodeIndex(plan: StagePlan, s: Stage): number {
+  if (s.kind === 'verifying') {
+    const pp = plan.nodes.indexOf('pp');
+    return pp >= 0 ? pp : plan.nodes.length - 2;
+  }
+  return plan.nodes.indexOf(nodeOf(s));
+}
 
 const sameStage = (a: Stage, b: Stage) =>
   a.kind === b.kind &&
@@ -238,14 +264,17 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       return t.status === 'failed'
         ? { ...t, status: 'waiting-retry', autoRetry: { round: ev.round, at: ev.at, fragment: ev.fragment } }
         : t;
-    case 'requeue':
-      if (t.status !== 'failed' && t.status !== 'cancelled' && t.status !== 'waiting-retry') return t;
+    case 'requeue': {
+      const from = ev.fresh ? ['done', 'failed'] : ['failed', 'cancelled', 'waiting-retry'];
+      if (!from.includes(t.status)) return t;
       return {
         ...t,
         status: 'queued',
-        autoRetry: t.autoRetry && { ...t.autoRetry, at: null },
-        skipMode: t.skipMode || !!ev.skipMode,
-        singleConn: t.singleConn || !!ev.singleConn,
+        autoRetry: ev.fresh ? null : t.autoRetry && { ...t.autoRetry, at: null },
+        skipMode: !ev.fresh && (t.skipMode || !!ev.skipMode),
+        singleConn: !ev.fresh && (t.singleConn || !!ev.singleConn),
+        incomplete: null,
+        toolRuns: [],
         stage: null,
         requested: null,
         segments: null,
@@ -257,6 +286,12 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
         startedAt: undefined,
         finishedAt: undefined,
       };
+    }
+    case 'verified':
+      if (t.status !== 'running') return t;
+      return ev.result.ok
+        ? { ...t, status: 'done', incomplete: ev.result.incomplete, retry: null, finishedAt: ev.at }
+        : { ...t, status: 'failed', error: { code: 'broken', message: ev.result.message }, retry: null, finishedAt: ev.at };
     case 'settled':
       return FINISHED.has(t.status) ? t : settle(t, ev.settled, ev.at);
     case 'start':
@@ -267,9 +302,14 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
 
   if (t.status !== 'running') return t;
   switch (ev.type) {
+    case 'verify':
+      return t.stage?.kind === 'verifying' ? t : { ...t, stage: { kind: 'verifying' } };
+    case 'tool-run':
+      return { ...t, toolRuns: [...t.toolRuns, { tool: ev.tool, args: ev.args }] };
     case 'stage': {
-      const next = t.plan.nodes.indexOf(nodeOf(ev.stage));
-      const cur = t.stage ? t.plan.nodes.indexOf(nodeOf(t.stage)) : -1;
+      if (t.stage?.kind === 'verifying') return t;
+      const next = nodeIndex(t.plan, ev.stage);
+      const cur = t.stage ? nodeIndex(t.plan, t.stage) : -1;
       if (next < 0 || next < cur || (t.stage && sameStage(t.stage, ev.stage))) return t;
       return { ...t, stage: ev.stage };
     }

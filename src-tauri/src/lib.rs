@@ -1,4 +1,5 @@
 mod deps;
+mod files;
 mod paths;
 mod runner;
 
@@ -67,6 +68,7 @@ pub fn run() {
             runner::run_job,
             runner::cancel_job,
             runner::cancel_all,
+            files::replace_file,
             deps::deps_status,
             deps::deps_install,
             deps::deps_latest,

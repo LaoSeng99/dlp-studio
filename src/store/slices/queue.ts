@@ -4,11 +4,12 @@ import type { Job, Paths, Preset, Segment } from '../../core/args/types';
 import { fromJson } from '../../core/meta';
 import type { Settled } from '../../core/runner/pool';
 import { planStages } from '../../core/stage';
-import { createTask, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent } from '../../core/task';
+import { createTask, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
+import { judge, needsVerify, parseProbe, probeArgs, repairArgs, repairTmp } from '../../core/verify';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
 import { extractUrls, findDuplicate, isDirectUrl, sanitizeName, urlHash8 } from '../../core/urls';
 import { runEffects } from '../effects';
-import type { Slice } from '../types';
+import { errText, type Slice } from '../types';
 
 export const DUPLICATE_TOAST = '这个链接已经在队列里了';
 export const CANCELLED_TOAST = '已取消，相关进程已全部结束';
@@ -44,6 +45,8 @@ export interface QueueSlice {
   /** On a task waiting to auto-resume: resume now, or give up on the missing fragments and skip them. */
   retryNow(id: string): void;
   skipMissing(id: string): void;
+  /** Starts an incomplete file over with --force-overwrites. */
+  redownload(id: string): void;
 }
 
 export const prefetchId = (id: string) => `${id}:prefetch`;
@@ -89,11 +92,13 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     timers.delete(id);
   };
 
-  /** Same args resume the .part; the flags rebuild them for skip mode or a single connection. */
-  const requeueWith = (id: string, flags: { skipMode?: boolean; singleConn?: boolean }) => {
+  /** Same args resume the .part; the flags rebuild them for skip mode, a single connection or a fresh download. */
+  const requeueWith = (id: string, flags: { skipMode?: boolean; singleConn?: boolean; fresh?: boolean }) => {
     const c = jobs.get(id);
     if (!c) return;
     clearTimer(id);
+    if (flags.fresh) c.job = { ...c.job, skipMissing: false, singleConn: false, forceOverwrites: true };
+    else c.job = { ...c.job, forceOverwrites: false };
     if (flags.skipMode) c.job = { ...c.job, skipMissing: true };
     if (flags.singleConn) c.job = { ...c.job, singleConn: true };
     const segments = segmentsOf(c);
@@ -106,6 +111,66 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     if (plan.kind === 'single-conn') return requeueWith(id, { singleConn: true });
     dispatch(id, { type: 'auto-retry', round: plan.round, at: Date.now() + plan.delayMs, fragment: plan.fragment });
     timers.set(id, setTimeout(() => requeueWith(id, {}), plan.delayMs));
+  }
+
+  /** Ids in the after-check, and those whose check the user cancelled. Tool runs use `${id}:check`. */
+  const checking = new Set<string>();
+  const checkCancelled = new Set<string>();
+
+  const runTool = (id: string, tool: ToolRun['tool'], args: string[]) =>
+    new Promise<{ code: number | null; stdout: string }>((resolve) => {
+      dispatch(id, { type: 'tool-run', tool, args });
+      const out: string[] = [];
+      platform.runner
+        .run(`${id}:check`, args, (ev) => {
+          if (ev.type === 'line' && ev.stream === 'stdout') out.push(ev.text);
+          if (ev.type === 'exit') resolve({ code: ev.cancelled ? null : ev.code, stdout: out.join('\n') });
+        }, tool)
+        .catch(() => resolve({ code: null, stdout: '' }));
+    });
+
+  /** components.md §5.1: ffprobe, one remux if the container or duration is off, then done, incomplete or broken. */
+  async function verify(id: string) {
+    const t = get().tasks[id];
+    if (!t) return;
+    const file = t.files[t.files.length - 1];
+    checking.add(id);
+    dispatch(id, { type: 'verify' });
+    const stop = () => {
+      if (!checkCancelled.has(id)) return false;
+      dispatch(id, { type: 'settled', settled: { kind: 'exit', code: null, cancelled: true }, at: Date.now() });
+      return true;
+    };
+    const end = (result: Extract<TaskEvent, { type: 'verified' }>['result']) => dispatch(id, { type: 'verified', result, at: Date.now() });
+    try {
+      for (let repaired = false; ; repaired = true) {
+        const probe = await runTool(id, 'ffprobe', probeArgs(file));
+        if (stop()) return;
+        const v = judge(probe.code === 0 ? parseProbe(probe.stdout) : null, {
+          file,
+          expectedSec: t.meta.durationSec ?? get().tasks[id]?.meta.durationSec,
+          skipped: t.skippedFragments.length,
+          repaired,
+        });
+        if (v.kind === 'ok') return end({ ok: true, incomplete: null });
+        if (v.kind === 'incomplete') return end({ ok: true, incomplete: v.reason });
+        if (v.kind === 'broken') return end({ ok: false, message: v.message });
+        const args = repairArgs(file);
+        if (!args) return end({ ok: false, message: '容器不对，这种扩展名没法重新封装' });
+        const remux = await runTool(id, 'ffmpeg', args);
+        if (stop()) return;
+        if (remux.code !== 0) return end({ ok: false, message: '重新封装失败，文件保持原样' });
+        try {
+          await platform.files.replace(repairTmp(file), file);
+        } catch (e) {
+          return end({ ok: false, message: `重新封装好了，但替换原文件失败：${errText(e)}` });
+        }
+        if (stop()) return;
+      }
+    } finally {
+      checking.delete(id);
+      checkCancelled.delete(id);
+    }
   }
 
   /** The toast promises every process has ended, so it waits for the prefetch too. */
@@ -180,7 +245,10 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       },
       onSettled: (r) => {
         progress.settle(id);
-        dispatch(id, { type: 'settled', settled: r, at: Date.now() });
+        const t = get().tasks[id];
+        const clean = r.kind === 'exit' && r.code === 0 && !r.cancelled;
+        if (clean && t?.status === 'running' && t.files.length > 0 && needsVerify(t)) void verify(id);
+        else dispatch(id, { type: 'settled', settled: r, at: Date.now() });
       },
     }, { held });
   };
@@ -211,6 +279,11 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
 
     skipMissing(id) {
       if (get().tasks[id]?.status === 'waiting-retry') requeueWith(id, { skipMode: true });
+    },
+
+    redownload(id) {
+      const t = get().tasks[id];
+      if (t?.status === 'done' && t.incomplete) requeueWith(id, { fresh: true });
     },
 
     nameAllDefault() {
@@ -305,6 +378,10 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       // Prefetch first: if it was only queued, it leaves synchronously and the download's settle can toast right away.
       pools.prefetch.cancel(prefetchId(id));
       pools.download.cancel(id);
+      if (checking.has(id)) {
+        checkCancelled.add(id);
+        void platform.runner.cancel(`${id}:check`);
+      }
       // Waiting to resume, it has no pool entry and no process, so nothing else will settle it.
       if (t.status === 'waiting-retry') {
         clearTimer(id);
