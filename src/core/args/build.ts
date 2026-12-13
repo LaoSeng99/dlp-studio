@@ -27,7 +27,9 @@ export const IO_ARGS: readonly string[] = [
   '--print', 'after_move:DLPFILE|%(filepath)s',
   '--no-quiet',
   '--retry-sleep', 'http:exp=1:8',
-  '--retry-sleep', 'fragment:exp=1:8',
+  // 3 tries at 1/2/4 s: a missing fragment aborts in ~7 s instead of ~64 s, and the app's auto-resume takes over.
+  '--fragment-retries', '3',
+  '--retry-sleep', 'fragment:exp=1:4',
 ];
 
 const RATE_RE = /^\d+(\.\d+)?[KMG]?$/;

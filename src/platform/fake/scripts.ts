@@ -145,11 +145,12 @@ const fragmentRetries = (code: string, fragment: number, attempts: number, max =
 /** The first stream's lines, with the `retry` / `fragment-gap` markers applied at fragment 4. */
 function firstStream(c: Ctx, args: string[], formatId: string, filename: string, total: number): { lines: ScriptLine[]; aborted: boolean } {
   if (c.url.includes('fragment-gap')) {
-    const head = [...stream(c, formatId, filename, total, 0, 3), ...fragmentRetries('HTTP Error 404: Not Found', 4, 10)];
+    const max = Number(valueAfter(args, '--fragment-retries') ?? 10);
+    const head = [...stream(c, formatId, filename, total, 0, 3), ...fragmentRetries('HTTP Error 404: Not Found', 4, max, max)];
     if (args.includes('--abort-on-unavailable-fragments')) {
       const tail = [
         err('ERROR: '),
-        err('[download] Got error: HTTP Error 404: Not Found. Giving up after 10 retries'),
+        err(`[download] Got error: HTTP Error 404: Not Found. Giving up after ${max} retries`),
         err('ERROR: fragment 4 not found, unable to continue'),
       ];
       return { lines: [...head, ...tail], aborted: true };
@@ -157,7 +158,7 @@ function firstStream(c: Ctx, args: string[], formatId: string, filename: string,
     return { lines: [...head, out('[download] fragment not found; Skipping fragment 4 ...'), ...stream(c, formatId, filename, total, 4)], aborted: false };
   }
   if (c.url.includes('retry')) {
-    const lines = [...stream(c, formatId, filename, total, 0, 3), ...fragmentRetries('HTTP Error 503: Service Unavailable', 4, 2), ...stream(c, formatId, filename, total, 4)];
+    const lines = [...stream(c, formatId, filename, total, 0, 3), ...fragmentRetries('HTTP Error 503: Service Unavailable', 4, 2, Number(valueAfter(args, '--fragment-retries') ?? 10)), ...stream(c, formatId, filename, total, 4)];
     return { lines, aborted: false };
   }
   return { lines: stream(c, formatId, filename, total), aborted: false };
