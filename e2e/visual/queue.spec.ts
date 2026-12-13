@@ -90,7 +90,7 @@ test('queue · pills and the preset menu both set queuePresetId', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('queue · a direct link asks for a name; Enter starts it with that name', async ({ page }) => {
+test('queue · a direct link asks for a name; Enter starts it, Escape drops the next one', async ({ page }) => {
   const errors = await openApp(page, 'dark');
   await page.evaluate(() =>
     (window as any).__dlp.store.app.getState().addFromText('https://cdn.example/hls/01/master.m3u8?t=a\nhttps://cdn.example/hls/02/master.m3u8?t=b'),
@@ -115,8 +115,28 @@ test('queue · a direct link asks for a name; Enter starts it with that name', a
     const st = (window as any).__dlp.store.app.getState();
     return st.order.map((id: string) => st.tasks[id].outputName);
   });
-  expect(outs).toEqual(['导演访谈', null]);
+  expect(outs).toEqual(['导演访谈']);
   await expect(page.locator('article[data-status="awaiting-name"]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('queue · 不下载 in the name window drops that link only', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await page.evaluate(() =>
+    (window as any).__dlp.store.app.getState().addFromText('https://cdn.example/hls/01/master.m3u8\nhttps://cdn.example/hls/02/master.m3u8'),
+  );
+  const dialog = page.getByRole('dialog', { name: '给这个文件起个名字' });
+  await dialog.getByRole('button', { name: '不下载' }).click();
+  await expect(dialog.getByText('还有 1 个直链等着命名')).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('article[data-status="awaiting-name"]')).toHaveCount(1);
+  await dialog.getByRole('button', { name: '用默认名' }).click();
+  await expect(dialog).toBeHidden();
+  const urls = await page.evaluate(() => {
+    const st = (window as any).__dlp.store.app.getState();
+    return st.order.map((id: string) => st.tasks[id].url);
+  });
+  expect(urls).toEqual(['https://cdn.example/hls/02/master.m3u8']);
   expect(errors).toEqual([]);
 });
 

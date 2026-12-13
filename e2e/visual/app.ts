@@ -3,7 +3,9 @@ import { type Browser, expect, type Page } from '@playwright/test';
 export const SKINS = ['dark', 'warm', 'neutral'] as const;
 export type Skin = (typeof SKINS)[number];
 
-export const APP_URL = 'http://localhost:1420/';
+/** E2E_PORT lets the fake server run beside a `tauri dev` that holds 1420. */
+export const APP_PORT = process.env.E2E_PORT ?? '1420';
+export const APP_URL = `http://localhost:${APP_PORT}/`;
 export const MOCK_URL = 'http://127.0.0.1:5178/round2/hybrid.html';
 
 /** Opens the fake-mode app, waits for boot and applies a skin through the store, as the settings page will. */

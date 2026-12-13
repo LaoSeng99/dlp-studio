@@ -11,7 +11,7 @@ import { Modal } from '../../components/Modal';
 import f from '../../components/Modal.module.css';
 import s from './QueuePage.module.css';
 
-/** round5 K1: one direct link at a time; closing it means the default name. */
+/** round5 K1: one direct link at a time. Closing it drops the task (round6 N1). */
 export function NameModal() {
   const id = useApp((a) => a.naming[0]);
   return id ? <NameForm key={id} id={id} /> : null;
@@ -21,7 +21,7 @@ function NameForm({ id }: { id: string }) {
   const t = useApp((a) => a.tasks[id]);
   const left = useApp((a) => a.naming.length - 1);
   const taken = useApp(useShallow((a) => Object.values(a.tasks).filter((x) => x.id !== id && x.outputName).map((x) => x.outputName!.toLowerCase())));
-  const { nameTask, nameAllDefault } = useActions();
+  const { nameTask, nameAllDefault, cancel } = useActions();
   const [value, setValue] = useState('');
   if (!t) return null;
 
@@ -34,21 +34,19 @@ function NameForm({ id }: { id: string }) {
   const clash = name !== '' && taken.includes(name.toLowerCase());
   const useDefault = () => nameTask(id, '');
   const start = () => nameTask(id, value);
+  const drop = () => cancel(id);
 
   return (
     <Modal
       title="给这个文件起个名字"
       sub="直链没有像样的标题，开始下载以后就不能再改了"
       width={480}
-      onClose={useDefault}
+      onClose={drop}
       foot={
         <>
-          {left > 0 && (
-            <span className={s.more}>
-              <Icon name="clock" />
-              还有 {left} 个直链等着命名
-            </span>
-          )}
+          <Button variant="ghost" onClick={drop}>
+            不下载
+          </Button>
           <span className={s.grow} />
           {left > 0 && (
             <Button variant="soft" onClick={nameAllDefault}>
@@ -96,6 +94,12 @@ function NameForm({ id }: { id: string }) {
       ) : (
         <div className={f.fh}>
           保存为 <code>{dir}\{fallback}</code>，带上链接的指纹，不会撞名
+        </div>
+      )}
+      {left > 0 && (
+        <div className={`${f.fh} ${s.more}`} style={{ marginTop: 10 }}>
+          <Icon name="clock" />
+          还有 {left} 个直链等着命名
         </div>
       )}
     </Modal>

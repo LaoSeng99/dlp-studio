@@ -1,10 +1,10 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import s from './controls.module.css';
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'go' | 'pb' | 'soft' };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'go' | 'pb' | 'soft' | 'ghost' };
 
 export function Button({ variant = 'pb', className, ...rest }: ButtonProps) {
-  const base = variant === 'go' ? s.go : variant === 'soft' ? `${s.pb} ${s.soft}` : s.pb;
+  const base = variant === 'go' ? s.go : variant === 'pb' ? s.pb : `${s.pb} ${s[variant]}`;
   return <button type="button" className={className ? `${base} ${className}` : base} {...rest} />;
 }
 

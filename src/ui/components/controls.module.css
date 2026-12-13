@@ -5,6 +5,8 @@
 .pb { all: unset; cursor: pointer; height: 28px; padding: 0 11px; border-radius: 14px; background: var(--primary); color: var(--primary-t); font-weight: 600; display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; flex-shrink: 0 }
 .pb :global(.ico) { width: 14px; height: 14px }
 .soft { background: var(--sel); color: var(--ink) }
+.ghost { background: transparent; color: var(--ink2) }
+.ghost:hover { background: var(--sel) }
 .pb:disabled { opacity: .4; cursor: default }
 
 .seg { display: flex; background: var(--sel); border-radius: 14px; padding: 2px }

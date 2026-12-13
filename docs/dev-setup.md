@@ -38,6 +38,8 @@ npm run e2e                            # Playwright 视觉测试，用系统 Edg
 npx playwright test shell.compare      # 只出 app / mock 并排图到 e2e\visual\out\，不做断言
 ```
 
+`tauri dev` 开着时 1420 已被占用，Playwright 会复用那个不是 fake 的服务器，测试全部超时。这时先设 `$env:E2E_PORT='1430'` 再跑 e2e，fake 服务器会起在 1430。
+
 Rust 单测会 spawn 系统自带的 `cmd.exe`、`powershell.exe`、`ping.exe`，测进程树和 Job Object。
 
 ## 依赖（yt-dlp / ffmpeg / deno）

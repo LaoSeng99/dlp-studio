@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { APP_PORT } from './e2e/visual/app';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -11,7 +12,7 @@ export default defineConfig({
     reducedMotion: 'reduce',
   },
   webServer: [
-    { command: 'npm run dev:fake', url: 'http://localhost:1420/', reuseExistingServer: true },
+    { command: `npm run dev:fake -- --port ${APP_PORT}`, url: `http://localhost:${APP_PORT}/`, reuseExistingServer: true },
     { command: 'npm run mocks', url: 'http://127.0.0.1:5178/round2/hybrid.html', reuseExistingServer: true },
   ],
 });
