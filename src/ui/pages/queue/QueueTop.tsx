@@ -68,17 +68,18 @@ function PresetPills() {
 function SubBar() {
   const presetId = useApp((a) => a.settings.queuePresetId);
   const pickFirst = useApp((a) => a.settings.pickFirst);
+  const { openSheet } = useActions();
   const preset = presetFor(presetId);
   return (
     <div className={s.subbar}>
       <span className={s.pdesc}>
         预设 <PresetPicker /> {SCENES[preset.base].desc} · 保存到 <b>{kindOfPreset(preset.base) === 'music' ? '音乐' : '视频'}</b>
       </span>
-      {/* Both open things built later: the picker (stage 4) and the command sheet (step 7). */}
+      {/* Opens the format picker, which is built in stage 4. */}
       <span className={s.pickFirst}>
         <Toggle label="粘贴后先选规格" text on={pickFirst} onChange={() => {}} disabled />
       </span>
-      <button type="button" className={`glass ${s.pill}`} disabled>
+      <button type="button" className={`glass ${s.pill}`} onClick={() => openSheet({ kind: 'queue' })}>
         <Icon name="code" />
         命令
       </button>

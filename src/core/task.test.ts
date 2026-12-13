@@ -25,6 +25,23 @@ describe('createTask', () => {
   });
 });
 
+describe('planned', () => {
+  const OTHER = [{ tag: 'url' as const, args: ['https://example.com/w'] }];
+
+  it('records the args of a task not yet spawned, in every waiting state', () => {
+    expect(reduceTask(make(), { type: 'planned', segments: SEGS }).segments).toBe(SEGS);
+    expect(reduceTask(make({ pickFirst: true }), { type: 'planned', segments: SEGS }).segments).toBe(SEGS);
+    expect(reduceTask(make({ direct: true }), { type: 'planned', segments: SEGS }).segments).toBe(SEGS);
+  });
+
+  it('never rewrites what was spawned', () => {
+    const t = started();
+    expect(reduceTask(t, { type: 'planned', segments: OTHER })).toBe(t);
+    const done = reduceTask(t, exit(0));
+    expect(reduceTask(done, { type: 'planned', segments: OTHER })).toBe(done);
+  });
+});
+
 describe('start', () => {
   it('moves queued to running at the starting stage', () => {
     expect(started()).toMatchObject({ status: 'running', stage: { kind: 'starting' }, segments: SEGS, startedAt: 200 });

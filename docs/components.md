@@ -71,7 +71,7 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 | NavIndicator | `#navind`，`navInd()` | `view` | 导航指示条 380ms |
 | PageHost | `main#v-*`，`pageEnter()` | `view`，`key={view}` 重挂载 | 旧页直接消失 |
 | Enter | `pageEnter` 的块表 | `{i}` | 切页：420ms spring，间隔 35ms |
-| CommandSheet | `.sheet .code .legend` | `ui.sheet` | 底部面板 350ms |
+| CommandSheet | `.sheet .code .legend`，单个任务照 round7 C1 | `ui.sheet`：`{kind:'queue'}` 或 `{kind:'task', id}`。切页、任务离开队列时关闭 | 底部面板 350ms，减少动画时只淡入。预览里新出现的参数 `flash`（不含链接） |
 | ModalHost | `#modal` | `ui.modal` | 由 Modal 负责 |
 | Toast | `.toast` | `ui.toast` | 下落 10px + 淡入，1.7s 后消失 |
 
@@ -83,7 +83,9 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 - **SubBar** `.subbar`：预设说明 `#pdesc`、Toggle「粘贴后先选规格」（阶段 4 接线）、CmdPill `#cmdbtn`
 - **SyncBar** `.syncbar`：订阅 `aggregateList` 的结果，`fade`
 - **QueueGrid** `.scroll .sec .grid`：两个数组各用一个 `useShallow` selector（`core/queue.ts` 的 `queueSections`）。不能一个 selector 返回 `{active, finished}`，因为 `useShallow` 只比一层，两个新数组每次都不相等，React 会无限重渲染
-- 阶段 3 里还没接线、先做成 disabled 的控件：「粘贴后先选规格」开关（阶段 4）、「命令」按钮（第 7 步）、完成卡片的「打开」「位置」（第 8 步）。「下载」按钮在输入框为空时 disabled
+- 阶段 3 里还没接线、先做成 disabled 的控件：「粘贴后先选规格」开关（阶段 4）、完成卡片的「打开」「位置」（第 8 步）。「下载」按钮在输入框为空时 disabled
+- 「命令」按钮显示 `previewSegments`：和 `addFromText` 共用 `jobCtxFor`，输入框里没有链接时 url 段是 `<url>`。卡片底部的 `</>`（round7 C1）显示 `Task.segments` 加 `Task.toolRuns`。排队中的任务也有 segments：池里参数的每次变化都经过 `plan()`，发 `planned` 事件
+- 显示和复制（`core/args/display.ts`）：显示时数据目录缩成 `…\dlp-studio`，链接的查询值和 `--add-headers` 的值缩成 `…`，悬停看全文。复制的是能直接粘进 PowerShell 的 `& '<exe 绝对路径>' …`，exe 路径照抄 `deps.rs` 的目录布局，两边一起改
 - 空状态 `.qempty` 照 hybrid.html 的 E1 做。`?scenario=queue` 由 `src/dev/seed.ts` 摆出 mock 的队列，只在 fake 模式加载
   - **TaskCard** `.card.glass`（`React.memo`，订阅 `tasks[id]`）：入队 `rise`、移除滑出、换区 FLIP
     - **CardThumb** `.thumb .ph .loading .chip .dur .fetch`：扫光 `sh`、转圈 `spin`、封面 `fade`
@@ -522,7 +524,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 4. queue 切片编排、effects、history 仓储的 insert。V：粘贴到完成再到历史。预取失败时下载照样成功。取消时连带取消预取。重复粘贴会提示。改并发数立刻生效。
 5. 静态卡片、QueueTop、SubBar、Ctrl+V。F：对照 `queue-dark.png`、`queue-warm.png`。
 6. 动画：一个网格两个分区、退出、补位、卡片两层结构。F：冻结帧对照 `motion-cancel.png`、`motion-done.png`，再加一张 reduce 模式的截图。（已完成，见 §2.3）
-7. CommandSheet 和队列的命令预览。F。
+7. CommandSheet 和队列的命令预览。F。（已完成：`e2e/visual/commands.spec.ts`，对照 `docs/ui/round7/shots/C1.png`。T：`node scripts/drive-real.cjs cmd`，复制出来的 yt-dlp 命令加 `--simulate` 在 PowerShell 里跑，打印的文件名和 App 下载的一致）
 8. 完成后的动作：打开、在文件夹中显示、通知、导航徽章。T。
 9. 关窗：没完成的任务写进历史，状态 `interrupted`，然后 cancelAll、destroy。确认框放到阶段 7。V、T。
 10. 端到端 T，只用 CC 素材：两种预设各下一次。下载中取消，用 `Get-Process ffmpeg` 确认没有残留。下到一半关掉 App，再从历史重试，确认是续传。

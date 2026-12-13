@@ -15,6 +15,7 @@ const PATHS = {
   link: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   code: <path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16" />,
+  copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h8" /></>,
   download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16z" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" />,

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flatten } from '../core/args/build';
 import { createFakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
-import { CANCELLED_TOAST, DUPLICATE_TOAST, NO_URL_TOAST, prefetchId } from './slices/queue';
+import { CANCELLED_TOAST, DUPLICATE_TOAST, NO_URL_TOAST, prefetchId, previewSegments } from './slices/queue';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
 afterEach(() => vi.useRealTimers());
@@ -132,6 +132,44 @@ describe('queue slice', () => {
     expect(s().tasks[second]).toBeUndefined();
     expect(toasts).toEqual([CANCELLED_TOAST]);
     expect(ran()).not.toContain(second);
+  });
+
+  it('a task waiting for a slot already shows the args it will be spawned with', async () => {
+    const { s, run } = await setup();
+    await s().updateSettings({ downloadLimit: 1, prefetch: false });
+    s().addFromText('https://example.com/v/slow\nhttps://example.com/v/ok');
+    await settle();
+    const [, second] = s().order;
+    expect(s().tasks[second]).toMatchObject({ status: 'queued' });
+    const planned = s().tasks[second].segments!;
+    expect(planned.find((x) => x.tag === 'url')?.args).toEqual(['https://example.com/v/ok']);
+    await s().updateSettings({ downloadLimit: 2 });
+    await settle();
+    expect(run.mock.calls.find(([id]) => id === second)?.[1]).toEqual(flatten(planned));
+  });
+
+  it('the queue preview builds the same args a paste of the box would, and <url> when the box has no link', async () => {
+    const { s, only } = await setup();
+    s().setDraft('https://example.com/v/ok');
+    const preview = previewSegments(s())!;
+    s().submitDraft();
+    await settle();
+    expect(only().segments).toEqual(preview);
+
+    s().setDraft('');
+    const blank = previewSegments(s())!;
+    expect(blank.find((x) => x.tag === 'url')?.args).toEqual(['<url>']);
+    expect(blank.filter((x) => x.tag !== 'url')).toEqual(preview.filter((x) => x.tag !== 'url'));
+  });
+
+  it('a direct link shows its hash name first, then the typed name', async () => {
+    const { s, only } = await setup();
+    s().addFromText('https://cdn.example/hls/master.m3u8?t=1');
+    await settle();
+    expect(only().status).toBe('awaiting-name');
+    expect(flatten(only().segments!).some((a) => /-[0-9a-f]{8}\.%\(ext\)s$/.test(a))).toBe(true);
+    s().nameTask(only().id, 'Glass Half');
+    expect(flatten(only().segments!)).toContain('Glass Half.%(ext)s');
   });
 
   it('cancel ignores finished tasks', async () => {

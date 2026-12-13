@@ -107,6 +107,8 @@ export type TaskEvent =
   | { type: 'seen'; past: PastDownload }
   /** The user chose to download again: back to where `seen` found it. */
   | { type: 'seen-again' }
+  /** The args the pool holds for a task not yet spawned; `start` replaces them with what was spawned. */
+  | { type: 'planned'; segments: Segment[] }
   | { type: 'start'; segments: Segment[]; at: number }
   | { type: 'stage'; stage: Stage }
   | { type: 'progress' }
@@ -222,6 +224,7 @@ export function metaFromDownload(m: DownloadMeta): MetaFields {
 }
 
 const FINISHED: ReadonlySet<TaskStatus> = new Set(['done', 'failed', 'cancelled']);
+const UNSPAWNED: ReadonlySet<TaskStatus> = new Set(['queued', 'awaiting-name', 'awaiting-format', 'awaiting-dup']);
 
 const nodeOf = (s: Stage): Node => (s.kind === 'starting' ? 'start' : s.kind === 'download' ? s.stream : 'pp');
 
@@ -340,6 +343,8 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
         : { ...t, status: 'done', incomplete: t.gap.reason, gap: null, finishedAt: ev.at };
     case 'settled':
       return FINISHED.has(t.status) ? t : settle(t, ev.settled, ev.at);
+    case 'planned':
+      return UNSPAWNED.has(t.status) ?{ ...t, segments: ev.segments } : t;
     case 'start':
       return t.status === 'queued'
         ? { ...t, status: 'running', stage: { kind: 'starting' }, segments: ev.segments, startedAt: ev.at }

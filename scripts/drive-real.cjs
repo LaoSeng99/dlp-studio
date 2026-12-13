@@ -440,7 +440,72 @@ async function m3u8(page) {
   fs.writeFileSync(path.join(OUT, 'm3u8-report.json'), JSON.stringify({ outDir, report, leftover: left }, null, 2));
 }
 
-const COMMANDS = { setup, update, pick, paste, m3u8, shot: (page) => shot(page, process.argv[3] || 'shot') };
+/** Step 7: a card's command sheet in WebView2; both copy buttons go through the OS clipboard and the copies run in PowerShell. */
+async function cmd(page) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-cmd-'));
+  const www = path.join(tmp, 'www');
+  const outDir = path.join(tmp, 'out');
+  fs.mkdirSync(outDir, { recursive: true });
+  makeHls(path.join(www, 'cmd'), 'testsrc2', 8);
+  const server = await serveHls(www);
+  const url = `http://127.0.0.1:${server.address().port}/cmd/master.m3u8?t=secret`;
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const clip = pwsh('Get-Clipboard -Raw');
+  const original = await st((s) => s.settings.videoDir);
+  const copyFrom = async (sheet, tool) => {
+    pwsh('Set-Clipboard -Value x');
+    await sheet.getByRole('button', { name: `复制 ${tool} 命令` }).click();
+    await page.waitForTimeout(300);
+    return pwsh('Get-Clipboard -Raw').replace(/\r?\n$/, '');
+  };
+  try {
+    await st((s, d) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: d, queuePresetId: 'video-compat' }); }, outDir);
+    await st((s, u) => s.addFromText(u), url);
+    await page.getByRole('dialog', { name: '给这个文件起个名字' }).getByRole('button', { name: '用默认名' }).click();
+    const id = await st((s) => s.order[s.order.length - 1]);
+    for (let i = 0; i < 400; i++) {
+      const status = await st((s, x) => s.tasks[x]?.status, id);
+      if (status === 'done' || status === 'failed') break;
+      await page.waitForTimeout(150);
+    }
+    const t = await st((s, x) => s.tasks[x], id);
+    log('task', t.status, 'tools:', t.toolRuns.map((r) => r.tool).join('+') || '-');
+
+    await page.locator(`article[data-id="${id}"]`).getByRole('button', { name: '命令' }).click();
+    const sheet = page.getByRole('region', { name: '命令' });
+    await sheet.waitFor();
+    await page.waitForTimeout(500);
+    await shot(page, 'cmd-task');
+    const shown = await sheet.locator('b').allTextContents();
+    log('blocks:', shown.join(', '), '| token visible:', await sheet.getByText('secret').count());
+
+    const dl = await copyFrom(sheet, 'yt-dlp');
+    log('copied yt-dlp:', dl.slice(0, 90), '…');
+    // Async: the HLS server lives in this process, and a sync child would block it.
+    const sim = await new Promise((resolve, reject) =>
+      require('child_process').execFile('pwsh', ['-NoProfile', '-Command', `${dl} --simulate --print filename; exit $LASTEXITCODE`], { encoding: 'utf8' },
+        (e, out, err) => (e ? reject(new Error(`${e.message}\n${err}`)) : resolve(out.trim()))));
+    log('ran it with --simulate:', sim);
+    if (t.toolRuns.some((r) => r.tool === 'ffprobe')) {
+      const probeCopy = await copyFrom(sheet, 'ffprobe');
+      log('copied ffprobe:', probeCopy);
+      log('ran it:', pwsh(`${probeCopy}; exit $LASTEXITCODE`).replace(/\s+/g, ' ').trim());
+    }
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('main').getByRole('button', { name: '命令', exact: true }).first().click();
+    await page.waitForTimeout(500);
+    await shot(page, 'cmd-queue');
+    await page.keyboard.press('Escape');
+  } finally {
+    await st((s, d) => s.updateSettings({ videoDir: d }), original);
+    pwsh(clip ? `Set-Clipboard -Value @'\n${clip.replace(/\r?\n$/, '')}\n'@` : 'Set-Clipboard -Value $null');
+    server.close();
+    log('restored videoDir and clipboard; files left in', tmp);
+  }
+}
+
+const COMMANDS = { setup, update, pick, paste, m3u8, cmd, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];

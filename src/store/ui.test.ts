@@ -32,6 +32,19 @@ describe('pickFolder', () => {
   });
 });
 
+describe('sheet', () => {
+  it('opens, closes, and closes when the view changes', () => {
+    const { s } = setup();
+    s().openSheet({ kind: 'task', id: 't1' });
+    expect(s().sheet).toEqual({ kind: 'task', id: 't1' });
+    s().closeSheet();
+    expect(s().sheet).toBeNull();
+    s().openSheet({ kind: 'queue' });
+    s().setView('history');
+    expect(s().sheet).toBeNull();
+  });
+});
+
 describe('anchor', () => {
   it('setView carries it, a plain setView drops it, clearAnchor clears it', () => {
     const { s } = setup();

@@ -1,4 +1,5 @@
 import { buildArgs } from '../../core/args/build';
+import { URL_PLACEHOLDER } from '../../core/args/display';
 import { BUILTIN_PRESETS, DEFAULT_PRESET_ID } from '../../core/args/presets';
 import type { Job, Paths, Preset, Segment } from '../../core/args/types';
 import { fromJson } from '../../core/meta';
@@ -9,7 +10,9 @@ import { judge, needsVerify, parseProbe, probeArgs, repairArgs, repairTmp } from
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
 import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, sanitizeName, urlHash8, urlKey } from '../../core/urls';
 import type { SourceQuery } from '../../platform/sql/repos';
+import type { Settings } from '../../core/settings';
 import type { PastDownload } from '../../shared/history';
+import type { AppPaths } from '../../shared/paths';
 import { runEffects } from '../effects';
 import { errText, type Slice } from '../types';
 
@@ -91,12 +94,45 @@ interface JobCtx {
   autoSkip: boolean;
 }
 
+/** What a paste of `url` builds; the command preview calls it too, so both show the same args. */
+function jobCtxFor(url: string, settings: Settings, paths: AppPaths): { ctx: JobCtx; kind: 'video' | 'music'; direct: boolean } {
+  const preset = presetFor(settings.queuePresetId);
+  const { pickFirst, autoSkipFragments: autoSkip } = settings;
+  const kind = preset.base.startsWith('music') ? 'music' : 'video';
+  const argPaths: Paths = {
+    bin: paths.bin,
+    cache: paths.cache,
+    outputDir: kind === 'music' ? settings.musicDir : settings.videoDir,
+    archivesDir: paths.archives,
+  };
+  const direct = isDirectUrl(url);
+  // A direct link is held until named; the hash keeps it apart from every other master.m3u8 meanwhile.
+  const job: SingleJob = { kind: 'single', url, skipMissing: autoSkip, ...(direct ? { output: { hash: urlHash8(url) } } : {}) };
+  return { ctx: { job, preset, paths: argPaths, pickFirst, autoSkip }, kind, direct };
+}
+
+const segmentsOf = (c: JobCtx) => buildArgs(c.job, c.preset, c.paths);
+
+const PLACEHOLDER_URL = 'https://example.invalid/';
+
+/** The queue's "命令" sheet: the first link in the URL box, or `<url>` when there is none. Null before boot. */
+export function previewSegments(a: { paths: AppPaths | null; settings: Settings; draftUrl: string }): Segment[] | null {
+  if (!a.paths) return null;
+  const url = extractUrls(a.draftUrl).urls[0];
+  const segments = segmentsOf(jobCtxFor(url ?? PLACEHOLDER_URL, a.settings, a.paths).ctx);
+  return url ? segments : segments.map((s) => (s.tag === 'url' ? { ...s, args: [URL_PLACEHOLDER] } : s));
+}
+
 export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools, progress }) => {
   let seq = 0;
   /** Task ids whose prefetch is still in the prefetch pool, queued or running. */
   const prefetchLive = new Set<string>();
   const jobs = new Map<string, JobCtx>();
-  const segmentsOf = (c: JobCtx) => buildArgs(c.job, c.preset, c.paths);
+  /** Every change to the pool's args goes through here, so the card's command sheet shows the same array. */
+  const plan = (id: string, segments: Segment[]) => {
+    pools.download.update(id, segments);
+    dispatch(id, { type: 'planned', segments });
+  };
 
   const dispatch = (id: string, ev: TaskEvent): void => {
     const t = get().tasks[id];
@@ -328,6 +364,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
         else dispatch(id, { type: 'settled', settled: r, at: Date.now() });
       },
     }, { held });
+    dispatch(id, { type: 'planned', segments });
   };
 
   return {
@@ -343,7 +380,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       if (t?.status !== 'awaiting-name' || !c) return;
       const name = sanitizeName(raw) || null;
       c.job = { ...c.job, output: name ? { name } : { hash: urlHash8(t.url) }, live: !!t.meta.isLive };
-      pools.download.update(id, segmentsOf(c));
+      plan(id, segmentsOf(c));
       const then = c.pickFirst ? 'awaiting-format' : 'queued';
       set({ naming: get().naming.filter((x) => x !== id) });
       dispatch(id, { type: 'named', name, then });
@@ -426,7 +463,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       const c = jobs.get(id);
       if (get().tasks[id]?.status !== 'awaiting-dup' || !c) return;
       c.job = { ...c.job, forceOverwrites: true };
-      pools.download.update(id, segmentsOf(c));
+      plan(id, segmentsOf(c));
       set({ seenQueue: get().seenQueue.filter((x) => x !== id) });
       dispatch(id, { type: 'seen-again' });
       admit(id);
@@ -462,15 +499,6 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     addFromText(text) {
       const { paths, settings } = get();
       if (!paths) throw new Error('the app has not booted yet');
-      const preset = presetFor(settings.queuePresetId);
-      const { pickFirst, autoSkipFragments: autoSkip } = settings;
-      const kind = preset.base.startsWith('music') ? 'music' : 'video';
-      const argPaths: Paths = {
-        bin: paths.bin,
-        cache: paths.cache,
-        outputDir: kind === 'music' ? settings.musicDir : settings.videoDir,
-        archivesDir: paths.archives,
-      };
       const { urls } = extractUrls(text);
       if (urls.length === 0) {
         if (text.trim()) get().showToast(NO_URL_TOAST);
@@ -485,10 +513,8 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
           continue;
         }
         const id = `t${++seq}`;
-        const direct = isDirectUrl(url);
-        // A direct link is held until named; the hash keeps it apart from every other master.m3u8 meanwhile.
-        const job: SingleJob = { kind: 'single', url, skipMissing: autoSkip, ...(direct ? { output: { hash: urlHash8(url) } } : {}) };
-        const ctx: JobCtx = { job, preset, paths: argPaths, pickFirst, autoSkip };
+        const { ctx, kind, direct } = jobCtxFor(url, settings, paths);
+        const { preset, pickFirst, autoSkip, paths: argPaths } = ctx;
         jobs.set(id, ctx);
         const segments = segmentsOf(ctx);
         const planArgs = planArgsOf(segments);

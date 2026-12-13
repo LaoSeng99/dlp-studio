@@ -2,7 +2,13 @@ import { type Slice, errText } from '../types';
 
 export const TOAST_MS = 1700;
 
+/** The bottom command sheet: the next paste's command, or one task's commands. */
+export type Sheet = { kind: 'queue' } | { kind: 'task'; id: string };
+
 export interface UiSlice {
+  sheet: Sheet | null;
+  openSheet(s: Sheet): void;
+  closeSheet(): void;
   toast: { id: number; text: string } | null;
   showToast(text: string): void;
   /** Null when the user cancels or the dialog fails; a failure also shows a toast. */
@@ -13,6 +19,9 @@ export const createUiSlice: Slice<UiSlice> = (set, get, { platform }) => {
   let seq = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   return {
+    sheet: null,
+    openSheet: (sheet) => set({ sheet }),
+    closeSheet: () => set({ sheet: null }),
     toast: null,
     showToast(text) {
       const id = ++seq;

@@ -80,7 +80,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
       });
       return inflight;
     },
-    setView: (view, anchor) => set({ view, anchor: anchor ?? null }),
+    setView: (view, anchor) => set({ view, anchor: anchor ?? null, sheet: null }),
     clearAnchor: () => set({ anchor: null }),
     minimize: () => platform.win.minimize(),
     toggleMaximize: () => platform.win.toggleMaximize(),

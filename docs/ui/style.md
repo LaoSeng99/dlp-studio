@@ -32,7 +32,7 @@ round3 定稿的方案（`docs/ui/round3/`）已经合并进 `hybrid.html`：A3 
 
 颜色变量新增 `--warn`（黄色），只用于「有问题但不算失败」：自动重试中、文件不完整。红色 `--err` 仍然只用于失败。
 
-命令预览统一分段上色：隔离参数用虚线框，预设用强调色，列表专属用绿色，链接用紫色。分段数据来自 `src/core/args/build.ts` 的 `Segment.tag`。
+命令预览统一分段上色：隔离参数用虚线框，预设用强调色，列表专属用绿色，链接用紫色（`--cmd-url`，三套皮肤相同）。分段数据来自 `src/core/args/build.ts` 的 `Segment.tag`。单个任务的命令从卡片底部的 `</>` 打开，按执行顺序竖排 yt-dlp、ffprobe、ffmpeg，每条一个复制按钮（round7 C1）。
 
 ## 3. 动画清单
 

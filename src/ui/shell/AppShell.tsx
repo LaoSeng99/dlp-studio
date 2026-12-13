@@ -4,6 +4,7 @@ import { useActions, useApp } from '../../store/context';
 import { Enter } from '../motion/Enter';
 import s from './AppShell.module.css';
 import { Backdrop } from './Backdrop';
+import { CommandSheet } from './CommandSheet';
 import { Nav } from './Nav';
 import { PageHost } from './PageHost';
 import { TitleBar } from './TitleBar';
@@ -35,6 +36,7 @@ export function AppShell() {
           {boot === 'ready' && <PageHost />}
           {boot === 'error' && <BootError />}
         </div>
+        {boot === 'ready' && <CommandSheet />}
         <Toast />
       </div>
     </MotionConfig>

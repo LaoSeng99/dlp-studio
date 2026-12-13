@@ -355,12 +355,15 @@ function Foot({ t }: { t: Task }) {
       <Icon name="x" />
     </button>
   );
+  // round7 C1: left of the cancel button, or last on a finished card.
+  const cmd = t.segments ? <CmdButton id={t.id} /> : null;
   switch (t.status) {
     case 'awaiting-name':
       return (
         <>
           <NamingPlace id={t.id} />
           <span className={s.sp} />
+          {cmd}
           {x}
         </>
       );
@@ -369,6 +372,7 @@ function Foot({ t }: { t: Task }) {
         <>
           <span>等待空位</span>
           <span className={s.sp} />
+          {cmd}
           {x}
         </>
       );
@@ -377,6 +381,7 @@ function Foot({ t }: { t: Task }) {
         <>
           <span>{t.meta.state === 'pending' ? '正在读取可用规格…' : ''}</span>
           <span className={s.sp} />
+          {cmd}
           {x}
         </>
       );
@@ -387,6 +392,7 @@ function Foot({ t }: { t: Task }) {
             <span>录制中</span>
             <span className={s.sp} />
             <StopLive id={t.id} />
+            {cmd}
             {x}
           </>
         );
@@ -395,11 +401,20 @@ function Foot({ t }: { t: Task }) {
         <>
           <RunningFoot t={t} />
           <span className={s.sp} />
+          {cmd}
           {x}
         </>
       );
     case 'done':
-      if (t.incomplete) return <span className={s.w}>{t.incomplete}，播放时会跳一下</span>;
+      if (t.incomplete) {
+        return (
+          <>
+            <span className={s.w}>{t.incomplete}，播放时会跳一下</span>
+            <span className={s.sp} />
+            {cmd}
+          </>
+        );
+      }
       // Wired in step 8, when the platform gets a shell API.
       return (
         <>
@@ -411,6 +426,8 @@ function Foot({ t }: { t: Task }) {
             <Icon name="folder" />
             位置
           </Button>
+          <span className={s.sp} />
+          {cmd}
         </>
       );
     case 'awaiting-dup':
@@ -418,13 +435,20 @@ function Foot({ t }: { t: Task }) {
         <>
           <span>等你决定</span>
           <span className={s.sp} />
+          {cmd}
           {x}
         </>
       );
     case 'awaiting-gap': {
       const reason = t.gap?.reason ?? '';
-      if (t.gap?.broken) return <span className={s.w}>{reason}</span>;
-      return <span className={s.w}>{t.gapRound > 0 ? `补了 ${t.gapRound} 次还${reason}，可能这段已经没了` : `${reason}，已经重试过 3 次`}</span>;
+      const text = t.gap?.broken ? reason : t.gapRound > 0 ? `补了 ${t.gapRound} 次还${reason}，可能这段已经没了` : `${reason}，已经重试过 3 次`;
+      return (
+        <>
+          <span className={s.w}>{text}</span>
+          <span className={s.sp} />
+          {cmd}
+        </>
+      );
     }
     case 'waiting-retry': {
       const frag = t.autoRetry?.fragment;
@@ -435,6 +459,7 @@ function Foot({ t }: { t: Task }) {
           <Countdown at={t.autoRetry?.at ?? null} /> 后接着下
           </span>
           <span className={s.sp} />
+          {cmd}
           {x}
         </>
       );
@@ -449,11 +474,21 @@ function Foot({ t }: { t: Task }) {
               重试
             </Button>
           )}
+          {cmd}
         </>
       );
     default:
       return null;
   }
+}
+
+function CmdButton({ id }: { id: string }) {
+  const { openSheet } = useActions();
+  return (
+    <button type="button" className={s.cb} aria-label="命令" title="命令" onClick={() => openSheet({ kind: 'task', id })}>
+      <Icon name="code" />
+    </button>
+  );
 }
 
 /** The name window covers the cards, so the card only says where it stands in line (round5 K1). */
