@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useEffect, useState } from 'react';
+import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import { maskQuery } from '../../../core/args/display';
 import { fmtClock, fmtSize, fmtSpeed } from '../../../core/fmt';
 import { cardSubtitle, nodeLabel, presetShort, queuePosition } from '../../../core/queue';
@@ -12,7 +12,11 @@ import s from './TaskCard.module.css';
 
 /** Re-renders only when this task's object changes; progress lives in the leaves below (components.md §3.3). */
 export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
-  const t = useApp((a) => a.tasks[id]);
+  const live = useApp((a) => a.tasks[id]);
+  // A removed task is gone from the store before its exit animation ends; keep showing the last state.
+  const last = useRef(live);
+  if (live) last.current = live;
+  const t = live ?? last.current;
   if (!t) return null;
   const warn = t.status === 'waiting-retry' || t.status === 'awaiting-gap' || (t.status === 'done' && !!t.incomplete);
   const tone = t.status === 'failed' ? s.errc : warn ? s.warnc : '';

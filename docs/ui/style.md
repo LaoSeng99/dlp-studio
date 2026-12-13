@@ -83,7 +83,7 @@ round3 定稿的方案（`docs/ui/round3/`）已经合并进 `hybrid.html`：A3 
 
 - FLIP（First, Last, Invert, Play）：先记下旧位置，DOM 更新后再从旧位置用 transform 移回新位置。在 React 里要成立，列表项必须用稳定的 `key`（任务 id）。不然 React 会换掉节点，动画就挂不上去。这一点和 mock 的 `patch()` 原地更新节点是同一个道理。
 - 被移除的元素已经不在 React 树里了。滑出动画用 Motion 的 `AnimatePresence`，它会等退出动画播完再删除元素（ADR-0006），代替 mock 里的影子元素 `ghostOut()`。
-- Motion 的 `layout` 不能按移动距离决定时长，所以卡片换区和补位实装时固定为 320ms `std`。上表的 240–420ms 是 mock 的手写 FLIP。
+- Motion 的 `layout` 不能按移动距离决定时长，所以卡片换区和补位实装时固定为 320ms `std`。上表的 240–420ms 是 mock 的手写 FLIP。实现方式见 `components.md` §2.3。
 - 进度每秒会更新很多次。只更新数字和宽度，不能让整张卡片重新挂载，否则入场动画会反复触发。
 - 不要用 `scrollIntoView`。窗口的上层容器都是 `overflow:hidden`，它会连这些容器一起滚，把标题栏挤出窗口。要滚就直接设置那个页面自己的滚动容器的 `scrollTop`（mock 里导航「组件」跳到设置页就是这么做的）。
 - 链接显示时用 `maskQuery()` 把查询参数的值缩成 `…`，悬停看全文，复制时复制全文。参数数组本身不变。

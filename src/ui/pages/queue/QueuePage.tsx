@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { queueSections } from '../../../core/queue';
 import type { AppState } from '../../../store';
@@ -6,6 +7,7 @@ import { useActions, useApp } from '../../../store/context';
 import { presetFor } from '../../../store/slices/queue';
 import { Icon } from '../../components/Icon';
 import { Enter } from '../../motion/Enter';
+import { CardSlot, SecSlot } from './CardSlot';
 import s from './QueuePage.module.css';
 import { NameModal } from './NameModal';
 import { QueueTop } from './QueueTop';
@@ -24,6 +26,9 @@ export function QueuePage() {
   const empty = useApp((a) => a.order.length === 0);
   const hasSeen = useApp((a) => a.seenQueue.length > 0);
   const { addFromText } = useActions();
+  // The grid outlives the last card until its exit has played, then the empty state takes over.
+  const [showGrid, setShowGrid] = useState(!empty);
+  if (!empty && !showGrid) setShowGrid(true);
 
   // Reads the paste event, not the clipboard API: nothing is read until the user presses Ctrl+V (components.md §4).
   useEffect(() => {
@@ -43,7 +48,7 @@ export function QueuePage() {
       <Enter i={0}>
         <QueueTop />
       </Enter>
-      {empty ? <EmptyQueue /> : <QueueGrid />}
+      {showGrid ? <QueueGrid onDrained={() => setShowGrid(false)} /> : <EmptyQueue />}
       {/* Seen-before is asked first; a direct link is named only after the user downloads it again. */}
       {hasSeen ? <SeenModal /> : <NameModal />}
       <ReplaceUrlModal />
@@ -51,35 +56,49 @@ export function QueuePage() {
   );
 }
 
-function QueueGrid() {
+function QueueGrid({ onDrained }: { onDrained: () => void }) {
   const active = useApp(useShallow(selectActive));
   const finished = useApp(useShallow(selectFinished));
   const { clearFinished } = useActions();
+  const ids = [...active, ...finished];
+  // Fill-in waits for the exit only when a card left in this render (style.md §3).
+  const prev = useRef(ids);
+  const afterExit = prev.current.some((id) => !ids.includes(id));
+  useEffect(() => {
+    prev.current = ids;
+  });
+  // One flat child array: two .map() arrays are reconciled apart, so a card changing section would remount.
   return (
     <div className={s.scroll}>
       <Enter i={1} className={s.grid}>
-        <div className={s.sec}>
-          进行中<small>{active.length}</small>
-          <span className={s.r}>
-            <Slots />
-          </span>
-        </div>
-        {active.map((id) => (
-          <TaskCard key={id} id={id} />
-        ))}
-        <div className={s.sec}>
-          已结束<small>{finished.length}</small>
-          {finished.length > 0 && (
+        <AnimatePresence mode="popLayout" initial={false} onExitComplete={() => ids.length === 0 && onDrained()}>
+          <SecSlot key="sec-active" afterExit={afterExit} className={s.sec}>
+            进行中<small>{active.length}</small>
             <span className={s.r}>
-              <button type="button" className={s.link} onClick={clearFinished}>
-                清除已完成
-              </button>
+              <Slots />
             </span>
-          )}
-        </div>
-        {finished.map((id) => (
-          <TaskCard key={id} id={id} />
-        ))}
+          </SecSlot>
+          {active.map((id) => (
+            <CardSlot key={id} afterExit={afterExit}>
+              <TaskCard id={id} />
+            </CardSlot>
+          ))}
+          <SecSlot key="sec-finished" afterExit={afterExit} className={s.sec}>
+            已结束<small>{finished.length}</small>
+            {finished.length > 0 && (
+              <span className={s.r}>
+                <button type="button" className={s.link} onClick={clearFinished}>
+                  清除已完成
+                </button>
+              </span>
+            )}
+          </SecSlot>
+          {finished.map((id) => (
+            <CardSlot key={id} afterExit={afterExit}>
+              <TaskCard id={id} />
+            </CardSlot>
+          ))}
+        </AnimatePresence>
       </Enter>
     </div>
   );

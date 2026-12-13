@@ -1,3 +1,4 @@
+import { MotionConfig } from 'motion/react';
 import { useEffect, useLayoutEffect } from 'react';
 import { useActions, useApp } from '../../store/context';
 import { Enter } from '../motion/Enter';
@@ -25,16 +26,18 @@ export function AppShell() {
   }, [boot, reveal]);
 
   return (
-    <div className={s.win}>
-      <Backdrop />
-      <TitleBar />
-      <div className={s.body}>
-        {boot !== 'booting' && view !== 'setup' && <Nav />}
-        {boot === 'ready' && <PageHost />}
-        {boot === 'error' && <BootError />}
+    <MotionConfig reducedMotion="user">
+      <div className={s.win}>
+        <Backdrop />
+        <TitleBar />
+        <div className={s.body}>
+          {boot !== 'booting' && view !== 'setup' && <Nav />}
+          {boot === 'ready' && <PageHost />}
+          {boot === 'error' && <BootError />}
+        </div>
+        <Toast />
       </div>
-      <Toast />
-    </div>
+    </MotionConfig>
   );
 }
 

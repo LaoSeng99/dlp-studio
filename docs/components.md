@@ -96,8 +96,15 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 ### 2.3 队列页的动画做法
 
 - **一个网格放两个分区。** 分区标题作为网格子项，设 `grid-column:1/-1`。卡片从「进行中」到「已结束」只是同一父节点下换位置，`layout` 直接做 FLIP，`rise` 不会重播。
-- **移除**用 `AnimatePresence mode="popLayout"`，退出 `{opacity:0, x:40}`，180ms ease-in。补位延迟 140ms，只在 `layoutCause==='remove'` 时加。这个字段和删除写在同一次 `setState` 里。
-- **Motion `layout` 不支持按距离定时长。** 固定为 320ms `std`，style.md 要补一句说明。
+  - 网格的子元素必须是**一个**数组（标题、active、标题、finished）。写成两个 `.map()` 的话，React 会分开比对两个子数组，卡片换区时就会被重新挂载。
+- **两层**：外层 `CardSlot`（`motion.div`）负责入场、退出和 `layout`，内层 `.card` 负责 hover 的位移。分区标题是 `SecSlot`（`layout="position"`）。
+- **移除**用 `AnimatePresence mode="popLayout" initial={false}`，退出 `{opacity:0, x:40}`，180ms ease-in。`.grid` 要设 `position:relative`，popLayout 按它来定位退出中的卡片。退出中的卡片加 `inert` 和 `pointer-events:none`。
+- **补位延迟 140ms** 由 `QueueGrid` 自己判断：和上一轮渲染比，可见的 id 少了任意一个，这一轮的 layout 就加延迟。这样 `cancel`、`finishCancel`、`clearFinished` 以及被 `queueSections` 过滤掉的状态都能覆盖到，store 不用加只给动画用的字段。
+- **任务已经从 store 删掉、卡片还在退出时**，`TaskCard` 显示它最后一次的状态。最后一张卡片退出时，网格会先保留着，等退出动画播完才换成空状态。
+- **Motion `layout` 不支持按距离定时长。** 固定为 320ms `std`（style.md §5）。
+- 减少动画：`AppShell` 包了 `MotionConfig reducedMotion="user"`。入场只留 150ms 的透明度变化。
+- 已知限制：一张卡片自己变高时（比如出现 `acts` 行），`QueueGrid` 不会重渲染，所以下一行的卡片会直接跳过去，没有动画。
+- 验证：`e2e/visual/motion.spec.ts` 用假时钟定格画面，断言补位的延迟、换区不重新挂载，以及 reduce 模式下没有位移。定格的画面和对照图拼在一起输出到 `e2e/visual/out/motion-*-side.png`。注意 `playwright.config.ts` 全局开了 `reducedMotion: 'reduce'`，动画相关的 spec 要自己改回 `no-preference`。
 
 ### 2.4 列表（v-lists）
 
@@ -514,7 +521,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 3. fake 补全：-J 夹具、两种下载脚本、错误场景。V。
 4. queue 切片编排、effects、history 仓储的 insert。V：粘贴到完成再到历史。预取失败时下载照样成功。取消时连带取消预取。重复粘贴会提示。改并发数立刻生效。
 5. 静态卡片、QueueTop、SubBar、Ctrl+V。F：对照 `queue-dark.png`、`queue-warm.png`。
-6. 动画：一个网格两个分区、退出、补位、卡片两层结构。F：冻结帧对照 `motion-cancel.png`、`motion-done.png`，再加一张 reduce 模式的截图。
+6. 动画：一个网格两个分区、退出、补位、卡片两层结构。F：冻结帧对照 `motion-cancel.png`、`motion-done.png`，再加一张 reduce 模式的截图。（已完成，见 §2.3）
 7. CommandSheet 和队列的命令预览。F。
 8. 完成后的动作：打开、在文件夹中显示、通知、导航徽章。T。
 9. 关窗：没完成的任务写进历史，状态 `interrupted`，然后 cancelAll、destroy。确认框放到阶段 7。V、T。
