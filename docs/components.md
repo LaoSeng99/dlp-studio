@@ -232,6 +232,7 @@ interface ProgressSnap { percent: number|null; downloaded: number|null; total: n
 4. 开了预取，或者开了「先选规格」时，往预取池 enqueue `${id}:prefetch`。exit 时用 `meta.fromJson` 解析 stdout，dispatch `meta`，解析失败 dispatch `meta-failed`。
    - 「先选规格」的任务强制预取，即使预取开关是关的。预取不带预设的 `-f`（`anyFormat`），所以丢掉 `-J` 给的大小，也不 dispatch `formats`，因为它们描述的是 yt-dlp 的默认选择，不是这次下载。
    - 预取失败时，「先选规格」的任务 dispatch `use-preset`（awaiting-format 变 queued，choice 仍是 null），然后 `release`，并 toast「没能读取可选规格，已按预设「…」下载」（§7.2）。
+   - 直链（`isDirectUrl`，按 URL 扩展名判断）进入 `awaiting-name`，下载 held 入池，`-o` 先带 `urlHash8`。命名窗口照 round5 K1 一次问一个（`naming` 队列），关掉等于默认名「标题-hash8」。命名后按 `JobCtx` 重算参数，`pool.update` 再 `release`。Pool 的 `onStart` 收到的是实际 spawn 的参数，所以 `start` 事件记下的和 update 之后的一致
 5. 往下载池 enqueue `${id}`。`awaiting-format` 的任务用 `enqueue(task, { held: true })` 入队。不能 enqueue 之后再 `hold`，因为 enqueue 里会同步 pump，有空位时任务已经启动了。
    - `onStart`：dispatch `start`，带上这次的 segments。
    - `onEvent`：`core/taskEvents.ts` 的 `eventsOfLine` 把一行翻成 TaskEvent，`fakeScenarios.test.ts` 用的也是它。progress 和 ffmpeg-progress 写进 progressSink。stderr 里只有普通日志行进 `stderrTail`（保留最后 20 行），打在 stderr 上的进度行不进，否则每行进度都会换掉 Task 的引用。

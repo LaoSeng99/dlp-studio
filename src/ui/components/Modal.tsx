@@ -1,0 +1,39 @@
+import { type ReactNode, useEffect } from 'react';
+import { Icon } from './Icon';
+import s from './Modal.module.css';
+
+/** mock `.modal-bg .modal`. Esc, the close button and a click on the backdrop all call onClose. */
+export function Modal({ title, sub, width = 560, onClose, foot, children }: {
+  title: string;
+  sub?: string;
+  width?: number;
+  onClose(): void;
+  foot: ReactNode;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [onClose]);
+
+  return (
+    <div className={s.bg} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={s.modal} style={{ width }} role="dialog" aria-modal="true" aria-label={title}>
+        <div className={s.mh}>
+          <div>
+            <h3>{title}</h3>
+            {sub && <small>{sub}</small>}
+          </div>
+          <button type="button" className={s.cb} aria-label="关闭" onClick={onClose}>
+            <Icon name="x" />
+          </button>
+        </div>
+        <div className={s.mbody}>{children}</div>
+        <div className={s.mfoot}>{foot}</div>
+      </div>
+    </div>
+  );
+}

@@ -7,6 +7,7 @@ import { presetFor } from '../../../store/slices/queue';
 import { Icon } from '../../components/Icon';
 import { Enter } from '../../motion/Enter';
 import s from './QueuePage.module.css';
+import { NameModal } from './NameModal';
 import { QueueTop } from './QueueTop';
 import { TaskCard } from './TaskCard';
 
@@ -40,6 +41,7 @@ export function QueuePage() {
         <QueueTop />
       </Enter>
       {empty ? <EmptyQueue /> : <QueueGrid />}
+      <NameModal />
     </>
   );
 }

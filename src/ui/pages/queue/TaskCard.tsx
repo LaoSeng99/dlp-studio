@@ -93,6 +93,14 @@ function Thumb({ t }: { t: Task }) {
 
 function Corner({ t }: { t: Task }) {
   if (t.status === 'queued') return <QueueChip id={t.id} />;
+  if (t.status === 'awaiting-name') {
+    return (
+      <span className={s.q}>
+        <Icon name="edit" />
+        等你命名
+      </span>
+    );
+  }
   if (t.status === 'awaiting-format') {
     return (
       <span className={s.q}>
@@ -176,6 +184,14 @@ function Foot({ t }: { t: Task }) {
     </button>
   );
   switch (t.status) {
+    case 'awaiting-name':
+      return (
+        <>
+          <NamingPlace id={t.id} />
+          <span className={s.sp} />
+          {x}
+        </>
+      );
     case 'queued':
       return (
         <>
@@ -227,6 +243,12 @@ function Foot({ t }: { t: Task }) {
     default:
       return null;
   }
+}
+
+/** The name window covers the cards, so the card only says where it stands in line (round5 K1). */
+function NamingPlace({ id }: { id: string }) {
+  const first = useApp((a) => a.naming[0] === id);
+  return <span>{first ? '正在命名…' : '排在上一个之后命名'}</span>;
 }
 
 function RunningFoot({ t }: { t: Task }) {

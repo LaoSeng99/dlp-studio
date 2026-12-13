@@ -90,6 +90,55 @@ test('queue · pills and the preset menu both set queuePresetId', async ({ page 
   expect(errors).toEqual([]);
 });
 
+test('queue · a direct link asks for a name; Enter starts it with that name', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await page.evaluate(() =>
+    (window as any).__dlp.store.app.getState().addFromText('https://cdn.example/hls/01/master.m3u8?t=a\nhttps://cdn.example/hls/02/master.m3u8?t=b'),
+  );
+  const dialog = page.getByRole('dialog', { name: '给这个文件起个名字' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('还有 1 个直链等着命名')).toBeVisible();
+  await expect(page.locator('article[data-status="awaiting-name"]')).toHaveCount(2);
+  const box = dialog.getByRole('textbox', { name: '文件名' });
+  await expect(box).toBeFocused();
+  await box.fill('导演访谈');
+  await expect(dialog.getByText('视频\\导演访谈.mp4')).toBeVisible();
+  await expect(page).toHaveScreenshot('name-modal-dark.png', { animations: 'disabled' });
+
+  await box.press('Enter');
+  await expect(dialog.getByText('还有 1 个直链等着命名')).toBeHidden();
+  await expect(box).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  const outs = await page.evaluate(() => {
+    const st = (window as any).__dlp.store.app.getState();
+    return st.order.map((id: string) => st.tasks[id].outputName);
+  });
+  expect(outs).toEqual(['导演访谈', null]);
+  await expect(page.locator('article[data-status="awaiting-name"]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('queue · a clashing name warns; the cards say where they stand in line', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  const add = (u: string) => page.evaluate((x) => (window as any).__dlp.store.app.getState().addFromText(x), u);
+  await add('https://cdn.example/hls/01/master.m3u8');
+  const dialog = page.getByRole('dialog', { name: '给这个文件起个名字' });
+  await dialog.getByRole('textbox', { name: '文件名' }).fill('片头');
+  await dialog.getByRole('button', { name: '开始下载' }).click();
+
+  await add('https://cdn.example/hls/02/master.m3u8\nhttps://cdn.example/hls/03/master.m3u8');
+  await expect(dialog.getByText('还有 1 个直链等着命名')).toBeVisible();
+  await expect(page.getByText('正在命名…')).toHaveCount(1);
+  await expect(page.getByText('排在上一个之后命名')).toHaveCount(1);
+  await dialog.getByRole('textbox', { name: '文件名' }).fill('片头');
+  await expect(dialog.getByText('队列里已经有一个任务叫这个名字')).toBeVisible();
+  await dialog.getByRole('button', { name: '全部用默认名' }).click();
+  await expect(dialog).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('queue · clear finished drops done and failed cards, active ones stay', async ({ page }) => {
   const errors = await openApp(page, 'dark', 'queue', 'queue');
   const failed = page.locator('[data-id="members-only"]');

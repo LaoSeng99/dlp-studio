@@ -6,7 +6,7 @@ import type { Settled } from './runner/pool';
 import type { Node, StagePlan } from './stage';
 import { hostOf } from './urls';
 
-export type TaskStatus = 'queued' | 'awaiting-format' | 'running' | 'done' | 'failed' | 'cancelled';
+export type TaskStatus = 'awaiting-name' | 'queued' | 'awaiting-format' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export type Stage =
   | { kind: 'starting' }
@@ -49,6 +49,8 @@ export interface Task {
   requested: RequestedFormat[] | null;
   meta: TaskMeta;
   segments: Segment[] | null;
+  /** The name the user typed for a direct link; null means the title-hash8 default. */
+  outputName: string | null;
   files: string[];
   error: TaskError | null;
   stderrTail: string[];
@@ -73,6 +75,8 @@ export type TaskEvent =
   | { type: 'choose'; choice: FormatChoice; plan: StagePlan }
   /** Gives up picking and downloads with the preset, e.g. when the prefetch failed (components.md §7.2). */
   | { type: 'use-preset' }
+  /** A direct link got its name (null: the default). `then` is awaiting-format when the user picks formats first. */
+  | { type: 'named'; name: string | null; then: 'queued' | 'awaiting-format' }
   | { type: 'formats'; requested: RequestedFormat[]; plan: StagePlan }
   | { type: 'requeue' }
   | { type: 'settled'; settled: Settled; at: number };
@@ -86,6 +90,8 @@ export function createTask(i: {
   kind: 'video' | 'music';
   pickFirst: boolean;
   prefetch: boolean;
+  /** A direct link waits for its name before anything else. */
+  direct?: boolean;
   plan: StagePlan;
   now: number;
 }): Task {
@@ -96,12 +102,13 @@ export function createTask(i: {
     presetId: i.presetId,
     choice: null,
     kind: i.kind,
-    status: i.pickFirst ? 'awaiting-format' : 'queued',
+    status: i.direct ? 'awaiting-name' : i.pickFirst ? 'awaiting-format' : 'queued',
     stage: null,
     plan: i.plan,
     requested: null,
     meta: { state: i.prefetch || i.pickFirst ? 'pending' : 'off' },
     segments: null,
+    outputName: null,
     files: [],
     error: null,
     stderrTail: [],
@@ -179,6 +186,8 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       return t.status === 'queued' || t.status === 'awaiting-format'
         ? { ...t, choice: ev.choice, plan: ev.plan, status: 'queued' }
         : t;
+    case 'named':
+      return t.status === 'awaiting-name' ? { ...t, status: ev.then, outputName: ev.name } : t;
     case 'use-preset':
       return t.status === 'awaiting-format' ? { ...t, status: 'queued' } : t;
     case 'formats':

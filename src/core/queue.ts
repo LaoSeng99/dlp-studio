@@ -9,7 +9,7 @@ export interface QueueSections {
   finished: string[];
 }
 
-const ACTIVE_RANK: Partial<Record<TaskStatus, number>> = { running: 0, 'awaiting-format': 1, queued: 2 };
+const ACTIVE_RANK: Partial<Record<TaskStatus, number>> = { running: 0, 'awaiting-name': 1, 'awaiting-format': 1, queued: 2 };
 
 /** Active cards sort by status (mock render()), then by paste order; finished cards keep paste order. */
 export function queueSections(tasks: Record<string, Task>, order: string[]): QueueSections {
@@ -71,6 +71,27 @@ export function cardSubtitle(t: Task): string {
   const size = m.sizeBytes === undefined ? null : `${m.sizeApprox ? '约 ' : ''}${fmtSize(m.sizeBytes)}`;
   const dur = m.durationSec === undefined ? null : fmtClock(m.durationSec);
   return [t.host, dur, size].filter(Boolean).join(' · ');
+}
+
+/** The extension the preset ends with; null when yt-dlp keeps the source's (music-best). */
+export function extOfPreset(base: SceneId): string | null {
+  const a = SCENES[base].args;
+  const flag = (f: string) => (a.includes(f) ? a[a.indexOf(f) + 1] : null);
+  return flag('--merge-output-format') ?? flag('--recode-video') ?? flag('--audio-format');
+}
+
+/** What a direct link is called without a typed name: the title (or the URL's file stem) plus its hash. */
+export function defaultStem(t: Task, hash: string): string {
+  let stem = t.meta.title;
+  if (stem === undefined) {
+    try {
+      const last = decodeURIComponent(new URL(t.url).pathname.split('/').pop() ?? '');
+      stem = last.replace(/\.[^.]+$/, '') || t.host;
+    } catch {
+      stem = t.host;
+    }
+  }
+  return `${stem}-${hash}`;
 }
 
 const NODE_LABELS: Record<Exclude<Node, 'pp'>, string> = { start: '解析', video: '视频', audio: '音频', av: '下载', done: '完成' };

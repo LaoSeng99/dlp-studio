@@ -13,7 +13,8 @@ export type Settled =
 export interface PoolTask {
   id: string;
   segments: Segment[];
-  onStart?: () => void;
+  /** Gets the args actually spawned, which update() may have replaced since enqueue. */
+  onStart?: (segments: Segment[]) => void;
   onEvent?: (ev: RunEvent) => void;
   onSettled?: (r: Settled) => void;
 }
@@ -161,7 +162,7 @@ export class Pool {
   private start(e: Entry): void {
     const { task } = e;
     this.active.set(task.id, e);
-    task.onStart?.();
+    task.onStart?.(task.segments);
     let p: Promise<void>;
     try {
       p = this.run(task.id, task.segments, (ev) => this.forward(e, ev));

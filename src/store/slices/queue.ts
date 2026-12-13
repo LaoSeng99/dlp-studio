@@ -1,12 +1,12 @@
 import { buildArgs } from '../../core/args/build';
 import { BUILTIN_PRESETS, DEFAULT_PRESET_ID } from '../../core/args/presets';
-import type { Paths, Preset, Segment } from '../../core/args/types';
+import type { Job, Paths, Preset, Segment } from '../../core/args/types';
 import { fromJson } from '../../core/meta';
 import type { Settled } from '../../core/runner/pool';
 import { planStages } from '../../core/stage';
 import { createTask, reduceTask, type Task, type TaskEvent } from '../../core/task';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
-import { extractUrls, findDuplicate } from '../../core/urls';
+import { extractUrls, findDuplicate, isDirectUrl, sanitizeName, urlHash8 } from '../../core/urls';
 import { runEffects } from '../effects';
 import type { Slice } from '../types';
 
@@ -36,6 +36,11 @@ export interface QueueSlice {
   /** Runs a failed task again with the same args, so yt-dlp resumes its .part file. */
   retryTask(id: string): void;
   clearFinished(): void;
+  /** Direct links waiting for a name, in paste order; the name window shows the first. */
+  naming: string[];
+  /** Empty or unusable text means the title-hash8 default. Starts the task unless it waits for a format pick. */
+  nameTask(id: string, raw: string): void;
+  nameAllDefault(): void;
 }
 
 export const prefetchId = (id: string) => `${id}:prefetch`;
@@ -44,12 +49,23 @@ export const prefetchId = (id: string) => `${id}:prefetch`;
 export const presetFor = (id: string): Preset =>
   BUILTIN_PRESETS.find((p) => p.id === id) ?? BUILTIN_PRESETS.find((p) => p.id === DEFAULT_PRESET_ID)!;
 
-const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['queued', 'awaiting-format', 'running']);
+const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['awaiting-name', 'queued', 'awaiting-format', 'running']);
+
+type SingleJob = Extract<Job, { kind: 'single' }>;
+/** What a task's args are built from, kept so naming, skip mode and a new link can rebuild them. */
+interface JobCtx {
+  job: SingleJob;
+  preset: Preset;
+  paths: Paths;
+  pickFirst: boolean;
+}
 
 export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools, progress }) => {
   let seq = 0;
   /** Task ids whose prefetch is still in the prefetch pool, queued or running. */
   const prefetchLive = new Set<string>();
+  const jobs = new Map<string, JobCtx>();
+  const segmentsOf = (c: JobCtx) => buildArgs(c.job, c.preset, c.paths);
 
   const dispatch = (id: string, ev: TaskEvent): void => {
     const t = get().tasks[id];
@@ -65,6 +81,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
   const finishCancel = (id: string): void => {
     if (get().tasks[id]?.status !== 'cancelled' || prefetchLive.has(id)) return;
     const { [id]: _gone, ...tasks } = get().tasks;
+    jobs.delete(id);
     set({ tasks, order: get().order.filter((x) => x !== id) });
     get().showToast(CANCELLED_TOAST);
   };
@@ -116,7 +133,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     pools.download.enqueue({
       id,
       segments,
-      onStart: () => dispatch(id, { type: 'start', segments, at: Date.now() }),
+      onStart: (spawned) => dispatch(id, { type: 'start', segments: spawned, at: Date.now() }),
       onEvent: (ev) => {
         if (ev.type !== 'line') return;
         const t = get().tasks[id];
@@ -142,6 +159,24 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     tasks: {},
     order: [],
     draftUrl: '',
+    naming: [],
+
+    nameTask(id, raw) {
+      const t = get().tasks[id];
+      const c = jobs.get(id);
+      if (t?.status !== 'awaiting-name' || !c) return;
+      const name = sanitizeName(raw) || null;
+      c.job = { ...c.job, output: name ? { name } : { hash: urlHash8(t.url) }, live: !!t.meta.isLive };
+      pools.download.update(id, segmentsOf(c));
+      const then = c.pickFirst ? 'awaiting-format' : 'queued';
+      set({ naming: get().naming.filter((x) => x !== id) });
+      dispatch(id, { type: 'named', name, then });
+      if (then === 'queued') pools.download.release(id);
+    },
+
+    nameAllDefault() {
+      for (const id of get().naming) get().nameTask(id, '');
+    },
 
     setDraft: (draftUrl) => set({ draftUrl }),
 
@@ -161,6 +196,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       const { tasks, order } = get();
       const gone = new Set(order.filter((id) => tasks[id]?.status === 'done' || tasks[id]?.status === 'failed'));
       if (gone.size === 0) return;
+      for (const id of gone) jobs.delete(id);
       const kept = Object.fromEntries(Object.entries(tasks).filter(([id]) => !gone.has(id)));
       set({ tasks: kept, order: order.filter((id) => !gone.has(id)) });
     },
@@ -191,7 +227,12 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
           continue;
         }
         const id = `t${++seq}`;
-        const segments = buildArgs({ kind: 'single', url }, preset, argPaths);
+        const direct = isDirectUrl(url);
+        // A direct link is held until named; the hash keeps it apart from every other master.m3u8 meanwhile.
+        const job: SingleJob = { kind: 'single', url, ...(direct ? { output: { hash: urlHash8(url) } } : {}) };
+        const ctx: JobCtx = { job, preset, paths: argPaths, pickFirst };
+        jobs.set(id, ctx);
+        const segments = segmentsOf(ctx);
         const planArgs = planArgsOf(segments);
         const task = createTask({
           id,
@@ -200,13 +241,18 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
           kind,
           pickFirst,
           prefetch: settings.prefetch,
+          direct,
           plan: planStages(planArgs),
           now: Date.now(),
         });
-        set({ tasks: { ...get().tasks, [id]: task }, order: [...get().order, id] });
+        set({
+          tasks: { ...get().tasks, [id]: task },
+          order: [...get().order, id],
+          ...(direct ? { naming: [...get().naming, id] } : {}),
+        });
         // Picking first forces a prefetch even with prefetch off: the picker needs the format list.
         if (settings.prefetch || pickFirst) enqueuePrefetch(id, url, preset, argPaths, planArgs, pickFirst);
-        enqueueDownload(id, segments, planArgs, pickFirst);
+        enqueueDownload(id, segments, planArgs, direct || pickFirst);
         added++;
       }
       if (duplicate) get().showToast(DUPLICATE_TOAST);
@@ -216,7 +262,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     cancel(id) {
       const t = get().tasks[id];
       if (!t || !CANCELLABLE.has(t.status) || !get().order.includes(id)) return;
-      set({ order: get().order.filter((x) => x !== id) });
+      set({ order: get().order.filter((x) => x !== id), naming: get().naming.filter((x) => x !== id) });
       // Prefetch first: if it was only queued, it leaves synchronously and the download's settle can toast right away.
       pools.prefetch.cancel(prefetchId(id));
       pools.download.cancel(id);

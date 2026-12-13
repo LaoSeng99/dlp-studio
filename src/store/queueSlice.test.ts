@@ -236,6 +236,68 @@ describe('queue slice', () => {
     expect(s().draftUrl).toBe('https://example.com/v/ok');
   });
 
+  describe('direct links', () => {
+    const M1 = 'https://cdn.example/hls/01/master.m3u8?t=a';
+    const M2 = 'https://cdn.example/hls/02/master.m3u8?t=b';
+    const oArg = (args: string[]) => args[args.indexOf('-o') + 1];
+
+    it('wait for a name without starting; the prefetch still runs', async () => {
+      const { s, ran } = await setup();
+      s().addFromText(`${M1}\nhttps://example.com/v/ok`);
+      const [direct, normal] = s().order;
+      expect(s().naming).toEqual([direct]);
+      expect(s().tasks[direct].status).toBe('awaiting-name');
+      expect(ran()).toEqual([prefetchId(direct), prefetchId(normal), normal]);
+    });
+
+    it('a typed name becomes -o, sanitized, and the start event records those args', async () => {
+      const { s, run } = await setup();
+      s().addFromText(M1);
+      const [id] = s().order;
+      s().nameTask(id, '  导演访谈: 上 ');
+      expect(s().naming).toEqual([]);
+      expect(s().tasks[id]).toMatchObject({ status: 'running', outputName: '导演访谈_ 上' });
+      const spawned = run.mock.calls.find(([x]) => x === id)![1];
+      expect(oArg(spawned)).toBe('导演访谈_ 上.%(ext)s');
+      expect(flatten(s().tasks[id].segments!)).toEqual(spawned);
+    });
+
+    it('the default keeps title-hash8, so two master.m3u8 get different files', async () => {
+      const { s, run } = await setup();
+      s().addFromText(`${M1}\n${M2}`);
+      s().nameAllDefault();
+      const outs = s().order.map((id) => oArg(run.mock.calls.find(([x]) => x === id)![1]));
+      expect(outs[0]).toMatch(/^%\(title\)s-[0-9a-f]{8}\.%\(ext\)s$/);
+      expect(outs[0]).not.toBe(outs[1]);
+      expect(s().order.map((id) => s().tasks[id].outputName)).toEqual([null, null]);
+    });
+
+    it('a name that sanitizes to nothing falls back to the default', async () => {
+      const { s } = await setup();
+      s().addFromText(M1);
+      const [id] = s().order;
+      s().nameTask(id, ' ... ');
+      expect(s().tasks[id].outputName).toBeNull();
+    });
+
+    it('cancel drops a waiting task from the naming line', async () => {
+      const { s } = await setup();
+      s().addFromText(`${M1}\n${M2}`);
+      const [a, b] = s().order;
+      s().cancel(a);
+      expect(s().naming).toEqual([b]);
+    });
+
+    it('nameTask ignores a task that is not waiting for a name', async () => {
+      const { s, run } = await setup();
+      s().addFromText('https://example.com/v/ok');
+      const before = run.mock.calls.length;
+      s().nameTask(s().order[0], 'x');
+      expect(run.mock.calls.length).toBe(before);
+      expect(s().tasks[s().order[0]].outputName).toBeNull();
+    });
+  });
+
   describe('pick first', () => {
     it('holds the download, prefetches without -f, and keeps no size from that -J', async () => {
       const { s, only, run, ran } = await setup();
