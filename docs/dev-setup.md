@@ -62,6 +62,7 @@ npm run tauri dev                       # 另开一个终端跑下面的
 node scripts/drive-real.cjs setup       # 记录三张依赖卡的状态变化，最后点「开始使用」
 node scripts/drive-real.cjs update      # 跳到组件卡，检查更新，有新版就更新
 node scripts/drive-real.cjs pick        # 用系统对话框改视频目录，再改回原值
+node scripts/drive-real.cjs m3u8 [masters,named,gap,disguised,token,live]   # 本地生成的直链 HLS 场景，结果写 out/real/m3u8-report.json，全跑约 7 分钟
 node scripts/drive-real.cjs paste       # ffmpeg 生成测试片、本地限速服务，系统剪贴板 + 真 Ctrl+V 下载到临时目录，再恢复剪贴板和视频目录
 node scripts/drive-real.cjs shot <名字>  # 截一张图
 ```

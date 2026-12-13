@@ -195,7 +195,191 @@ async function paste(page) {
   }
 }
 
-const COMMANDS = { setup, update, pick, paste, shot: (page) => shot(page, process.argv[3] || 'shot') };
+const FFMPEG = path.join(process.env.LOCALAPPDATA, 'dlp-studio', 'bin', 'ffmpeg', 'ffmpeg.exe');
+const FFPROBE = path.join(path.dirname(FFMPEG), 'ffprobe.exe');
+const probe = (file) => JSON.parse(execFileSync(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration,format_name', '-of', 'json', file], { encoding: 'utf8' })).format;
+
+/** A VOD HLS from ffmpeg's test sources; `src` picks the pattern so two clips differ. */
+function makeHls(dir, src, sec) {
+  fs.mkdirSync(dir, { recursive: true });
+  execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', `${src}=size=640x360:rate=25:duration=${sec}`, '-f', 'lavfi', '-i', `sine=frequency=440:duration=${sec}`,
+    '-c:v', 'libx264', '-preset', 'veryfast', '-g', '50', '-c:a', 'aac', '-shortest',
+    '-f', 'hls', '-hls_time', '4', '-hls_playlist_type', 'vod', '-hls_segment_filename', path.join(dir, 'seg%03d.ts'), path.join(dir, 'master.m3u8')]);
+}
+
+/** disguised-hls.md: every segment gets a PNG in front and an image-CDN style name. */
+function disguise(dir) {
+  const png = path.join(dir, 'x.png');
+  execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=8x8', '-frames:v', '1', png]);
+  const head = fs.readFileSync(png);
+  let list = fs.readFileSync(path.join(dir, 'master.m3u8'), 'utf8');
+  for (const seg of fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
+    const name = seg.replace('.ts', '~tplv-origin.image');
+    fs.writeFileSync(path.join(dir, name), Buffer.concat([head, fs.readFileSync(path.join(dir, seg))]));
+    list = list.replace(seg, `${name}?x-expires=1&x-signature=abc`);
+  }
+  fs.writeFileSync(path.join(dir, 'master.m3u8'), list);
+}
+
+/** Static files, plus the scenario rules: /gap/seg001 is gone, /token/master.m3u8 wants t=new. */
+function serveHls(root) {
+  const http = require('http');
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/gap/seg001.ts') return res.writeHead(404).end();
+    // Only the playlist is signed here; a real CDN's new playlist would carry new segment tokens too.
+    if (u.pathname === '/token/master.m3u8' && u.searchParams.get('t') !== 'new') return res.writeHead(403).end();
+    const file = path.join(root, decodeURIComponent(u.pathname));
+    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end();
+    const type = file.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp2t';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+/** Local direct-link scenarios through the real window: names, a 404 segment, disguised segments, a 403 token, live stop. */
+async function m3u8(page) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-m3u8-'));
+  const www = path.join(tmp, 'www');
+  const outDir = path.join(tmp, 'out');
+  fs.mkdirSync(outDir, { recursive: true });
+  log('generating clips in', tmp);
+  makeHls(path.join(www, 'a'), 'testsrc2', 12);
+  makeHls(path.join(www, 'b'), 'smptebars', 8);
+  makeHls(path.join(www, 'named'), 'testsrc', 8);
+  makeHls(path.join(www, 'gap'), 'testsrc2', 12);
+  makeHls(path.join(www, 'disguised'), 'testsrc2', 12);
+  disguise(path.join(www, 'disguised'));
+  makeHls(path.join(www, 'token'), 'testsrc', 8);
+  const liveDir = path.join(www, 'live');
+  fs.mkdirSync(liveDir);
+  const { spawn } = require('child_process');
+  const liveGen = spawn(FFMPEG, ['-v', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-g', '50', '-c:a', 'aac', '-f', 'hls', '-hls_time', '2', '-hls_list_size', '6', '-hls_flags', 'delete_segments',
+    '-hls_segment_filename', path.join(liveDir, 'seg%05d.ts'), path.join(liveDir, 'master.m3u8')], { stdio: 'ignore' });
+  const server = await serveHls(www);
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const add = async (url) => {
+    await st((s, u) => s.addFromText(u), url);
+    return st((s) => s.order[s.order.length - 1]);
+  };
+  const task = (id) => st((s, i) => s.tasks[i], id);
+  const until = async (id, pred, ms = 120000) => {
+    const end = Date.now() + ms;
+    let last = '';
+    while (Date.now() < end) {
+      const t = await task(id);
+      const now = `${t?.status}/${t?.stage?.kind ?? '-'}`;
+      if (now !== last) { log(`  ${id} ${now}`); last = now; }
+      if (t && pred(t)) return t;
+      await page.waitForTimeout(150);
+    }
+    throw new Error(`timeout waiting on ${id}: ${last}`);
+  };
+  const finished = (t) => t.status === 'done' || t.status === 'failed';
+  const report = [];
+  const note = (name, t, extra = {}) => {
+    const file = t.files[t.files.length - 1];
+    const p = file && fs.existsSync(file) ? probe(file) : null;
+    const row = { name, status: t.status, error: t.error?.message ?? null, incomplete: t.incomplete, tools: t.toolRuns.map((r) => r.tool).join('+') || '-',
+      file: file ? path.basename(file) : null, probe: p ? `${p.format_name} ${Number(p.duration).toFixed(2)}s` : null, ...extra };
+    report.push(row);
+    log('RESULT', JSON.stringify(row));
+  };
+
+  const only = process.argv[3]?.split(',');
+  const want = (k) => !only || only.includes(k);
+  const original = await st((s) => s.settings.videoDir);
+  const delays = await page.evaluate(() => [...window.__dlp.retryDelays.ms]);
+  try {
+    await st((s, d) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: d, queuePresetId: 'video-compat' }); }, outDir);
+    await page.evaluate(() => { window.__dlp.retryDelays.ms = [1500, 1500, 1500]; });
+
+    if (want('masters')) {
+    log('1. two different master.m3u8, default names');
+    const a = await add(`${base}/a/master.m3u8`);
+    await page.getByRole('dialog', { name: '给这个文件起个名字' }).getByRole('button', { name: '用默认名' }).click();
+    const b = await add(`${base}/b/master.m3u8`);
+    await page.getByRole('dialog', { name: '给这个文件起个名字' }).getByRole('button', { name: '用默认名' }).click();
+    note('a', await until(a, finished));
+    note('b', await until(b, finished));
+    await shot(page, 'm3u8-two-masters');
+
+    }
+    if (want('named')) {
+    log('2. typed name');
+    const n = await add(`${base}/named/master.m3u8`);
+    const box = page.getByRole('dialog', { name: '给这个文件起个名字' }).getByRole('textbox', { name: '文件名' });
+    await box.fill('命名测试: 片头');
+    await shot(page, 'm3u8-name-modal');
+    await box.press('Enter');
+    note('named', await until(n, finished));
+
+    }
+    if (want('gap')) {
+    log('3. segment 1 is 404: abort, resume x3, skip, check');
+    const g = await add(`${base}/gap/master.m3u8`);
+    await st((s) => s.nameAllDefault());
+    await until(g, (t) => t.status === 'waiting-retry', 150000);
+    await shot(page, 'm3u8-retry-wait');
+    const gt = await until(g, finished, 600000);
+    note('gap', gt, { rounds: gt.autoRetry?.round, skipMode: gt.skipMode });
+    await shot(page, 'm3u8-incomplete');
+
+    }
+    if (want('disguised')) {
+    log('4. disguised .image segments with a PNG head');
+    const d = await add(`${base}/disguised/master.m3u8`);
+    await st((s) => s.nameAllDefault());
+    note('disguised', await until(d, finished));
+
+    }
+    if (want('token')) {
+    log('5. expired token: 403, then a new link');
+    const k = await add(`${base}/token/master.m3u8?t=old`);
+    await st((s) => s.nameAllDefault());
+    const kt = await until(k, finished);
+    log('  token error:', kt.error?.code, kt.error?.message);
+    await page.locator(`article[data-id="${k}"]`).getByRole('button', { name: '换新链接续传' }).click();
+    const relink = page.getByRole('dialog', { name: '这个链接被拒绝了' });
+    await relink.getByLabel('新链接').fill(`${base}/token/master.m3u8?t=new`);
+    await relink.getByLabel('来源页').fill('https://player.example/');
+    await shot(page, 'm3u8-relink');
+    await relink.getByRole('button', { name: '续传' }).click();
+    const kd = await until(k, (t) => t.status === 'done' || (t.status === 'failed' && t.url.endsWith('t=new')));
+    note('token', kd, { firstError: kt.error?.code, args: kd.segments.flatMap((x) => x.args).filter((x) => x.startsWith('Referer')).join(' ') });
+
+    }
+    if (want('live')) {
+    log('6. live: record, then stop and save');
+    for (let i = 0; i < 40 && !fs.existsSync(path.join(liveDir, 'master.m3u8')); i++) await page.waitForTimeout(250);
+    const l = await add(`${base}/live/master.m3u8`);
+    await st((s) => s.nameAllDefault());
+    await until(l, (t) => t.status === 'running' && t.meta.isLive && t.stage?.kind === 'download', 60000);
+    log('  counters while live:', JSON.stringify(await st((s) => s.counters)));
+    await page.waitForTimeout(8000);
+    await shot(page, 'm3u8-live');
+    await page.locator(`article[data-id="${l}"]`).getByRole('button', { name: '停止并保存' }).click();
+    const lt = await until(l, finished, 60000);
+    note('live', lt);
+    await shot(page, 'm3u8-end');
+    }
+  } finally {
+    liveGen.kill();
+    server.close();
+    await page.evaluate((d) => { window.__dlp.retryDelays.ms = d; }, delays);
+    await st((s, d) => s.updateSettings({ videoDir: d }), original);
+    log('restored videoDir and retry delays; files left in', tmp);
+  }
+  const left = pwsh(`@(Get-Process yt-dlp, ffmpeg, ffprobe -ErrorAction SilentlyContinue | Where-Object Id -ne ${liveGen.pid} | ForEach-Object { $_.Name + ' ' + $_.Id }) -join ', '; exit 0`).trim();
+  log('leftover processes:', left || '(none)');
+  fs.writeFileSync(path.join(OUT, 'm3u8-report.json'), JSON.stringify({ outDir, report, leftover: left }, null, 2));
+}
+
+const COMMANDS = { setup, update, pick, paste, m3u8, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];

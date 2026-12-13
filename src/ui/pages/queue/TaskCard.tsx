@@ -104,7 +104,9 @@ function Countdown({ at, className }: { at: number | null; className?: string })
 }
 
 function Title({ t }: { t: Task }) {
-  if (t.meta.title !== undefined) return <div className={s.t}>{t.meta.title}</div>;
+  // A typed name beats the direct link's own title, which is usually just "master".
+  const title = t.outputName ?? t.meta.title;
+  if (title !== undefined) return <div className={s.t}>{title}</div>;
   return (
     <div className={`${s.t} ${s.url}`} title={t.url}>
       {maskQuery(t.url)}
