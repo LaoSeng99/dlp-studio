@@ -212,6 +212,19 @@ export function downloadScript(args: string[]): ScriptLine[] {
   return lines;
 }
 
+/** What yt-dlp prints after Ctrl+C on a live recording (stage3-io.md live D): ffmpeg stops, then the usual finish. */
+export function liveStopTail(args: string[]): ScriptLine[] {
+  const c = context(args);
+  const file = `${c.base}.mp4`;
+  return [
+    err('[ffmpeg] Interrupted by user', 50),
+    ...postprocess('FixupM3u8', `[FixupM3u8] Fixing MPEG-TS in MP4 container of "${file}"`, c.tick),
+    ...postprocess('MoveFiles', '', c.tick),
+    out(`DLPFILE|${file}`),
+    exit(0),
+  ];
+}
+
 /** How many seconds the fake live stream records before it ends by itself. */
 export const liveSeconds = (args: string[]): number => (args[args.length - 1]?.includes('slow') ? 600 : 20);
 

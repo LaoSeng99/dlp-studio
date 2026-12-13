@@ -17,4 +17,6 @@ export const cancelJob = (id: string): Promise<boolean> => invoke('cancel_job', 
 
 export const cancelAll = (): Promise<number> => invoke('cancel_all');
 
-export const tauriRunner: RunnerApi = { run: runJob, cancel: cancelJob, cancelAll };
+export const stopJob = (id: string): Promise<boolean> => invoke('stop_job', { id });
+
+export const tauriRunner: RunnerApi = { run: runJob, cancel: cancelJob, stop: stopJob, cancelAll };

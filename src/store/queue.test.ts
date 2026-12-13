@@ -21,14 +21,14 @@ describe('counters', () => {
   it('follow the running count of each pool', () => {
     const { store, exit, task } = setup();
     const counters = () => store.app.getState().counters;
-    expect(counters()).toEqual({ running: 0, prefetching: 0 });
+    expect(counters()).toEqual({ running: 0, prefetching: 0, live: 0 });
 
     store.pools.download.enqueue(task('a'));
     store.pools.prefetch.enqueue(task('a:prefetch'));
-    expect(counters()).toEqual({ running: 1, prefetching: 1 });
+    expect(counters()).toEqual({ running: 1, prefetching: 1, live: 0 });
 
     exit('a:prefetch');
-    expect(counters()).toEqual({ running: 1, prefetching: 0 });
+    expect(counters()).toEqual({ running: 1, prefetching: 0, live: 0 });
   });
 
   it('a queued task changes nothing, so the state keeps its reference', () => {

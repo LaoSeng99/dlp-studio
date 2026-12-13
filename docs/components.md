@@ -381,7 +381,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 - Rust 的 `Tool` 枚举加 `Ffprobe` 和 `Ffmpeg`（`runner.rs:36`），路径和 yt-dlp 一样，只来自 bin 目录。
 - 伪装分片和时间戳（`docs/spikes/disguised-hls.md`）：`verifying` 阶段的 ffprobe 同时读 `format_name` 和 `duration`。容器是 `mpegts` 但扩展名不是 `.ts`，或者时长超过预期 1.5 倍，就跑 `ffmpeg -f mpegts -i <in> -c copy <out>` 修复，然后再检查一次。修复命令和 yt-dlp 的命令一样，显示在卡片的命令面板里（硬规则 1 的精神：执行了什么都给用户看）。预期时长取 `-J` 或 DLPMETA 的 `duration`。generic 点播 HLS 也有，是 yt-dlp 累加 EXTINF 得到的（`stage3-io.md` #7）。
 - `buildArgs`：`opts.hlsUseMpegts` 只在直播任务里输出，点播任务即使预设打开了也不加。build.test 补一条用例。直播里它只是跳过结束后的 `FixupM3u8`，录制中的 `.part` 加不加都是 MPEG-TS（`stage3-io.md` 直播 C）。
-- 直播「停止并保存」：向任务的控制台发 `CTRL_C_EVENT`（`AttachConsole` 子进程，再 `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)`），yt-dlp 会让 ffmpeg 收尾并照常输出 DLPFILE。发送方要先忽略 Ctrl+C，否则会被自己发的信号杀掉。这个状态会被之后 spawn 的子进程继承（`stage3-io.md` 直播 D、G），所以发送放在另一个短命进程里做：App 用 `dlp-studio.exe --send-ctrl-c <pid>` 启动自己，main 入口先判断这个参数，发完就退出，不启动界面（用户 2026-12-13 定）。「取消」仍然关 Job Object。
+- （已实现，`src-tauri/src/ctrlc.rs` + `stop_job`。cargo test 用 re-exec 验证过「没有控制台的短命进程」能停掉子进程。坑：如果 App 自己继承了「忽略 Ctrl+C」（启动它的进程用了 CREATE_NEW_PROCESS_GROUP，`cargo test` 就是这样），spawn 出的 yt-dlp 也会忽略，所以 `run()` 一开始调 `SetConsoleCtrlHandler(NULL, FALSE)` 清掉。直播任务确认是直播后 `pool.detach`，不占下载名额，但 `waitIdle` 和依赖更新仍然等它）直播「停止并保存」：向任务的控制台发 `CTRL_C_EVENT`（`AttachConsole` 子进程，再 `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)`），yt-dlp 会让 ffmpeg 收尾并照常输出 DLPFILE。发送方要先忽略 Ctrl+C，否则会被自己发的信号杀掉。这个状态会被之后 spawn 的子进程继承（`stage3-io.md` 直播 D、G），所以发送放在另一个短命进程里做：App 用 `dlp-studio.exe --send-ctrl-c <pid>` 启动自己，main 入口先判断这个参数，发完就退出，不启动界面（用户 2026-12-13 定）。「取消」仍然关 Job Object。
 - 并发分片在 Windows 上报 `.part-FragN` 找不到（用户遇到过，没复现）：`humanizeError` 识别出来以后，自动用 `-N 1` 续传重试一次。
 
 ### 5.2 `core/stage.ts`

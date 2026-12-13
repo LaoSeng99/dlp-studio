@@ -32,7 +32,7 @@ describe('queue slice', () => {
     expect(s().order).toEqual([only().id]);
     expect(only()).toMatchObject({ status: 'running', meta: { state: 'pending' }, presetId: 'video-compat' });
     expect(ran()).toEqual([prefetchId(only().id), only().id]);
-    expect(s().counters).toEqual({ running: 1, prefetching: 1 });
+    expect(s().counters).toEqual({ running: 1, prefetching: 1, live: 0 });
 
     const percents: (number | null)[] = [];
     store.progress.store.subscribe((p) => {
@@ -52,7 +52,7 @@ describe('queue slice', () => {
     // Hard rule 1: what the card keeps is what was spawned.
     expect(run.mock.calls.find(([id]) => id === t.id)?.[1]).toEqual(flatten(t.segments!));
     expect(store.progress.store.getState().byId).toEqual({});
-    expect(s().counters).toEqual({ running: 0, prefetching: 0 });
+    expect(s().counters).toEqual({ running: 0, prefetching: 0, live: 0 });
 
     expect(insert).toHaveBeenCalledTimes(1);
     expect(insert.mock.calls[0][0]).toMatchObject({
@@ -110,7 +110,7 @@ describe('queue slice', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(s().tasks[id]).toBeUndefined();
     expect(toasts).toEqual([CANCELLED_TOAST]);
-    expect(s().counters).toEqual({ running: 0, prefetching: 0 });
+    expect(s().counters).toEqual({ running: 0, prefetching: 0, live: 0 });
     expect(insert).not.toHaveBeenCalled();
   });
 
@@ -385,6 +385,50 @@ describe('queue slice', () => {
     });
   });
 
+  describe('live', () => {
+    const LIVE = 'https://example.com/livestream-slow';
+
+    it('frees its download slot once known live, records, then stop-and-save finishes and checks the file', async () => {
+      const { s, only, run, platform } = await setup();
+      await s().updateSettings({ downloadLimit: 1, prefetch: false });
+      s().addFromText(LIVE);
+      const live = only().id;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(only()).toMatchObject({ status: 'running', meta: { isLive: true }, stage: { kind: 'download', stream: 'av' } });
+      expect(s().counters).toEqual({ running: 0, prefetching: 0, live: 1 });
+
+      s().addFromText('https://example.com/v/slow');
+      expect(s().counters).toEqual({ running: 1, prefetching: 0, live: 1 });
+
+      const stop = vi.spyOn(platform.runner, 'stop');
+      await s().stopLive(live);
+      expect(stop).toHaveBeenCalledWith(live);
+      for (let i = 0; i < 100 && s().tasks[live].status === 'running'; i++) await vi.advanceTimersByTimeAsync(100);
+      const t = s().tasks[live];
+      expect(t).toMatchObject({ status: 'done', incomplete: null });
+      expect(t.toolRuns.map((r) => r.tool)).toEqual(['ffprobe']);
+      expect(run.mock.calls.filter(([x]) => x === live)).toHaveLength(1);
+      expect(s().counters.live).toBe(0);
+    });
+
+    it('elapsed time and size come from the ffmpeg stats lines', async () => {
+      const { s, only, store } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText(LIVE);
+      await vi.advanceTimersByTimeAsync(4_500);
+      store.progress.sink.flush();
+      expect(store.progress.store.getState().byId[only().id]).toMatchObject({ elapsed: expect.any(Number), downloaded: expect.any(Number), percent: null });
+    });
+
+    it('stopLive does nothing for a task that is not a live recording', async () => {
+      const { s, platform } = await setup();
+      const stop = vi.spyOn(platform.runner, 'stop');
+      s().addFromText('https://example.com/v/slow');
+      await s().stopLive(s().order[0]);
+      expect(stop).not.toHaveBeenCalled();
+    });
+  });
+
   describe('new link', () => {
     const OLD = 'https://cdn.example/hls/01/master.m3u8?t=denied';
     const NEW = 'https://cdn.example/hls/01/master.m3u8?t=fresh';
@@ -507,7 +551,7 @@ describe('queue slice', () => {
       expect(only()).toMatchObject({ status: 'awaiting-format', meta: { state: 'pending' } });
       expect(ran()).toEqual([prefetchId(id)]);
       expect(run.mock.calls[0][1]).not.toContain('-f');
-      expect(s().counters).toEqual({ running: 0, prefetching: 1 });
+      expect(s().counters).toEqual({ running: 0, prefetching: 1, live: 0 });
 
       await vi.runAllTimersAsync();
       expect(only()).toMatchObject({ status: 'awaiting-format', requested: null, meta: { state: 'ok', title: 'Sample Clip' } });

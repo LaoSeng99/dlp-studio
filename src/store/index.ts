@@ -20,7 +20,8 @@ export interface AppStore {
   waitIdle(): Promise<void>;
 }
 
-const isIdle = ({ counters: c }: AppState) => c.running === 0 && c.prefetching === 0;
+// Live recordings hold no slot but are still processes; an update must wait for them too.
+const isIdle = ({ counters: c }: AppState) => c.running === 0 && c.prefetching === 0 && c.live === 0;
 
 export function createAppStore(platform: Platform): AppStore {
   const run: RunFn = (id, segs, onEvent) => platform.runner.run(id, flatten(segs), onEvent);
@@ -29,9 +30,12 @@ export function createAppStore(platform: Platform): AppStore {
 
   const syncCounters = () => {
     const c = app.getState().counters;
-    const running = pools.download.running;
+    const live = pools.download.detached;
+    const running = pools.download.running - live;
     const prefetching = pools.prefetch.running;
-    if (c.running !== running || c.prefetching !== prefetching) app.setState({ counters: { running, prefetching } });
+    if (c.running !== running || c.prefetching !== prefetching || c.live !== live) {
+      app.setState({ counters: { running, prefetching, live } });
+    }
   };
 
   const waitIdle = (): Promise<void> =>

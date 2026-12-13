@@ -53,7 +53,7 @@ function seedQueue(store: AppStore) {
   store.app.setState({
     tasks: Object.fromEntries(tasks.map((t) => [t.id, t])),
     order: tasks.map((t) => t.id),
-    counters: { running: 2, prefetching: 0 },
+    counters: { running: 2, prefetching: 0, live: 0 },
   });
   store.progress.store.setState({
     byId: {

@@ -45,6 +45,8 @@ export interface RunnerApi {
   /** Resolves once the process is spawned; output and the exit arrive through onEvent. */
   run(id: string, args: string[], onEvent: (ev: RunEvent) => void, tool?: Tool): Promise<void>;
   cancel(id: string): Promise<boolean>;
+  /** Live stop-and-save: Ctrl+C so yt-dlp finishes the file; the exit still arrives through onEvent. False if no such job. */
+  stop(id: string): Promise<boolean>;
   cancelAll(): Promise<number>;
 }
 

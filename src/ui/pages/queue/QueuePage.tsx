@@ -83,12 +83,13 @@ function QueueGrid() {
 }
 
 function Slots() {
-  const { running, prefetching } = useApp((a) => a.counters);
+  const { running, prefetching, live } = useApp((a) => a.counters);
   const limit = useApp((a) => a.settings.downloadLimit);
   const prefetchLimit = useApp((a) => a.settings.prefetchLimit);
   return (
     <>
-      下载 {running}/{limit} · 获取预览 {prefetching}/{prefetchLimit}
+      下载 {running}/{limit}
+      {live > 0 && ` · 直播 ${live}`} · 获取预览 {prefetching}/{prefetchLimit}
     </>
   );
 }

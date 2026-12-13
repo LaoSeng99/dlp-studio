@@ -91,6 +91,7 @@ fn pump<R: Read>(src: R, stream: Stream, emit: Arc<dyn Fn(RunEvent) + Send + Syn
 pub struct JobHandle {
     job: Mutex<Option<Job>>,
     cancelled: AtomicBool,
+    pid: u32,
 }
 
 impl JobHandle {
@@ -127,7 +128,7 @@ pub fn spawn_process(
         return Err(format!("assign job: {e}"));
     }
 
-    let handle = Arc::new(JobHandle { job: Mutex::new(Some(job)), cancelled: AtomicBool::new(false) });
+    let handle = Arc::new(JobHandle { job: Mutex::new(Some(job)), cancelled: AtomicBool::new(false), pid: child.id() });
 
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
@@ -214,6 +215,28 @@ pub fn cancel_job(runner: State<'_, Runner>, id: String) -> bool {
 #[tauri::command]
 pub fn cancel_all(runner: State<'_, Runner>) -> usize {
     runner.cancel_all()
+}
+
+/// Live "stop and save": Ctrl+C from a short-lived copy of this exe, so yt-dlp finishes normally (see ctrlc.rs).
+/// Resolves once the signal is sent; the job's Exit event arrives as usual.
+#[tauri::command]
+pub async fn stop_job(runner: State<'_, Runner>, id: String) -> Result<bool, String> {
+    let Some(pid) = runner.jobs.lock().unwrap().get(&id).map(|h| h.pid) else {
+        return Ok(false);
+    };
+    let exe = std::env::current_exe().map_err(|e| format!("current exe: {e}"))?;
+    let status = Command::new(exe)
+        .args([crate::ctrlc::FLAG, &pid.to_string()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|e| format!("spawn sender: {e}"))?;
+    if !status.success() {
+        return Err(format!("Ctrl+C was not delivered ({status})"));
+    }
+    Ok(true)
 }
 
 #[cfg(test)]

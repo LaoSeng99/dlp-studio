@@ -190,6 +190,21 @@ test('queue · a refused link resumes with a new link and a Referer (mock J1)', 
   expect(errors).toEqual([]);
 });
 
+test('queue · a live recording shows time recorded (mock H1); stop and save finishes it', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText('https://example.com/livestream-slow'));
+  const card = page.locator('article[data-status="running"]');
+  await expect(card.getByText('● 直播')).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByText('录制', { exact: true })).toBeVisible();
+  await expect(card.getByText(/已录 \d/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/直播 1/)).toBeVisible();
+  await expect(page).toHaveScreenshot('live-dark.png', { animations: 'disabled', mask: [card.locator('[class*="big"]'), card.getByText(/已录/)] });
+
+  await card.getByRole('button', { name: '停止并保存' }).click();
+  await expect(page.locator('article[data-status="done"]')).toBeVisible({ timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
 test('queue · clear finished drops done and failed cards, active ones stay', async ({ page }) => {
   const errors = await openApp(page, 'dark', 'queue', 'queue');
   const failed = page.locator('[data-id="members-only"]');

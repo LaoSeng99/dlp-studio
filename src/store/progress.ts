@@ -6,6 +6,8 @@ export interface ProgressSnap {
   total: number | null;
   speed: number | null;
   eta: number | null;
+  /** Seconds recorded so far; live recordings only report this and the size. */
+  elapsed?: number | null;
 }
 
 export interface ProgressState {

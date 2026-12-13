@@ -1,6 +1,6 @@
 import { memo, type ReactNode, useEffect, useState } from 'react';
 import { maskQuery } from '../../../core/args/display';
-import { fmtClock, fmtSpeed } from '../../../core/fmt';
+import { fmtClock, fmtSize, fmtSpeed } from '../../../core/fmt';
 import { cardSubtitle, nodeLabel, presetShort, queuePosition } from '../../../core/queue';
 import { postprocessLabel, timelineState } from '../../../core/stage';
 import type { Task } from '../../../core/task';
@@ -23,7 +23,7 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
         <div>
           <Title t={t} />
           <div className={s.sub}>
-            {cardSubtitle(t)}
+            {t.meta.isLive && t.status === 'running' ? <LiveSub t={t} /> : cardSubtitle(t)}
             {t.incomplete && <span className={s.subWarn}> · 不完整</span>}
           </div>
         </div>
@@ -181,6 +181,7 @@ function Corner({ t }: { t: Task }) {
       </span>
     );
   }
+  if (t.status === 'running' && t.meta.isLive) return <span className={s.liveChip}>● 直播</span>;
   if (t.status === 'waiting-retry' && t.autoRetry) {
     return (
       <span className={s.q}>
@@ -231,12 +232,28 @@ function Overlay({ t }: { t: Task }) {
   }
   if (t.status !== 'running') return null;
   const st = t.stage ?? { kind: 'starting' as const };
+  if (t.meta.isLive && (st.kind === 'starting' || st.kind === 'download')) return <Elapsed id={t.id} />;
   if (st.kind === 'starting') return <div className={s.lab}>正在启动…</div>;
   if (st.kind === 'download') return <Percent id={t.id} />;
   return (
     <>
       <div className={s.shimmer} />
       <div className={s.lab}>{st.kind === 'verifying' ? '检查' : postprocessLabel(st.name)}中…</div>
+    </>
+  );
+}
+
+/** mock H1: a live recording has no percent, only the time recorded so far. */
+function Elapsed({ id }: { id: string }) {
+  const sec = useProgress((p) => p.byId[id]?.elapsed ?? null);
+  return <div className={`${s.big} ${s.liveClock}`}>{fmtClock(sec ?? 0)}</div>;
+}
+
+function LiveSub({ t }: { t: Task }) {
+  const bytes = useProgress((p) => p.byId[t.id]?.downloaded ?? null);
+  return (
+    <>
+      {t.host} · 已录 {bytes === null ? '—' : fmtSize(bytes)}
     </>
   );
 }
@@ -259,7 +276,7 @@ function Timeline({ t }: { t: Task }) {
       {t.plan.nodes.map((n, i) => (
         <div key={n} className={`${s.s} ${i < past ? s.past : ''} ${i === cur ? s.cur : ''}`}>
           <div className={s.dot} />
-          {nodeLabel(n, t.plan)}
+          {nodeLabel(n, t.plan, t.meta.isLive)}
         </div>
       ))}
     </div>
@@ -299,6 +316,16 @@ function Foot({ t }: { t: Task }) {
         </>
       );
     case 'running':
+      if (t.meta.isLive && t.stage?.kind !== 'postprocess' && t.stage?.kind !== 'verifying') {
+        return (
+          <>
+            <span>录制中</span>
+            <span className={s.sp} />
+            <StopLive id={t.id} />
+            {x}
+          </>
+        );
+      }
       return (
         <>
           <RunningFoot t={t} />
@@ -355,6 +382,24 @@ function Foot({ t }: { t: Task }) {
 function NamingPlace({ id }: { id: string }) {
   const first = useApp((a) => a.naming[0] === id);
   return <span>{first ? '正在命名…' : '排在上一个之后命名'}</span>;
+}
+
+/** Stays disabled after one click: yt-dlp is finishing up and the card moves to 收尾 when it starts post-processing. */
+function StopLive({ id }: { id: string }) {
+  const { stopLive } = useActions();
+  const [sent, setSent] = useState(false);
+  return (
+    <Button
+      disabled={sent}
+      onClick={() => {
+        setSent(true);
+        void stopLive(id);
+      }}
+    >
+      <Icon name="stop" />
+      {sent ? '正在保存…' : '停止并保存'}
+    </Button>
+  );
 }
 
 function RunningFoot({ t }: { t: Task }) {

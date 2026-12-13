@@ -96,4 +96,8 @@ export function defaultStem(t: Task, hash: string): string {
 
 const NODE_LABELS: Record<Exclude<Node, 'pp'>, string> = { start: '解析', video: '视频', audio: '音频', av: '下载', done: '完成' };
 
-export const nodeLabel = (n: Node, plan: StagePlan): string => (n === 'pp' ? plan.ppLabel : NODE_LABELS[n]);
+/** mock H1: a live recording reads 等待 / 录制 / 收尾 / 完成. */
+const LIVE_LABELS: Record<Node, string> = { start: '等待', video: '录制', audio: '录制', av: '录制', pp: '收尾', done: '完成' };
+
+export const nodeLabel = (n: Node, plan: StagePlan, live = false): string =>
+  live ? LIVE_LABELS[n] : n === 'pp' ? plan.ppLabel : NODE_LABELS[n];

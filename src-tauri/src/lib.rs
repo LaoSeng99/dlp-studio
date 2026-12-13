@@ -1,3 +1,4 @@
+mod ctrlc;
 mod deps;
 mod files;
 mod paths;
@@ -27,8 +28,14 @@ mod tests {
     }
 }
 
+/// `--send-ctrl-c <pid>`: the short-lived sender for live stop, checked by main() before the app starts.
+pub fn send_ctrl_c_entry() -> Option<i32> {
+    ctrlc::entry(&std::env::args().collect::<Vec<_>>())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    ctrlc::allow_ctrl_c_in_children();
     let paths = paths::app_paths_inner().expect("cannot resolve app paths");
     // sqlx creates the db file but not its parent directory.
     std::fs::create_dir_all(&paths.root).expect("cannot create app root");
@@ -68,6 +75,7 @@ pub fn run() {
             runner::run_job,
             runner::cancel_job,
             runner::cancel_all,
+            runner::stop_job,
             files::replace_file,
             deps::deps_status,
             deps::deps_install,

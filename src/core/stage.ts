@@ -60,6 +60,11 @@ export function inferStage(line: ParsedLine, ctx: { plan: StagePlan; requested: 
   if (line.kind === 'postprocess') {
     return line.status === 'started' ? { kind: 'postprocess', name: line.postprocessor } : null;
   }
+  if (line.kind === 'ffmpeg-progress') {
+    // A live recording has only ffmpeg's stats lines (stage3-io.md live B); they mean its single stream is recording.
+    const streams = ctx.plan.nodes.filter((n): n is Stream => n === 'video' || n === 'audio' || n === 'av');
+    return streams.length === 1 ? { kind: 'download', stream: streams[0] } : null;
+  }
   if (line.kind !== 'progress') return null;
   if (line.filename && SIDE_FILE.test(line.filename)) return null;
 

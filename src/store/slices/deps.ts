@@ -109,8 +109,8 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform, pools, w
     try {
       // A check in flight would overwrite updateState when it lands.
       if (checking) await checking;
-      const { running, prefetching } = get().counters;
-      if (running + prefetching > 0) set({ updateState: 'blocked' });
+      const { running, prefetching, live } = get().counters;
+      if (running + prefetching + live > 0) set({ updateState: 'blocked' });
       await waitIdle();
       set({ updateState: 'updating' });
       const ok = await install(dep);

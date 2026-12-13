@@ -2,11 +2,13 @@ import type { RunEvent } from '../../shared/events';
 import type { RunnerApi } from '../types';
 import { type Clock, play, realClock } from './clock';
 import { createFakeFiles, type FakeFiles, factsOfDownload } from './files';
-import { liveSeconds, missingIsolation, probeScript, remuxScript, script, unscriptedMode } from './scripts';
+import { liveSeconds, liveStopTail, missingIsolation, probeScript, remuxScript, type ScriptLine, script, unscriptedMode } from './scripts';
 
 interface Job {
   stop: () => void;
   cancelled: boolean;
+  /** Live recordings only: what Ctrl+C does, i.e. finish and save. */
+  saveLive?: () => void;
 }
 
 export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = createFakeFiles()): RunnerApi {
@@ -48,25 +50,40 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
         const facts = factsOfDownload(url, path, { skipped: skipped.count > 0, liveSec: url.includes('livestream') ? liveSeconds(args) : undefined });
         if (facts) files.facts.set(path, facts);
       };
-      const steps = lines.map(({ delay, ev }) => ({
-        delay,
-        run: () => {
-          if (ev.type === 'exit') return finish(ev);
-          if (tool === 'yt-dlp') record(ev.text);
-          onEvent(ev);
-        },
-      }));
+      const steps = (ls: ScriptLine[]) =>
+        ls.map(({ delay, ev }) => ({
+          delay,
+          run: () => {
+            if (ev.type === 'exit') return finish(ev);
+            if (tool === 'yt-dlp') record(ev.text);
+            onEvent(ev);
+          },
+        }));
       const job: Job = { stop: () => {}, cancelled: false };
-      const stopScript = play(clock, steps);
+      let halt = play(clock, steps(lines));
       // Like the real Runner, the exit of a cancelled job arrives after cancel() returns.
       job.stop = () => {
-        stopScript();
+        halt();
         play(clock, [{ delay: 0, run: () => finish({ type: 'exit', code: 1, cancelled: true }) }]);
       };
+      if (tool === 'yt-dlp' && url.includes('livestream')) {
+        job.saveLive = () => {
+          halt();
+          halt = play(clock, steps(liveStopTail(args)));
+        };
+      }
       jobs.set(id, job);
     },
 
     cancel,
+
+    async stop(id) {
+      const job = jobs.get(id);
+      if (!job?.saveLive || job.cancelled) return false;
+      job.saveLive();
+      job.saveLive = undefined;
+      return true;
+    },
 
     async cancelAll() {
       const results = await Promise.all([...jobs.keys()].map(cancel));

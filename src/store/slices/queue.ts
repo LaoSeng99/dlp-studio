@@ -16,8 +16,10 @@ export const CANCELLED_TOAST = '已取消，相关进程已全部结束';
 export const NO_URL_TOAST = '没有找到链接';
 
 export interface Counters {
+  /** Download slots in use; live recordings are counted in `live` instead (round3 H1). */
   running: number;
   prefetching: number;
+  live: number;
 }
 
 export interface QueueSlice {
@@ -47,6 +49,8 @@ export interface QueueSlice {
   skipMissing(id: string): void;
   /** Starts an incomplete file over with --force-overwrites. */
   redownload(id: string): void;
+  /** Live stop-and-save: yt-dlp finishes and saves the recording instead of being killed. */
+  stopLive(id: string): Promise<void>;
   /** The failed task whose "换新链接续传" form is open (mock J1). */
   relinkId: string | null;
   openRelink(id: string): void;
@@ -85,6 +89,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     const next = reduceTask(t, ev);
     if (next === t) return;
     set({ tasks: { ...get().tasks, [id]: next } });
+    if (next.meta.isLive && next.status === 'running') pools.download.detach(id);
     // A failure with a recovery plan is not final, so it skips history (components.md §5.1).
     const plan = next.status === 'failed' && t.status !== 'failed' ? retryPlan(next) : null;
     if (plan) applyPlan(id, plan);
@@ -245,7 +250,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
           const { percent, downloadedBytes: downloaded, totalBytes: total, speed, eta } = line;
           progress.push(id, { percent, downloaded, total, speed, eta });
         } else if (line.kind === 'ffmpeg-progress') {
-          progress.push(id, { percent: null, downloaded: line.sizeBytes, total: null, speed: null, eta: null });
+          progress.push(id, { percent: null, downloaded: line.sizeBytes, total: null, speed: null, eta: null, elapsed: line.timeSec });
         }
         for (const e of events) dispatch(id, e);
       },
@@ -260,7 +265,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
   };
 
   return {
-    counters: { running: 0, prefetching: 0 },
+    counters: { running: 0, prefetching: 0, live: 0 },
     tasks: {},
     order: [],
     draftUrl: '',
@@ -305,6 +310,16 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       set({ relinkId: null });
       requeueWith(id, {});
       return null;
+    },
+
+    async stopLive(id) {
+      const t = get().tasks[id];
+      if (t?.status !== 'running' || !t.meta.isLive) return;
+      try {
+        if (!(await platform.runner.stop(id))) get().showToast('录制已经结束了');
+      } catch (e) {
+        get().showToast(`没能停止录制：${errText(e)}`);
+      }
     },
 
     redownload(id) {

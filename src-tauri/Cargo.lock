@@ -904,6 +904,7 @@ dependencies = [
  "tauri-plugin-sql",
  "tokio",
  "win32job",
+ "windows-sys 0.61.2",
  "zip",
 ]
 
