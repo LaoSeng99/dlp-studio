@@ -5,7 +5,7 @@ html { scrollbar-color: var(--line) transparent }
 body {
   font-family: var(--font-ui); font-size: 13px;
   background: var(--bg); color: var(--ink);
-  overflow: hidden;
+  overflow: clip;
 }
 button, input, select, textarea { font: inherit; color: inherit }
 [hidden] { display: none !important }

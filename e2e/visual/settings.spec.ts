@@ -42,6 +42,15 @@ test('nav 组件 scrolls the settings page to the component card', async ({ page
   const card = page.locator('[data-anchor="deps"]');
   await expect(card).toBeInViewport({ ratio: 0.9 });
   await expect(page.getByRole('button', { name: '设置' })).toHaveAttribute('aria-current', 'page');
+  await expect
+    .poll(() =>
+      card.evaluate((el) => {
+        const scrolled: string[] = [];
+        for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollTop > 0) scrolled.push(p.className);
+        return scrolled.length === 1 && /set/.test(scrolled[0]) && document.scrollingElement!.scrollTop === 0;
+      }),
+    )
+    .toBe(true);
 });
 
 test('update · dot on the nav, update from settings, dot gone', async ({ page }) => {
