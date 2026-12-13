@@ -60,7 +60,7 @@ function json(body: string): unknown {
     return undefined;
   }
 }
-const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
+export const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const obj = (body: string): Obj | null => {
   const v = json(body);
   return isObj(v) ? v : null;
@@ -95,7 +95,8 @@ function progress(rest: string): Progress | null {
   };
 }
 
-function meta(o: Obj): DownloadMeta {
+/** Also reads a `-J` info dict, which has the same top-level keys. */
+export function metaFromObject(o: Obj): DownloadMeta {
   return {
     id: str(o.id),
     title: str(o.title),
@@ -111,8 +112,7 @@ function meta(o: Obj): DownloadMeta {
   };
 }
 
-function formats(body: string): RequestedFormat[] | null {
-  const v = json(body);
+export function requestedFromValue(v: unknown): RequestedFormat[] | null {
   if (!Array.isArray(v)) return null;
   const out: RequestedFormat[] = [];
   for (const f of v) {
@@ -157,10 +157,10 @@ export function parseLine(line: string): ParsedLine {
   }
   if ((rest = prefixed(line, 'DLPMETA|')) !== null) {
     const o = obj(rest);
-    return o ? { kind: 'meta', meta: meta(o) } : log;
+    return o ? { kind: 'meta', meta: metaFromObject(o) } : log;
   }
   if ((rest = prefixed(line, 'DLPFMTS|')) !== null) {
-    const f = formats(rest);
+    const f = requestedFromValue(json(rest));
     return f ? { kind: 'formats', formats: f } : log;
   }
   if ((rest = prefixed(line, 'DLP|')) !== null) return progress(rest) ?? log;

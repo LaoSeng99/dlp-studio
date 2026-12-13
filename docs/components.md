@@ -342,7 +342,7 @@ export interface DialogApi { pickFolder(initial?: string): Promise<string | null
 export type TaskStatus = 'queued'|'awaiting-format'|'running'|'done'|'failed'|'cancelled';
 export type Stage = { kind:'starting' } | { kind:'download'; stream:'video'|'audio'|'av' } | { kind:'postprocess'; name:string };
 export interface Task { id; url; host; presetId; choice: FormatChoice|null; kind:'video'|'music';
-  status: TaskStatus; stage: Stage|null; plan: StagePlan;
+  status: TaskStatus; stage: Stage|null; plan: StagePlan; requested: RequestedFormat[]|null;
   meta: { state:'pending'|'ok'|'failed'|'off'; title?; durationSec?; sizeBytes?; sizeApprox?: boolean; uploader?; thumbnail?; extractor?; videoId?; isLive?: boolean; formats?: StreamSet };
   segments: Segment[]|null; files: string[]; error: TaskError|null; stderrTail: string[];
   retry: {fragment; attempt; max}|null; skippedFragments: number[];
@@ -350,7 +350,7 @@ export interface Task { id; url; host; presetId; choice: FormatChoice|null; kind
 export type TaskEvent = {type:'start';segments;at} | {type:'stage';stage} | {type:'file';path} | {type:'stderr';line}
   | {type:'progress'} | {type:'retry';fragment;attempt;max} | {type:'fragment-skip';index}
   | {type:'meta';meta;source:'prefetch'|'download'} | {type:'meta-failed'} | {type:'choose';choice;plan}
-  | {type:'requeue'} | {type:'settled';settled:Settled;at};
+  | {type:'formats';requested;plan} | {type:'requeue'} | {type:'settled';settled:Settled;at};
 // TaskError = { code: 'login'|'geo'|'denied'|'fragment'|'part-frag'|'unavailable'|'unsupported'|'server'|'network'|'spawn'|'unknown'; message }
 export function createTask(i: { id; url; presetId; kind; pickFirst: boolean; prefetch: boolean; plan; now }): Task;
 export function reduceTask(t: Task, ev: TaskEvent): Task;
@@ -382,8 +382,8 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 ```ts
 export type Node = 'start'|'video'|'audio'|'av'|'pp'|'done';
 export interface StagePlan { nodes: Node[]; ppLabel: string }
-export function planStages(sceneArgs: string[], requested?: RequestedFormat[]): StagePlan;
-export function inferStage(prev: Stage|null, line: ParsedLine, ctx: { plan: StagePlan; requested?: RequestedFormat[]; seenFiles: string[] }): Stage|null;
+export function planStages(args: string[], requested?: RequestedFormat[]): StagePlan;   // args 是 scene 加 opts 两段
+export function inferStage(line: ParsedLine, ctx: { plan: StagePlan; requested: RequestedFormat[]|null }): Stage|null;  // 只往前走由 reduceTask 保证
 export function postprocessLabel(name: string): string;  // Merger→合并 ExtractAudio→转换 FFmpegMetadata→写元数据 EmbedThumbnail→嵌入封面 MoveFiles→收尾 …
 export function timelineState(plan: StagePlan, stage: Stage|null, status: TaskStatus): { cur: number; past: number; error: boolean };
 ```
@@ -394,6 +394,8 @@ export function timelineState(plan: StagePlan, stage: Stage|null, status: TaskSt
 - `percent` 为 null 的进度行。
 - 多个后处理器先后出现：阶段停在 pp，只换标签。
 - 字幕、封面这类第三个文件不新增阶段。
+
+`core/meta.ts` 的 `fromJson(stdout)`：读 `-J --no-playlist` 的输出，返回 `{ meta, requested }`，播放列表或解析失败返回 null。顶层没有大小时，用 `requested_formats` 的大小相加。
 
 ### 5.3 `core/urls.ts`
 

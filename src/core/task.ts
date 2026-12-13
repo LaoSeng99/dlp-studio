@@ -1,7 +1,7 @@
 import type { Segment } from './args/types';
 import type { FormatChoice } from './formats';
 import { humanizeError, spawnFailed, type TaskError } from './outcome';
-import type { DownloadMeta } from './runner/parse';
+import type { DownloadMeta, RequestedFormat } from './runner/parse';
 import type { Settled } from './runner/pool';
 import type { Node, StagePlan } from './stage';
 import { hostOf } from './urls';
@@ -45,6 +45,8 @@ export interface Task {
   status: TaskStatus;
   stage: Stage | null;
   plan: StagePlan;
+  /** From DLPFMTS, or `-J` when prefetch ran with the same `-f`. Tells video from audio progress lines. */
+  requested: RequestedFormat[] | null;
   meta: TaskMeta;
   segments: Segment[] | null;
   files: string[];
@@ -69,6 +71,7 @@ export type TaskEvent =
   | { type: 'meta'; meta: MetaFields; source: 'prefetch' | 'download' }
   | { type: 'meta-failed' }
   | { type: 'choose'; choice: FormatChoice; plan: StagePlan }
+  | { type: 'formats'; requested: RequestedFormat[]; plan: StagePlan }
   | { type: 'requeue' }
   | { type: 'settled'; settled: Settled; at: number };
 
@@ -94,6 +97,7 @@ export function createTask(i: {
     status: i.pickFirst ? 'awaiting-format' : 'queued',
     stage: null,
     plan: i.plan,
+    requested: null,
     meta: { state: i.prefetch || i.pickFirst ? 'pending' : 'off' },
     segments: null,
     files: [],
@@ -173,12 +177,15 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       return t.status === 'queued' || t.status === 'awaiting-format'
         ? { ...t, choice: ev.choice, plan: ev.plan, status: 'queued' }
         : t;
+    case 'formats':
+      return FINISHED.has(t.status) ? t : { ...t, requested: ev.requested, plan: ev.plan };
     case 'requeue':
       if (t.status !== 'failed' && t.status !== 'cancelled') return t;
       return {
         ...t,
         status: 'queued',
         stage: null,
+        requested: null,
         segments: null,
         files: [],
         error: null,

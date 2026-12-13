@@ -155,6 +155,19 @@ describe('choose', () => {
   });
 });
 
+describe('formats', () => {
+  const requested = [{ formatId: '18', vcodec: 'avc1', acodec: 'mp4a', sizeBytes: null, sizeApprox: false }];
+  const plan: StagePlan = { nodes: ['start', 'av', 'done'], ppLabel: '处理' };
+
+  it('replaces requested and plan until the task finishes; requeue forgets them', () => {
+    const t = reduceTask(started(), { type: 'formats', requested, plan });
+    expect(t).toMatchObject({ requested, plan });
+    const failed = reduceTask(t, exit(1));
+    expect(reduceTask(failed, { type: 'formats', requested: [], plan: PLAN })).toBe(failed);
+    expect(reduceTask(failed, { type: 'requeue' }).requested).toBeNull();
+  });
+});
+
 describe('stage', () => {
   const dl = (stream: 'video' | 'audio' | 'av'): TaskEvent => ({ type: 'stage', stage: { kind: 'download', stream } });
   const pp = (name: string): TaskEvent => ({ type: 'stage', stage: { kind: 'postprocess', name } });
