@@ -11,6 +11,8 @@ interface Item {
   /** False for shortcuts that jump to a page without being that page's nav item. */
   owns: boolean;
   anchor?: Anchor;
+  /** Shows the update dot while a yt-dlp update is available. */
+  dot?: boolean;
   icon: ReactNode;
 }
 
@@ -26,7 +28,7 @@ const TOP: Item[] = [
 ];
 
 const BOTTOM: Item[] = [
-  { key: 'deps', label: '组件', target: 'settings', owns: false, anchor: 'deps', icon: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></> },
+  { key: 'deps', label: '组件', target: 'settings', owns: false, anchor: 'deps', dot: true, icon: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></> },
   {
     key: 'settings', label: '设置', target: 'settings', owns: true,
     icon: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>,
@@ -35,6 +37,7 @@ const BOTTOM: Item[] = [
 
 export function Nav() {
   const view = useApp((st) => st.view);
+  const updateAvailable = useApp((st) => st.updateState === 'available');
   const { setView } = useActions();
   const items = useRef(new Map<string, HTMLButtonElement>());
   const ind = useRef<HTMLDivElement>(null);
@@ -60,6 +63,7 @@ export function Nav() {
       >
         <svg className="ico" viewBox="0 0 24 24">{it.icon}</svg>
         {it.label}
+        {it.dot && updateAvailable && <span className={s.dot} role="img" aria-label="有新版本" title="yt-dlp 有新版本" />}
       </button>
     );
   };

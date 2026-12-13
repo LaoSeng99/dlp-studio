@@ -6,9 +6,16 @@ import { createAppStore } from '.';
 async function booted() {
   const platform = createFakePlatform({ sqlJs: () => initSqlJs(), theme: 'light' });
   const store = createAppStore(platform);
+  // A fresh stamp makes boot skip the update check; `stored` hides the stamp from the assertions.
+  await platform.db.settings.set('lastDepsCheck', JSON.stringify(Date.now()));
   await store.app.getState().bootstrap();
   return { platform, store, s: () => store.app.getState() };
 }
+
+const stored = async (p: ReturnType<typeof createFakePlatform>) => {
+  const { lastDepsCheck: _, ...rest } = await p.db.settings.getAll();
+  return rest;
+};
 
 describe('updateSettings', () => {
   it('changes memory at once and writes JSON to the database', async () => {
@@ -17,7 +24,7 @@ describe('updateSettings', () => {
     expect(s().settings).toMatchObject({ skin: 'neutral', notifyOnDone: false });
     expect(s().resolvedSkin).toBe('neutral');
     await done;
-    expect(await platform.db.settings.getAll()).toEqual({ skin: '"neutral"', notifyOnDone: 'false' });
+    expect(await stored(platform)).toEqual({ skin: '"neutral"', notifyOnDone: 'false' });
   });
 
   it('throws on an invalid value and leaves state and database alone', async () => {
@@ -25,7 +32,7 @@ describe('updateSettings', () => {
     const before = s().settings;
     expect(() => s().updateSettings({ downloadLimit: 9 })).toThrow('downloadLimit');
     expect(s().settings).toBe(before);
-    expect(await platform.db.settings.getAll()).toEqual({});
+    expect(await stored(platform)).toEqual({});
   });
 
   it('refuses before boot so a late read cannot overwrite the change', () => {

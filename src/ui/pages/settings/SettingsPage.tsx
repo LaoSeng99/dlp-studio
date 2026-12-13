@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
+import { type TileState, tileProgress } from '../../../core/deps';
 import { LIMITS, type Settings } from '../../../core/settings';
 import type { Dep } from '../../../shared/events';
 import { useActions, useApp } from '../../../store/context';
-import { DEPS } from '../../../store/slices/deps';
+import { DEPS, UPDATE_DEP } from '../../../store/slices/deps';
 import { Button, OptRow, Seg, Stepper, Toggle } from '../../components/controls';
 import { Enter } from '../../motion/Enter';
 import s from './SettingsPage.module.css';
@@ -104,8 +105,53 @@ function DepRow({ dep }: { dep: Dep }) {
   const desc = [version, DEP_NOTE[dep]].filter(Boolean).join(' · ');
   return (
     <OptRow label={dep} desc={desc || undefined}>
-      {status?.installed ? <span className={s.ok}>已校验</span> : <span className={s.err}>未安装</span>}
+      {dep === UPDATE_DEP ? (
+        <UpdateControl />
+      ) : status?.installed ? (
+        <span className={s.ok}>已校验</span>
+      ) : (
+        <span className={s.err}>未安装</span>
+      )}
     </OptRow>
   );
 }
 
+function UpdateControl() {
+  const state = useApp((a) => a.updateState);
+  const latest = useApp((a) => a.deps[UPDATE_DEP].latest);
+  const tile = useApp((a) => a.deps[UPDATE_DEP].tile);
+  const { checkUpdates, update } = useActions();
+  switch (state) {
+    case 'checking':
+      return (
+        <Button variant="soft" disabled>
+          检查中…
+        </Button>
+      );
+    case 'available':
+      return <Button onClick={() => update(UPDATE_DEP)}>更新到 {latest?.tag}</Button>;
+    case 'blocked':
+      return <span className={s.wait}>等正在运行的任务结束后更新…</span>;
+    case 'updating':
+      return <span className={s.wait}>{updatingText(tile)}</span>;
+    default:
+      return (
+        <Button variant="soft" onClick={() => checkUpdates()}>
+          检查更新
+        </Button>
+      );
+  }
+}
+
+function updatingText(t: TileState): string {
+  switch (t.kind) {
+    case 'downloading':
+      return `更新中 ${Math.round(tileProgress(t) * 100)}%`;
+    case 'verifying':
+      return '校验中…';
+    case 'extracting':
+      return '替换中…';
+    default:
+      return '准备更新…';
+  }
+}

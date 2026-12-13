@@ -1,27 +1,41 @@
-import { type TileAction, type TileState, tileFromStatus, tileReducer } from '../../core/deps';
-import type { Dep, DepStatus } from '../../shared/events';
+import { type TileAction, type TileState, hasUpdate, tileFromStatus, tileReducer } from '../../core/deps';
+import type { Dep, DepStatus, Release } from '../../shared/events';
 import { type Slice, errText } from '../types';
 
 export const DEPS: Dep[] = ['yt-dlp', 'ffmpeg', 'deno'];
 
+/** F8 only reminds about yt-dlp; ffmpeg's rolling `latest` build would flag an update every day. */
+export const UPDATE_DEP: Dep = 'yt-dlp';
+
+export type UpdateState = 'unknown' | 'checking' | 'latest' | 'available' | 'blocked' | 'updating';
+
 export interface DepEntry {
   status: DepStatus | null;
+  latest: Release | null;
   tile: TileState;
 }
 
 export interface DepsSlice {
   deps: Record<Dep, DepEntry>;
+  /** About UPDATE_DEP. `blocked`: both pools are paused and the update waits for running processes to end. */
+  updateState: UpdateState;
   /** Fills `deps` from a status read; bootstrap calls it. */
   loadDeps(status: DepStatus[]): void;
   /** Installs every dep that is not installed, in parallel. Never rejects: failures land in the tile. */
   installMissing(): Promise<void>;
   /** Installs one dep again. While that dep is installing, returns the running install. Never rejects. */
   retry(dep: Dep): Promise<void>;
+  /** Never rejects. `quiet` (the boot check) skips the toasts. */
+  checkUpdates(opts?: { quiet?: boolean }): Promise<void>;
+  /** Pauses both pools, waits until nothing runs, installs, then resumes. Never rejects. */
+  update(dep: Dep): Promise<void>;
 }
 
-export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform }) => {
-  const inflight = new Map<Dep, Promise<void>>();
+export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform, pools, waitIdle }) => {
+  const inflight = new Map<Dep, Promise<boolean>>();
   const attempt: Record<Dep, number> = { 'yt-dlp': 0, ffmpeg: 0, deno: 0 };
+  let checking: Promise<void> | null = null;
+  let updating: Promise<void> | null = null;
 
   const patch = (dep: Dep, f: (e: DepEntry) => DepEntry) =>
     set((s) => {
@@ -36,7 +50,7 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform }) => {
       return tile === e.tile ? e : { ...e, tile };
     });
 
-  async function run(dep: Dep) {
+  async function run(dep: Dep): Promise<boolean> {
     const n = ++attempt[dep];
     // A late channel event from an earlier attempt must not move this attempt's tile.
     const act = (a: TileAction) => {
@@ -47,33 +61,84 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform }) => {
       const release = await platform.deps.install(dep, act);
       const { tag, publishedAt, asset, digest } = release;
       patch(dep, (e) => ({
+        ...e,
         status: { dep, installed: true, version: { tag, publishedAt, asset, digest } },
         tile: tileReducer(e.tile, { type: 'installed', release }),
       }));
+      return true;
     } catch (e) {
       act({ type: 'failed', error: errText(e) });
+      return false;
     }
   }
 
-  function install(dep: Dep): Promise<void> {
+  function install(dep: Dep): Promise<boolean> {
     const running = inflight.get(dep);
     if (running) return running;
-    const p: Promise<void> = run(dep).finally(() => {
+    const p: Promise<boolean> = run(dep).finally(() => {
       if (inflight.get(dep) === p) inflight.delete(dep);
     });
     inflight.set(dep, p);
     return p;
   }
 
+  // An available update clears the stamp, so the next boot checks again and the nav dot survives a restart.
+  const stampCheck = (available: boolean) => void get().updateSettings({ lastDepsCheck: available ? null : Date.now() });
+
+  async function check(quiet: boolean) {
+    const before = get().updateState;
+    set({ updateState: 'checking' });
+    try {
+      const latest = await platform.deps.latest(UPDATE_DEP);
+      const available = hasUpdate(get().deps[UPDATE_DEP].status?.version ?? null, latest);
+      patch(UPDATE_DEP, (e) => ({ ...e, latest }));
+      set({ updateState: available ? 'available' : 'latest' });
+      stampCheck(available);
+      if (!quiet && !available) get().showToast(`${UPDATE_DEP} 已是最新版本（${latest.tag}）`);
+    } catch (e) {
+      set({ updateState: before });
+      if (quiet) console.warn('update check failed:', e);
+      else get().showToast(`检查更新失败：${errText(e)}`);
+    }
+  }
+
+  async function runUpdate(dep: Dep) {
+    const { download, prefetch } = pools;
+    download.pause();
+    prefetch.pause();
+    try {
+      // A check in flight would overwrite updateState when it lands.
+      if (checking) await checking;
+      const { running, prefetching } = get().counters;
+      if (running + prefetching > 0) set({ updateState: 'blocked' });
+      await waitIdle();
+      set({ updateState: 'updating' });
+      const ok = await install(dep);
+      const tile = get().deps[dep].tile;
+      if (ok && tile.kind === 'done') {
+        set({ updateState: 'latest' });
+        stampCheck(false);
+        get().showToast(`${dep} 已更新到 ${tile.tag}`);
+      } else {
+        set({ updateState: 'available' });
+        get().showToast(`更新失败：${tile.kind === 'error' ? tile.message : '未知错误'}`);
+      }
+    } finally {
+      download.resume();
+      prefetch.resume();
+    }
+  }
+
   return {
-    deps: Object.fromEntries(DEPS.map((d) => [d, { status: null, tile: tileFromStatus(null) }])) as Record<Dep, DepEntry>,
+    deps: Object.fromEntries(DEPS.map((d) => [d, { status: null, latest: null, tile: tileFromStatus(null) }])) as Record<Dep, DepEntry>,
+    updateState: 'unknown',
     loadDeps(status) {
       const byDep = new Map(status.map((s) => [s.dep, s]));
       set({
         deps: Object.fromEntries(
           DEPS.map((d) => {
             const s = byDep.get(d) ?? null;
-            return [d, { status: s, tile: tileFromStatus(s) }];
+            return [d, { status: s, latest: null, tile: tileFromStatus(s) }];
           }),
         ) as Record<Dep, DepEntry>,
       });
@@ -82,6 +147,21 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform }) => {
       const missing = DEPS.filter((d) => !get().deps[d].status?.installed);
       await Promise.all(missing.map(install));
     },
-    retry: install,
+    async retry(dep) {
+      await install(dep);
+    },
+    checkUpdates({ quiet = false } = {}) {
+      if (updating) return Promise.resolve();
+      checking ??= check(quiet).finally(() => {
+        checking = null;
+      });
+      return checking;
+    },
+    update(dep) {
+      updating ??= runUpdate(dep).finally(() => {
+        updating = null;
+      });
+      return updating;
+    },
   };
 };

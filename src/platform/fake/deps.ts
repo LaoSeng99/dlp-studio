@@ -12,10 +12,13 @@ const RELEASES: Record<Dep, Release> = {
 
 const toInstalled = ({ tag, publishedAt, asset, digest }: Release): Installed => ({ tag, publishedAt, asset, digest });
 
-/** `fresh`: nothing installed. `setup-error`: also fails deno's first install at 23%. Else up to date. */
+const OLD_YTDLP: Installed = { tag: '2026.11.01', publishedAt: '2026-11-01T00:00:00Z', asset: 'yt-dlp_win.zip', digest: 'sha256:' + 'd'.repeat(64) };
+
+/** `fresh`: nothing installed. `setup-error`: also fails deno's first install at 23%. `update`: yt-dlp is old. Else up to date. */
 export function createFakeDeps(scenario: string | null, clock: Clock = realClock): DepsApi {
   const empty = scenario === 'fresh' || scenario === 'setup-error';
   const installed = new Map<Dep, Installed>(empty ? [] : DEPS.map((d) => [d, toInstalled(RELEASES[d])]));
+  if (scenario === 'update') installed.set('yt-dlp', OLD_YTDLP);
   let denoTimeouts = scenario === 'setup-error' ? 1 : 0;
 
   return {

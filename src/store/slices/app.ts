@@ -1,3 +1,4 @@
+import { dueForCheck } from '../../core/deps';
 import { defaultSettings, parseSettings, resolveSkin } from '../../core/settings';
 import { type View, needsSetup } from '../../core/view';
 import type { Theme } from '../../platform/types';
@@ -59,6 +60,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
         boot: 'ready',
       });
       if (setup) void get().installMissing();
+      else if (dueForCheck(settings.lastDepsCheck, Date.now())) void get().checkUpdates({ quiet: true });
     } catch (e) {
       set({ boot: 'error', bootError: errText(e) });
     }

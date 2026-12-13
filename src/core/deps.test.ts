@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Installed, Release } from '../shared/events';
-import { hasUpdate, tileFromStatus, tileProgress, tileReducer, type TileAction, type TileState } from './deps';
+import { CHECK_EVERY_MS, dueForCheck, hasUpdate, tileFromStatus, tileProgress, tileReducer, type TileAction, type TileState } from './deps';
 
 const REL: Release = { tag: '2026.12.06', publishedAt: null, asset: 'yt-dlp_win.zip', digest: 'sha256:bb', size: 200 };
 const inst = (digest: string, tag = REL.tag): Installed => ({ tag, publishedAt: null, asset: REL.asset, digest });
@@ -16,6 +16,18 @@ describe('hasUpdate', () => {
     expect(hasUpdate(inst('sha256:bb'), REL)).toBe(false);
     expect(hasUpdate(inst('sha256:aa'), REL)).toBe(true);
     expect(hasUpdate(inst('sha256:aa', 'latest'), { ...REL, tag: 'latest' })).toBe(true);
+  });
+});
+
+describe('dueForCheck', () => {
+  const T = 1_000_000_000_000;
+  it.each<[number | null, number, boolean]>([
+    [null, T, true],
+    [T, T + CHECK_EVERY_MS - 1, false],
+    [T, T + CHECK_EVERY_MS, true],
+    [T, T - 1, true],
+  ])('last %s, now %d -> %s', (last, now, due) => {
+    expect(dueForCheck(last, now)).toBe(due);
   });
 });
 

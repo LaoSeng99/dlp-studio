@@ -43,3 +43,17 @@ test('nav 组件 scrolls the settings page to the component card', async ({ page
   await expect(card).toBeInViewport({ ratio: 0.9 });
   await expect(page.getByRole('button', { name: '设置' })).toHaveAttribute('aria-current', 'page');
 });
+
+test('update · dot on the nav, update from settings, dot gone', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'settings', 'update');
+  const dot = page.getByRole('img', { name: '有新版本' });
+  await expect(dot).toBeVisible();
+  await expect(page).toHaveScreenshot('settings-update-dark.png', { animations: 'disabled' });
+
+  await page.getByRole('button', { name: '更新到 2026.12.01' }).click();
+  await expect(page.getByText('yt-dlp 已更新到 2026.12.01')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: '检查更新' })).toBeVisible();
+  await expect(dot).toBeHidden();
+  await expect(page.getByText('2026.12.01 · 有新版本时提醒')).toBeVisible();
+  expect(errors).toEqual([]);
+});

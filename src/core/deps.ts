@@ -3,6 +3,12 @@ import type { DepEvent, DepStatus, Installed, Release } from '../shared/events';
 export const hasUpdate = (installed: Installed | null, latest: Release) =>
   installed === null || installed.digest !== latest.digest;
 
+export const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** A clock that moved backwards also counts as due, or a wrong future stamp would block checks for good. */
+export const dueForCheck = (last: number | null, now: number): boolean =>
+  last === null || now - last >= CHECK_EVERY_MS || now < last;
+
 export type TileState =
   | { kind: 'idle' }
   | { kind: 'resolving' }
