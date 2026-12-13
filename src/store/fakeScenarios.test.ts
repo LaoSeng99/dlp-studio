@@ -20,11 +20,11 @@ async function runToExit(args: string[]) {
   return events;
 }
 
-/** The queue slice's per-line path (eventsOfLine), minus the pools, so extra args can be injected. */
-async function drive(base: SceneId, url: string, extra: string[] = []) {
-  const segs = buildArgs({ kind: 'single', url }, preset(base), PATHS);
+/** The queue slice's per-line path (eventsOfLine), minus the pools. */
+async function drive(base: SceneId, url: string, job: { skipMissing?: boolean } = {}) {
+  const segs = buildArgs({ kind: 'single', url, ...job }, preset(base), PATHS);
   const planArgs = planArgsOf(segs);
-  const args = [...flatten(segs).slice(0, -1), ...extra, url];
+  const args = flatten(segs);
   let t = createTask({ id: 't1', url, presetId: base, kind: 'video', pickFirst: false, prefetch: false, plan: planStages(planArgs), now: 0 });
   const stages: Stage[] = [];
   const apply = (ev: TaskEvent) => {
@@ -70,13 +70,13 @@ describe('fake download scripts through parse, stage and task', () => {
     expect(t.retry).toBeNull();
   });
 
-  it('fragment-gap with abort: failed as a fragment error', async () => {
-    const { t } = await drive('video-best', 'https://example.com/v/fragment-gap', ['--abort-on-unavailable-fragments']);
+  it('fragment-gap aborts by default: failed as a fragment error', async () => {
+    const { t } = await drive('video-best', 'https://example.com/v/fragment-gap');
     expect(t).toMatchObject({ status: 'failed', error: { code: 'fragment' }, stage: { kind: 'download', stream: 'video' } });
   });
 
-  it('fragment-gap without abort: done, with the skipped fragment recorded', async () => {
-    const { t } = await drive('video-best', 'https://example.com/v/fragment-gap');
+  it('fragment-gap with skipMissing: done, with the skipped fragment recorded', async () => {
+    const { t } = await drive('video-best', 'https://example.com/v/fragment-gap', { skipMissing: true });
     expect(t).toMatchObject({ status: 'done', skippedFragments: [4] });
   });
 

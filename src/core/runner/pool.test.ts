@@ -109,6 +109,41 @@ describe('Pool', () => {
     expect(f.started()).toEqual(['b', 'a']);
   });
 
+  it('update swaps the args of a waiting task; a started one keeps its own', () => {
+    const f = fake();
+    const pool = new Pool(1, f);
+    const other: Segment[] = [{ tag: 'url', args: ['https://example.com/other'] }];
+    pool.enqueue(task('a'));
+    pool.enqueue(task('b'), { held: true });
+    expect(pool.update('a', other)).toBe(false);
+    expect(pool.update('b', other)).toBe(true);
+    expect(pool.update('missing', other)).toBe(false);
+    pool.release('b');
+    f.exit('a');
+    expect(f.run.mock.calls.map((c) => c[1])).toEqual([SEGS, other]);
+  });
+
+  it('detach frees the slot but still counts the process as running', () => {
+    const f = fake();
+    const changes = vi.fn();
+    const pool = new Pool(1, { ...f, onChange: changes });
+    pool.enqueue(task('live'));
+    pool.enqueue(task('b'));
+    expect(f.started()).toEqual(['live']);
+    changes.mockClear();
+    pool.detach('live');
+    expect(f.started()).toEqual(['live', 'b']);
+    expect([pool.running, pool.detached]).toEqual([2, 1]);
+    expect(changes).toHaveBeenCalled();
+    pool.detach('live');
+    expect(pool.detached).toBe(1);
+
+    f.exit('live');
+    expect([pool.running, pool.detached]).toEqual([1, 0]);
+    pool.enqueue(task('c'));
+    expect(f.started()).toEqual(['live', 'b']);
+  });
+
   it('cannot hold a task that already started', () => {
     const f = fake();
     const pool = new Pool(1, f);

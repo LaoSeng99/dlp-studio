@@ -48,7 +48,19 @@ function sceneArgs(preset: Preset, formatOverride?: string): string[] {
   return args;
 }
 
-function optionArgs(o: PresetOptions): string[] {
+/** `-<hash>` goes before the extension, so a custom preset template keeps its folders and fields. */
+function outputTemplate(o: PresetOptions, output: { name: string } | { hash: string } | undefined): string {
+  if (output && 'name' in output) {
+    if (!output.name || /[\\/]/.test(output.name)) throw new Error(`invalid output name: ${output.name}`);
+    return `${output.name.replace(/%/g, '%%')}.%(ext)s`;
+  }
+  const t = trim(o.outputTemplate, o.trimTitle);
+  if (!output) return t;
+  if (!/^[0-9a-f]{8}$/.test(output.hash)) throw new Error(`invalid output hash: ${output.hash}`);
+  return t.endsWith('.%(ext)s') ? `${t.slice(0, -'.%(ext)s'.length)}-${output.hash}.%(ext)s` : `${t}-${output.hash}`;
+}
+
+function optionArgs(o: PresetOptions, live: boolean): string[] {
   const a: string[] = [];
   if (o.embedMetadata) a.push('--embed-metadata');
   if (o.embedThumbnail) a.push('--embed-thumbnail');
@@ -68,7 +80,7 @@ function optionArgs(o: PresetOptions): string[] {
     a.push('--limit-rate', o.limitRate);
   }
   if (o.impersonate) a.push('--impersonate', o.impersonate);
-  if (o.hlsUseMpegts) a.push('--hls-use-mpegts');
+  if (o.hlsUseMpegts && live) a.push('--hls-use-mpegts');
   return a;
 }
 
@@ -88,7 +100,13 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
   const scene = sceneArgs(preset, job.kind === 'single' ? job.formatOverride : undefined);
   const mode =
     job.kind === 'single'
-      ? ['-P', paths.outputDir, '-o', trim(o.outputTemplate, o.trimTitle), '--no-playlist']
+      ? [
+          '-P', paths.outputDir,
+          '-o', outputTemplate(o, job.output),
+          '--no-playlist',
+          // Without it a missing fragment is skipped and the exit code is still 0 (retry-fragments.md).
+          ...(job.skipMissing ? [] : ['--abort-on-unavailable-fragments']),
+        ]
       : [
           '-P', paths.outputDir,
           '-o', trim(LIST_TEMPLATE, o.trimTitle),
@@ -100,7 +118,7 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
     iso,
     { tag: 'io', args: [...IO_ARGS] },
     { tag: 'scene', args: scene },
-    { tag: 'opts', args: optionArgs(o) },
+    { tag: 'opts', args: optionArgs(o, job.kind === 'single' && !!job.live) },
     { tag: 'mode', args: mode },
     url,
   ];

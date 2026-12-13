@@ -38,7 +38,17 @@ export interface Preset {
 }
 
 export type Job =
-  | { kind: 'single'; url: string; formatOverride?: string }
+  | {
+      kind: 'single';
+      url: string;
+      formatOverride?: string;
+      /** A name the user typed (already sanitized), or the hash8 that keeps direct links apart. */
+      output?: { name: string } | { hash: string };
+      /** Skip missing fragments instead of aborting: the last resort after auto-resume gave up. */
+      skipMissing?: boolean;
+      /** Only live recordings get --hls-use-mpegts; on VOD it would skip FixupM3u8 (disguised-hls.md). */
+      live?: boolean;
+    }
   | { kind: 'list'; url: string; listId: string; redownload: boolean }
   /** anyFormat: skip the preset's `-f`, so the picker still gets formats when the preset's would fail. */
   | { kind: 'prefetch'; url: string; anyFormat?: boolean };

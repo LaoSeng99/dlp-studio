@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTask, reduceTask, type TaskStatus } from './task';
-import { extractUrls, findDuplicate, hostOf, normalizeUrl } from './urls';
+import { extractUrls, findDuplicate, hostOf, isDirectUrl, normalizeUrl, sanitizeName, urlHash8 } from './urls';
 
 const PLAN = { nodes: ['start', 'av', 'done'] as const, ppLabel: '' };
 
@@ -85,5 +85,50 @@ describe('findDuplicate', () => {
     expect(findDuplicate(url, [t])).toBe(t);
     const gone = reduceTask(t, { type: 'settled', settled: { kind: 'exit', code: 1, cancelled: true }, at: 2 });
     expect(findDuplicate(url, [gone])).toBeNull();
+  });
+});
+
+describe('isDirectUrl', () => {
+  it.each([
+    ['https://cdn.example/hls/01/master.m3u8?t=abc&e=1', true],
+    ['https://cdn.example/v/clip.MP4', true],
+    ['https://cdn.example/a/track.flac#x', true],
+    ['https://example.com/watch?v=abc', false],
+    ['https://example.com/play?file=x.m3u8', false],
+    ['https://example.com/', false],
+    ['not a url', false],
+  ])('%s -> %s', (u, expected) => {
+    expect(isDirectUrl(u)).toBe(expected);
+  });
+});
+
+describe('urlHash8', () => {
+  it('8 hex digits, the same across re-signed queries and fragments', () => {
+    const a = urlHash8('https://cdn.example/hls/01/master.m3u8?t=OLD&e=1');
+    expect(a).toMatch(/^[0-9a-f]{8}$/);
+    expect(urlHash8('https://CDN.example/hls/01/master.m3u8?t=NEW#x')).toBe(a);
+  });
+
+  it('differs when the path differs, so two master.m3u8 never share a file', () => {
+    expect(urlHash8('https://cdn.example/hls/01/master.m3u8')).not.toBe(urlHash8('https://cdn.example/hls/02/master.m3u8'));
+  });
+});
+
+describe('sanitizeName', () => {
+  it.each([
+    ['  我的 视频  ', '我的 视频'],
+    ['a/b\\c:d*e?f"g<h>i|j', 'a_b_c_d_e_f_g_h_i_j'],
+    ['ends with dots...', 'ends with dots'],
+    ['tab\there', 'tab here'],
+    ['CON', '_CON'],
+    ['nul.txt', '_nul.txt'],
+    ['50% off', '50% off'],
+    ['   ', ''],
+  ])('%j -> %j', (raw, expected) => {
+    expect(sanitizeName(raw)).toBe(expected);
+  });
+
+  it('caps the length at 200', () => {
+    expect(sanitizeName('x'.repeat(300))).toHaveLength(200);
   });
 });

@@ -24,6 +24,8 @@ export type CancelFn = (id: string) => Promise<boolean>;
 interface Entry {
   task: PoolTask;
   held: boolean;
+  /** A live recording: still running, but no longer counted against the limit. */
+  detached: boolean;
   spawned: boolean;
   cancelRequested: boolean;
   settled: boolean;
@@ -48,7 +50,8 @@ export class Pool {
   private readonly run: RunFn;
   private readonly cancelFn: CancelFn;
   private readonly onChange?: () => void;
-  private last = { running: 0, queued: 0 };
+  private last = { running: 0, queued: 0, detached: 0 };
+  private detachedCount = 0;
 
   /** onChange fires when `running` or `queued` changes, after the pool has refilled its slots. */
   constructor(limit: number, deps: { run: RunFn; cancel: CancelFn; onChange?: () => void }) {
@@ -66,12 +69,17 @@ export class Pool {
     return this.queue.length;
   }
 
+  /** Running processes that no longer take a slot. Included in `running`. */
+  get detached(): number {
+    return this.detachedCount;
+  }
+
   /** `held` enters the queue already held; a hold() after enqueue is too late when a slot is free. */
   enqueue(task: PoolTask, opts: { held?: boolean } = {}): void {
     if (this.active.has(task.id) || this.queue.some((e) => e.task.id === task.id)) {
       throw new Error(`duplicate task id: ${task.id}`);
     }
-    this.queue.push({ task, held: opts.held ?? false, spawned: false, cancelRequested: false, settled: false });
+    this.queue.push({ task, held: opts.held ?? false, detached: false, spawned: false, cancelRequested: false, settled: false });
     this.pump();
   }
 
@@ -103,6 +111,23 @@ export class Pool {
     this.pump();
   }
 
+  /** Replaces the args of a task that has not started. Returns false once it has started or is unknown. */
+  update(id: string, segments: Segment[]): boolean {
+    const e = this.queue.find((x) => x.task.id === id);
+    if (!e) return false;
+    e.task = { ...e.task, segments };
+    return true;
+  }
+
+  /** Frees the slot of a running task that turned out to be a live recording (round3 H1). */
+  detach(id: string): void {
+    const e = this.active.get(id);
+    if (!e || e.detached) return;
+    e.detached = true;
+    this.detachedCount++;
+    this.pump();
+  }
+
   setLimit(n: number): void {
     this.limit = checkLimit(n);
     this.pump();
@@ -117,7 +142,7 @@ export class Pool {
   }
 
   private pump(): void {
-    while (!this.paused && this.active.size < this.limit) {
+    while (!this.paused && this.active.size - this.detachedCount < this.limit) {
       const i = this.queue.findIndex((e) => !e.held);
       if (i < 0) break;
       const [e] = this.queue.splice(i, 1);
@@ -127,8 +152,8 @@ export class Pool {
   }
 
   private notify(): void {
-    const now = { running: this.active.size, queued: this.queue.length };
-    if (now.running === this.last.running && now.queued === this.last.queued) return;
+    const now = { running: this.active.size, queued: this.queue.length, detached: this.detachedCount };
+    if (now.running === this.last.running && now.queued === this.last.queued && now.detached === this.last.detached) return;
     this.last = now;
     this.onChange?.();
   }
@@ -167,6 +192,7 @@ export class Pool {
     if (e.settled) return;
     e.settled = true;
     if (this.active.get(e.task.id) === e) this.active.delete(e.task.id);
+    if (e.detached) this.detachedCount--;
     e.task.onSettled?.(r);
     this.pump();
   }

@@ -21,6 +21,39 @@ export function hostOf(u: string): string {
   }
 }
 
+const DIRECT_EXT = /\.(m3u8|mpd|mp4|m4v|mkv|webm|mov|ts|flv|mp3|m4a|aac|opus|ogg|wav|flac)$/i;
+
+/** A media file or manifest by its path. Judged from the URL alone, since `-o` is fixed at paste time. */
+export function isDirectUrl(u: string): boolean {
+  try {
+    return DIRECT_EXT.test(new URL(u.trim()).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** FNV-1a over host and path, query left out, so a re-signed link of the same file keeps its name. */
+export function urlHash8(u: string): string {
+  const x = new URL(u.trim());
+  let h = 0x811c9dc5;
+  for (const c of x.hostname + x.pathname) {
+    h ^= c.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
+/** A file name Windows accepts: no reserved characters, no trailing dot or space, no device names. '' if nothing is left. */
+export function sanitizeName(raw: string): string {
+  let s = raw.replace(/\s+/g, ' ').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim();
+  s = s.replace(/[. ]+$/, '');
+  if (s.length > 200) s = s.slice(0, 200).replace(/[. ]+$/, '');
+  if (RESERVED.test(s)) s = `_${s}`;
+  return s;
+}
+
 /** URLs keep their original text for yt-dlp. A non-empty line with no URL counts as ignored. */
 export function extractUrls(text: string): { urls: string[]; ignored: number } {
   const urls: string[] = [];

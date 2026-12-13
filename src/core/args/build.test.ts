@@ -64,7 +64,7 @@ describe('single download', () => {
       ...ISO,
       ...IO_ARGS,
       '-f', 'bestvideo+bestaudio/best', '--merge-output-format', 'mkv',
-      '-P', 'D:\\Videos', '-o', '%(title)s.%(ext)s', '--no-playlist',
+      '-P', 'D:\\Videos', '-o', '%(title)s.%(ext)s', '--no-playlist', '--abort-on-unavailable-fragments',
       URL,
     ]);
   });
@@ -95,7 +95,40 @@ describe('single download', () => {
 
   it('uses the preset template, trimmed when asked', () => {
     const p = preset('video-best', { outputTemplate: '%(uploader)s/%(title)s.%(ext)s', trimTitle: true });
-    expect(seg(single, p, 'mode')).toEqual(['-P', 'D:\\Videos', '-o', '%(uploader)s/%(title).200s.%(ext)s', '--no-playlist']);
+    expect(seg(single, p, 'mode')).toEqual(['-P', 'D:\\Videos', '-o', '%(uploader)s/%(title).200s.%(ext)s', '--no-playlist', '--abort-on-unavailable-fragments']);
+  });
+});
+
+describe('direct links and fragments', () => {
+  const mode = (job: Partial<Extract<Job, { kind: 'single' }>>, p = preset()) => seg({ ...single, ...job } as Job, p, 'mode');
+  const o = (m: string[] | undefined) => m?.[m.indexOf('-o') + 1];
+
+  it('hash goes before the extension, also inside a custom template', () => {
+    expect(o(mode({ output: { hash: '3fa9c1d2' } }))).toBe('%(title)s-3fa9c1d2.%(ext)s');
+    expect(o(mode({ output: { hash: '3fa9c1d2' } }, preset('video-best', { outputTemplate: '%(uploader)s/%(title)s.%(ext)s', trimTitle: true }))))
+      .toBe('%(uploader)s/%(title).200s-3fa9c1d2.%(ext)s');
+    expect(o(mode({ output: { hash: '3fa9c1d2' } }, preset('video-best', { outputTemplate: '%(id)s' })))).toBe('%(id)s-3fa9c1d2');
+  });
+
+  it('a typed name replaces the template, with % escaped for yt-dlp', () => {
+    expect(o(mode({ output: { name: '50% 预告' } }, preset('video-best', { outputTemplate: '%(uploader)s/%(title)s.%(ext)s' }))))
+      .toBe('50%% 预告.%(ext)s');
+  });
+
+  it.each([{ name: '' }, { name: 'a\\b' }, { name: '../x' }, { hash: 'xyz' }])('rejects output %o', (output) => {
+    expect(() => mode({ output })).toThrow(/invalid output/);
+  });
+
+  it('skipMissing drops --abort-on-unavailable-fragments; list sync never aborts', () => {
+    expect(mode({ skipMissing: true })).not.toContain('--abort-on-unavailable-fragments');
+    expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--abort-on-unavailable-fragments');
+  });
+
+  it('--hls-use-mpegts only for a live single download', () => {
+    const p = preset('video-best', { hlsUseMpegts: true });
+    expect(seg(single, p, 'opts')).toEqual([]);
+    expect(seg({ ...single, live: true }, p, 'opts')).toEqual(['--hls-use-mpegts']);
+    expect(seg(list, p, 'opts')).toEqual([]);
   });
 });
 
@@ -141,7 +174,6 @@ describe('options', () => {
     [{ concurrentFragments: 4 }, ['-N', '4']],
     [{ limitRate: '2.5M' }, ['--limit-rate', '2.5M']],
     [{ impersonate: 'chrome:windows' }, ['--impersonate', 'chrome:windows']],
-    [{ hlsUseMpegts: true }, ['--hls-use-mpegts']],
   ])('%o', (o, expected) => {
     expect(opts(o)).toEqual(expected);
   });
