@@ -34,7 +34,7 @@ yt-dlp 2026.12.12（onedir），ffmpeg N-129923。素材全部用 ffmpeg `testsr
 - `IO_ARGS` 定稿：`DLP|%(info.format_id)s|%(progress)j`，新增 `DLPMETA`、`DLPFMTS`、`--no-quiet`、`--retry-sleep http:exp=1:8`、`--retry-sleep fragment:exp=1:8`。默认重试 10 次时，单个分片最多等大约 1 分钟才放弃。
 - `parse.ts` 新增 `meta`、`formats`、`retry`（带 `reason`）、`fragment-skip`、`already-downloaded`、`ffmpeg-progress`。`progress` 加 `formatId` 和 `totalApprox`（分片下载只有 `total_bytes_estimate`）。
 - runner 的 `read_lines` 把单独的 CR 也当作行结束，CRLF 只算一次。
-- 直播「停止并保存」用 D 的做法。发送方必须先忽略 Ctrl+C，否则会被自己发的信号杀掉。而且因为 G，发完必须恢复，并且和 spawn 互斥。
+- 直播「停止并保存」用 D 的做法。发送方必须先忽略 Ctrl+C，否则会被自己发的信号杀掉。因为 G，发送放在另一个短命进程里做（`dlp-studio.exe --send-ctrl-c <pid>`），App 主进程的控制台状态始终不变。
 
 ## 没验证
 
