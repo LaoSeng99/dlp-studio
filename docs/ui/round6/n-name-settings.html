@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>N · 命名可取消、自动跳过开关 · round6</title><link rel="stylesheet" href="../round3/base.css"></head>
+<body><script src="../round3/kit.js"></script><script>
+document.head.insertAdjacentHTML('beforeend', `<style>
+.prev{font-size:12px;color:var(--ink3);margin-top:6px}.prev code{font-family:Cascadia Mono,Consolas,monospace;font-size:11.5px;color:var(--ink)}
+.src{font-family:Cascadia Mono,Consolas,monospace;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more{font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:6px}
+.set{padding:20px 24px;overflow:auto}.set h2{font-size:18px;margin-bottom:14px}
+.grp{margin-bottom:18px}.grp h4{font-size:12px;color:var(--ink3);font-weight:600;margin:0 0 8px 4px}
+.new{outline:1.5px dashed var(--accent);outline-offset:2px}
+</style>`);
+const LINK = 'cdn.example/hls/01/19101/master.m3u8?t=…&amp;e=…';
+const waiting = { url: LINK, state: 'none', chip: '视频·车机', sub: 'cdn.example · 等你命名', corner: `<span class="q">${svg(I.edit)}等你命名</span>`,
+  foot: `<button class="pb">${svg(I.edit)}命名</button><span class="sp"></span>${X}`, cur: -1 };
+const nameBody = `<div class="src">${LINK}</div>
+  <div style="margin-top:12px"><input class="fi" placeholder="master" value=""></div>
+  <div class="prev">保存为 <code>视频\\master-3fa9c1d2.mp4</code>，带上链接的指纹，不会撞名</div>`;
+
+const settings = `<div class="set"><h2>设置</h2>
+  <div class="grp"><h4>下载</h4>
+    ${tg('粘贴后预取信息', '先读标题、时长、大小，卡片上能提前看到', '-J', true)}
+    <div class="new">${tg('自动跳过无法下载的片段', '片段重试 10 次还下不到就跳过，不再等 30 秒 / 2 分钟 / 5 分钟自动续传。下载完会问你要不要补', '--keep-fragments', true)}</div>
+    ${tg('下载完成后通知', '', '', true)}
+  </div></div>`;
+
+page('N · 命名可取消、自动跳过开关（确认文案）', '两处小改，各只有一个版本，确认文案和位置即可。<br>N1：命名窗口加「不下载」，关闭窗口（× 或 Esc）也等于不下载，任务从队列移除。要用默认名开始，点「用默认名」。<br>N2：设置页「下载」组加一个开关，默认打开（用户 2026-12-13 定）。打开后普通下载直接用跳过模式（不加 <code>--abort-on-unavailable-fragments</code>，片段重试 10 次，带 <code>--keep-fragments</code>），下载完缺片段时按 G 组的方式问你。关闭时保持现在的「中止 → 自动续传 3 轮 → 跳过」。', [
+  { id: 'N1', title: '命名窗口加「不下载」',
+    desc: '「不下载」放最左边、样式最弱，和「开始下载」隔开，免得误点。多个直链在等时只取消当前这一个，下一个接着弹出。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1, waiting], finished: [] }), navOpts: { badge: 2 },
+      overlay: modal({ title: '给这个文件起个名字', sub: '直链没有像样的标题，开始下载以后就不能再改了', width: 480, body: nameBody,
+        foot: `<button class="pb soft" style="background:transparent">不下载</button><div style="flex:1"></div><button class="pb soft">用默认名</button><button class="pb">${svg(I.arrow)}开始下载</button>` }) }) },
+  { id: 'N2', title: '设置页的新开关（虚线框）',
+    desc: '放在「下载」组，紧跟「粘贴后预取信息」。右侧小字是这个开关会带上的参数。',
+    html: frame({ view: 'settings', main: settings }) },
+]);
+</script></body></html>

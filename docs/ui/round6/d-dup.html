@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>D · 下载过的来源 · round6</title><link rel="stylesheet" href="../round3/base.css"></head>
+<body><script src="../round3/kit.js"></script><script>
+document.head.insertAdjacentHTML('beforeend', `<style>
+.src{font-family:Cascadia Mono,Consolas,monospace;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more{font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:6px}
+.prev{display:flex;gap:12px;align-items:center;padding:10px;border-radius:12px;background:var(--sel)}
+.prev .th{width:96px;height:54px;border-radius:8px;overflow:hidden;flex-shrink:0}.prev .th svg{width:100%;height:100%;display:block}
+.prev b{font-size:13.5px;display:block;margin-bottom:3px}.prev span{font-size:12px;color:var(--ink3);display:block}
+.prev code,.kv code{font-family:Cascadia Mono,Consolas,monospace;font-size:11.5px;color:var(--ink2)}
+.kv{display:grid;grid-template-columns:72px 1fr;gap:6px 10px;font-size:12.5px;margin-top:12px}.kv span:nth-child(odd){color:var(--ink3)}
+.hint{font-size:12px;color:var(--ink3);margin-top:10px}
+.dupq{border-color:color-mix(in srgb,var(--accent) 50%,transparent)!important}
+.sheet.show{transform:none}
+.drow{display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.drow:first-of-type{border-top:0}.drow .th{width:64px;height:36px;border-radius:6px;overflow:hidden}.drow .th svg{width:100%;height:100%;display:block}
+.drow b{font-size:13px;display:block}.drow small{font-size:11.5px;color:var(--ink3)}
+.seg2{display:inline-flex;background:var(--sel);border-radius:13px;padding:2px}.seg2 button{all:unset;cursor:pointer;font-size:12px;padding:3px 10px;border-radius:11px}.seg2 .on{background:var(--accent);color:#111;font-weight:600}
+</style>`);
+const waitDup = (o = {}) => ({ title: o.title ?? 'Big Buck Bunny', dur: o.dur ?? '9:56', g: o.g ?? 3, state: 'none', chip: '视频·车机', cardCls: 'dupq',
+  sub: o.sub ?? 'example.com · 下载过 · 12月10日', corner: `<span class="q">${svg(I.check)}下载过</span>`,
+  foot: o.foot ?? `<span>等你决定</span><span class="sp"></span>${X}`, cur: -1, ...o });
+
+const body1 = `<div class="prev"><div class="th">${scene(3)}</div><div><b>Big Buck Bunny</b><span>example.com · 9:56 · 视频·车机兼容</span><span>12 月 10 日 21:14 下载完成</span></div></div>
+  <div class="kv"><span>文件</span><code>视频\\Big Buck Bunny.mp4</code><span>链接</span><span class="src">example.com/watch?v=aqz-KE-bpKQ</span></div>
+  <div class="hint">按历史记录判断：同一个链接（忽略 ? 后面的参数），或者同一个平台的同一个视频 ID。</div>`;
+
+page('D · 下载过的来源（新）', '粘贴的链接在历史里有一条「完成」记录时，任务先停住，问一句再下。判断只看历史库：链接（host + path，忽略 query）相同，或者预取拿到的平台和视频 ID 相同。直链的 ID 不可靠（实测都叫 <code>master</code>），只按链接判断。默认「跳过」：回车、Esc、点关闭都是跳过，任务从队列移除，不写历史。「重新下载」会覆盖硬盘上的同名文件（<code>--force-overwrites</code>，命令预览里能看到）。下面三种是「在哪里问」的区别。', [
+  { id: 'D1', title: '弹窗，一次问一个（已选）', rec: true,
+    desc: '和命名窗口（K1）同一个形态。显示上次下载的标题、时间、文件路径。一次粘贴多个下载过的链接时依次弹出，底部提示还剩几个，可以「全部跳过」。直链还要命名时，先问这个，再问名字。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1, waitDup()], finished: [SAMPLE.done1] }), navOpts: { badge: 2 },
+      overlay: modal({ title: '这个视频下载过了', sub: '默认跳过，不会重复下载', width: 500, body: body1,
+        foot: `<span class="more">${svg(I.clock)}还有 1 个下载过的链接</span><div style="flex:1"></div><button class="pb soft">全部跳过</button><button class="pb soft">${svg(I.retry)}重新下载</button><button class="pb">跳过</button>` }) }) },
+  { id: 'D2', title: '不弹窗，卡片上等你决定',
+    desc: '不打断。卡片进「进行中」，角标「下载过」，底部两个按钮，「跳过」是主按钮。不处理就一直停着，不占下载名额。适合一次贴很多链接时不被连续弹窗打断；缺点是容易被忽略，需要导航徽章提醒。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1,
+      waitDup({ foot: `<button class="pb">跳过</button><button class="pb soft">${svg(I.retry)}重新下载</button><span class="sp"></span>` , sub: 'example.com · 12月10日下载过 · 视频\\Big Buck Bunny.mp4' }),
+      waitDup({ title: 'Caminandes 3', dur: '2:30', g: 6, foot: `<button class="pb">跳过</button><button class="pb soft">${svg(I.retry)}重新下载</button><span class="sp"></span>`, sub: 'example.com · 12月8日下载过' })], finished: [SAMPLE.done1] }), navOpts: { badge: 3 } }) },
+  { id: 'D3', title: '底部面板，一次处理一批',
+    desc: '一次粘贴里所有下载过的链接列在底部面板，每行可以单独切「跳过 / 重新下载」，默认都是跳过，点「确定」。没有下载过的链接照常开始，不等面板。只贴一个时显得重。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1, waitDup(), waitDup({ title: 'Caminandes 3', dur: '2:30', g: 6 })], finished: [SAMPLE.done1] }), navOpts: { badge: 3 },
+      overlay: `<div class="sheet glass show" style="animation:none"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="font-size:14px">2 个链接下载过了</b><span style="font-size:12px;color:var(--ink3)">默认都跳过；其余链接已经开始下载</span><span class="sp"></span><button class="cb">${svg(I.x)}</button></div>
+        <div class="drow"><div class="th">${scene(3)}</div><div><b>Big Buck Bunny</b><small>12 月 10 日 · 视频\\Big Buck Bunny.mp4</small></div><div class="seg2"><button class="on">跳过</button><button>重新下载</button></div></div>
+        <div class="drow"><div class="th">${scene(6)}</div><div><b>Caminandes 3</b><small>12 月 8 日 · 视频\\Caminandes 3.mp4</small></div><div class="seg2"><button>跳过</button><button class="on">重新下载</button></div></div>
+        <div style="display:flex;gap:8px;margin-top:10px"><span class="sp"></span><button class="pb">确定</button></div></div>` }) },
+]);
+</script></body></html>

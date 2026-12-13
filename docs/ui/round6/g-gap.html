@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>G · 缺片段先问 · round6</title><link rel="stylesheet" href="../round3/base.css"></head>
+<body><script src="../round3/kit.js"></script><script>
+const AMBER = '#e8a23a';
+document.head.insertAdjacentHTML('beforeend', `<style>
+.more{font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:6px}
+.gapbar{display:flex;gap:2px;margin:10px 0 4px}.gapbar i{flex:1;height:10px;border-radius:2px;background:var(--ok);opacity:.75}.gapbar i.m{background:${AMBER};opacity:1}
+.gl{font-size:11.5px;color:var(--ink3);display:flex;justify-content:space-between}
+.kv{display:grid;grid-template-columns:84px 1fr;gap:6px 10px;font-size:12.5px;margin-top:12px}.kv span:nth-child(odd){color:var(--ink3)}
+.kv code{font-family:Cascadia Mono,Consolas,monospace;font-size:11.5px;color:var(--ink2)}
+.note{font-size:12px;color:var(--ink3);margin-top:10px;line-height:1.6}
+</style>`);
+const segs = (n, miss) => `<div class="gapbar">${Array.from({ length: n }, (_, i) => `<i class="${miss.includes(i) ? 'm' : ''}"></i>`).join('')}</div>`;
+const MISS = [7, 8, 9, 10, 11, 12, 13, 14, 15];
+const base = { title: 'Cosmos Laundromat', dur: '2:32:25', g: 2, chip: '视频·车机', cur: 2, stages: ['解析', '下载', '检查', '完成'],
+  style: `border-color:color-mix(in srgb,${AMBER} 45%,transparent)`, sub: `example.com · 2:32:25 · 1.9 GB · <span style="color:${AMBER}">缺片段</span>`,
+  corner: `<span class="q">${svg(I.warn)}等你决定</span>` };
+const g1 = { ...base, over: `<div class="badge" style="background:${AMBER};animation:none">${svg(I.warn)}</div>`,
+  foot: `<span style="color:${AMBER}">缺 9 个片段（约 655 秒），已经重试过 10 次</span>`,
+  extra: `<div style="padding:0 13px">${segs(40, MISS.map((x) => x + 2))}</div>
+    <div style="display:flex;gap:6px;padding:6px 13px 12px"><button class="pb">${svg(I.retry)}重下缺的片段</button><button class="pb soft">就这样，完成</button></div>` };
+const g1b = { ...base, title: 'Glass Half', dur: '3:13', g: 4, sub: `example.com · 3:13 · 58 MB · <span style="color:${AMBER}">第 2 次补片段后仍缺</span>`,
+  over: `<div class="badge" style="background:${AMBER};animation:none">${svg(I.warn)}</div>`,
+  foot: `<span style="color:${AMBER}">还缺 1 个片段（约 2 秒），可能这段已经没了</span>`,
+  extra: `<div style="display:flex;gap:6px;padding:0 13px 12px"><button class="pb soft">${svg(I.retry)}再试一次</button><button class="pb">就这样，完成</button></div>` };
+const waitCard = { ...base, over: `<div class="badge" style="background:${AMBER};animation:none">${svg(I.warn)}</div>`, foot: `<span style="color:${AMBER}">缺 9 个片段，等你决定</span>` };
+
+const modalBody = `<div style="font-size:13px">下载结束了，但有 <b>9 个片段</b>重试 10 次都没下到，成品大约少 <b>655 秒</b>，播放到那里会跳过去。</div>
+  ${segs(40, MISS.map((x) => x + 2))}<div class="gl"><span>0:00</span><span>缺的位置</span><span>2:32:25</span></div>
+  <div class="kv"><span>已下好的片段</span><span>留在硬盘上，补的时候只下缺的 9 个</span><span>现在的文件</span><code>视频\\Cosmos Laundromat.mp4</code></div>
+  <div class="note">选「就这样，完成」会删掉留着的片段，保留现在这个有缺口的文件。</div>`;
+
+page('G · 缺片段先问（新）', '跳过模式下载完、ffprobe 发现有片段没下到时，任务先停在「等你决定」，不写历史。实测（<code>docs/spikes/archive-and-gaps.md</code>）：跳过模式带 <code>--keep-fragments</code>，已经下好的片段会留在硬盘上；「重下缺的片段」时先删掉有缺口的成品，再跑同样的命令，yt-dlp 只请求缺的那几段。yt-dlp 跑完一定会先拼出成品，所以「先不合并」做不到字面意思，但片段留着，成品可以随时删掉重拼，效果一样；代价是做决定前大约占两倍磁盘。补完还缺，就再问一次（完成 / 再试一次）。缺的是关键片段、文件打不开时，「完成」换成「放弃」。下面三种是「在哪里问」的区别。', [
+  { id: 'G1', title: '卡片上直接问（已选）', rec: true,
+    desc: '卡片留在「进行中」，黄色徽章加「等你决定」角标。底部一条片段条，标出缺的位置；两个按钮「重下缺的片段」（主）和「就这样，完成」。第二次补完还缺时，主按钮换成「就这样，完成」，「再试一次」退成次要按钮。不打断其他下载。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1, g1, g1b], finished: [SAMPLE.done1] }), navOpts: { badge: 3 } }) },
+  { id: 'G2', title: '弹窗问',
+    desc: '检查一结束就弹窗，说明缺了多少、大约多长、片段在哪里，按钮同 G1。关掉弹窗不做决定，卡片停在「等你决定」，点卡片上的「处理」重新打开。信息最完整，但长时间下载结束时会突然打断。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1, { ...waitCard, foot: `<span style="color:${AMBER}">缺 9 个片段，等你决定</span><span class="sp"></span><button class="pb soft">处理</button>` }], finished: [SAMPLE.done1] }), navOpts: { badge: 2 },
+      overlay: modal({ title: '有片段没下到', sub: 'Cosmos Laundromat · 2:32:25', width: 520, body: modalBody,
+        foot: `<div style="flex:1"></div><button class="pb soft">就这样，完成</button><button class="pb">${svg(I.retry)}重下缺的片段</button>` }) }) },
+  { id: 'G3', title: '顶部提示条加卡片',
+    desc: '队列顶部出现一条黄色提示，汇总有几个任务缺片段，带「全部补一次」；每张卡片上仍有自己的两个按钮。适合同时下很多 m3u8 的情况；只有一个任务时提示条和卡片重复。',
+    html: frame({ main: queueTop({ below: `<div class="notice acc" style="margin:8px 0 0;background:color-mix(in srgb,${AMBER} 16%,transparent)">${svg(I.warn)}<span>2 个任务有片段没下到，等你决定</span><button class="pb soft">全部就这样完成</button><button class="pb">${svg(I.retry)}全部补一次</button></div>` })
+      + queueBody({ active: [SAMPLE.run1, { ...g1, extra: `<div style="display:flex;gap:6px;padding:0 13px 12px"><button class="pb">${svg(I.retry)}重下缺的片段</button><button class="pb soft">就这样，完成</button></div>` }, g1b], finished: [SAMPLE.done1] }), navOpts: { badge: 3 } }) },
+]);
+</script></body></html>
