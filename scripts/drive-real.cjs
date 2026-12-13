@@ -200,11 +200,11 @@ const FFPROBE = path.join(path.dirname(FFMPEG), 'ffprobe.exe');
 const probe = (file) => JSON.parse(execFileSync(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration,format_name', '-of', 'json', file], { encoding: 'utf8' })).format;
 
 /** A VOD HLS from ffmpeg's test sources; `src` picks the pattern so two clips differ. */
-function makeHls(dir, src, sec) {
+function makeHls(dir, src, sec, segSec = 4) {
   fs.mkdirSync(dir, { recursive: true });
   execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', `${src}=size=640x360:rate=25:duration=${sec}`, '-f', 'lavfi', '-i', `sine=frequency=440:duration=${sec}`,
     '-c:v', 'libx264', '-preset', 'veryfast', '-g', '50', '-c:a', 'aac', '-shortest',
-    '-f', 'hls', '-hls_time', '4', '-hls_playlist_type', 'vod', '-hls_segment_filename', path.join(dir, 'seg%03d.ts'), path.join(dir, 'master.m3u8')]);
+    '-f', 'hls', '-hls_time', String(segSec), '-hls_playlist_type', 'vod', '-hls_segment_filename', path.join(dir, 'seg%03d.ts'), path.join(dir, 'master.m3u8')]);
 }
 
 /** disguised-hls.md: every segment gets a PNG in front and an image-CDN style name. */
@@ -253,7 +253,7 @@ async function m3u8(page) {
   makeHls(path.join(www, 'disguised'), 'testsrc2', 12);
   disguise(path.join(www, 'disguised'));
   makeHls(path.join(www, 'token'), 'testsrc', 8);
-  makeHls(path.join(www, 'gapfill'), 'testsrc2', 12);
+  makeHls(path.join(www, 'gapfill'), 'testsrc2', 12, 2);
   makeHls(path.join(www, 'dup'), 'smptebars', 8);
   const liveDir = path.join(www, 'live');
   fs.mkdirSync(liveDir);

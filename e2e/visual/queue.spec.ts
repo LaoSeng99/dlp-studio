@@ -171,6 +171,26 @@ test('queue · auto-skip asks about gaps (round6 G1); refilling fetches them and
   expect(errors).toEqual([]);
 });
 
+test('queue · a source done before asks first (round6 D1); 跳过 drops it, 重新下载 runs it', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  const add = () => page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText('https://example.com/v/ok?from=a'));
+  await add();
+  await expect(page.locator('article[data-status="done"]')).toHaveCount(1, { timeout: 15_000 });
+  await page.evaluate(() => (window as any).__dlp.store.app.getState().clearFinished());
+  await add();
+  const dialog = page.getByRole('dialog', { name: '这个视频下载过了' });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('article[data-status="awaiting-dup"]')).toHaveCount(1);
+  await expect(page).toHaveScreenshot('seen-modal-dark.png', { animations: 'disabled', mask: [dialog.getByText(/下载完成$/)] });
+  await dialog.getByRole('button', { name: '跳过', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('article')).toHaveCount(0);
+  await add();
+  await dialog.getByRole('button', { name: '重新下载' }).click();
+  await expect(page.locator('article[data-status="done"]')).toHaveCount(1, { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
 test('queue · a missing fragment waits to resume (mock I2), skip finishes it', async ({ page }) => {
   const errors = await openApp(page, 'dark');
   await page.evaluate(async () => {
