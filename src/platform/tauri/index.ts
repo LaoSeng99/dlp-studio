@@ -6,6 +6,7 @@ import { createRepos } from '../sql/repos';
 import type { Platform } from '../types';
 import { openTauriDb } from './db';
 import { tauriDeps } from './deps';
+import { tauriDialog } from './dialog';
 import { tauriRunner } from './runner';
 import { tauriWindow } from './window';
 
@@ -19,5 +20,6 @@ export function createTauriPlatform(): Platform {
     deps: tauriDeps,
     db: createRepos(lazyExecutor(async () => openTauriDb((await paths()).dbUrl))),
     win: tauriWindow(),
+    dialog: tauriDialog,
   };
 }

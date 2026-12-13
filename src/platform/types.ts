@@ -14,6 +14,12 @@ export interface Platform {
   /** Opens the database on first use, which also runs pending migrations. */
   db: Repos;
   win: WindowApi;
+  dialog: DialogApi;
+}
+
+export interface DialogApi {
+  /** Resolves null when the user cancels. */
+  pickFolder(initial?: string): Promise<string | null>;
 }
 
 export type Theme = 'light' | 'dark';

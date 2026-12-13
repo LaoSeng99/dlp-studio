@@ -4,15 +4,20 @@ import type { Theme } from '../../platform/types';
 import type { AppPaths } from '../../shared/paths';
 import { type Slice, errText } from '../types';
 
+export type Anchor = 'deps';
+
 export interface AppSlice {
   boot: 'booting' | 'ready' | 'error';
   bootError: string | null;
   view: View;
+  /** A section the new page should scroll to; the page clears it once it has scrolled. */
+  anchor: Anchor | null;
   paths: AppPaths | null;
   systemTheme: Theme;
   /** Calling it again while it runs returns the same promise; calling it after an error retries. */
   bootstrap(): Promise<void>;
-  setView(v: View): void;
+  setView(v: View, anchor?: Anchor): void;
+  clearAnchor(): void;
   minimize(): Promise<void>;
   toggleMaximize(): Promise<void>;
   requestClose(): Promise<void>;
@@ -63,6 +68,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
     boot: 'booting',
     bootError: null,
     view: 'queue',
+    anchor: null,
     paths: null,
     systemTheme: 'light',
     bootstrap() {
@@ -72,7 +78,8 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
       });
       return inflight;
     },
-    setView: (view) => set({ view }),
+    setView: (view, anchor) => set({ view, anchor: anchor ?? null }),
+    clearAnchor: () => set({ anchor: null }),
     minimize: () => platform.win.minimize(),
     toggleMaximize: () => platform.win.toggleMaximize(),
     async requestClose() {

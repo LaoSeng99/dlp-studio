@@ -7,16 +7,16 @@ export const APP_URL = 'http://localhost:1420/';
 export const MOCK_URL = 'http://127.0.0.1:5178/round2/hybrid.html';
 
 /** Opens the fake-mode app, waits for boot and applies a skin through the store, as the settings page will. */
-export async function openApp(page: Page, skin: Skin): Promise<string[]> {
+export async function openApp(page: Page, skin: Skin, view = 'queue'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(APP_URL);
   await page.waitForFunction(() => (window as any).__dlp?.store.app.getState().boot === 'ready');
-  await page.evaluate(async (s) => {
+  await page.evaluate(async ([s, v]) => {
     const st = (window as any).__dlp.store.app.getState();
-    st.setView('queue');
+    st.setView(v);
     await st.updateSettings({ skin: s });
-  }, skin);
+  }, [skin, view] as const);
   await expect(page.locator('html')).toHaveAttribute('data-skin', skin);
   return errors;
 }

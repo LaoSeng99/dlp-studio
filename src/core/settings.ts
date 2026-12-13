@@ -29,9 +29,11 @@ const nonEmpty: Check<string> = (v): v is string => typeof v === 'string' && v.t
 const timeOrNull: Check<number | null> = (v): v is number | null =>
   v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
 
+export const LIMITS = { downloadLimit: [1, 5], prefetchLimit: [1, 6] } as const;
+
 const CHECKS: { [K in keyof Settings]: Check<Settings[K]> } = {
-  downloadLimit: intIn(1, 5),
-  prefetchLimit: intIn(1, 6),
+  downloadLimit: intIn(...LIMITS.downloadLimit),
+  prefetchLimit: intIn(...LIMITS.prefetchLimit),
   videoDir: nonEmpty,
   musicDir: nonEmpty,
   notifyOnDone: isBool,

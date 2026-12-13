@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import type { View } from '../../core/view';
 import { useActions, useApp } from '../../store/context';
+import type { Anchor } from '../../store/slices/app';
 import s from './Nav.module.css';
 
 interface Item {
@@ -9,6 +10,7 @@ interface Item {
   target: View;
   /** False for shortcuts that jump to a page without being that page's nav item. */
   owns: boolean;
+  anchor?: Anchor;
   icon: ReactNode;
 }
 
@@ -24,7 +26,7 @@ const TOP: Item[] = [
 ];
 
 const BOTTOM: Item[] = [
-  { key: 'deps', label: '组件', target: 'settings', owns: false, icon: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></> },
+  { key: 'deps', label: '组件', target: 'settings', owns: false, anchor: 'deps', icon: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></> },
   {
     key: 'settings', label: '设置', target: 'settings', owns: true,
     icon: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>,
@@ -54,7 +56,7 @@ export function Nav() {
         }}
         className={on ? `${s.ni} ${s.on}` : s.ni}
         aria-current={on ? 'page' : undefined}
-        onClick={() => setView(it.target)}
+        onClick={() => setView(it.target, it.anchor)}
       >
         <svg className="ico" viewBox="0 0 24 24">{it.icon}</svg>
         {it.label}

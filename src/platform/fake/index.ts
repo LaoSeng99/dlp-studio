@@ -6,6 +6,7 @@ import type { Platform, Theme } from '../types';
 import { type Clock, realClock } from './clock';
 import { loadBrowserSqlJs, openSqlJsDb } from './db';
 import { createFakeDeps } from './deps';
+import { type FakeDialog, createFakeDialog } from './dialog';
 import { createFakeRunner } from './runner';
 import { type FakeWindow, createFakeWindow } from './window';
 
@@ -31,6 +32,7 @@ export interface FakeOptions {
 
 export interface FakePlatform extends Platform {
   win: FakeWindow;
+  dialog: FakeDialog;
 }
 
 export function createFakePlatform(opts: FakeOptions = {}): FakePlatform {
@@ -44,5 +46,6 @@ export function createFakePlatform(opts: FakeOptions = {}): FakePlatform {
     deps: createFakeDeps(opts.scenario ?? null, clock),
     db: createRepos(lazyExecutor(async () => openSqlJsDb(await sqlJs()))),
     win: createFakeWindow(opts.theme),
+    dialog: createFakeDialog(),
   };
 }

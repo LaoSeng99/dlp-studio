@@ -4,6 +4,7 @@ import { fmtBytes, fmtBytesOf } from '../../../core/fmt';
 import type { Dep } from '../../../shared/events';
 import { useActions, useApp } from '../../../store/context';
 import { DEPS } from '../../../store/slices/deps';
+import { Button } from '../../components/controls';
 import { Enter } from '../../motion/Enter';
 import s from './SetupPage.module.css';
 
@@ -44,12 +45,12 @@ export function SetupPage() {
         ))}
       </Enter>
       <Enter i={3}>
-        <button className={s.go} disabled={!ready} onClick={() => setView('queue')}>
+        <Button variant="go" disabled={!ready} onClick={() => setView('queue')}>
           开始使用
           <svg className="ico" viewBox="0 0 24 24">
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>
-        </button>
+        </Button>
       </Enter>
     </section>
   );
@@ -82,10 +83,10 @@ const Tile = memo(function Tile({ dep }: { dep: Dep }) {
       </div>
       <div className={s.s}>
         {tile.kind === 'error' ? (
-          <button className={s.pb} title={tile.message} onClick={() => retry(dep)}>
+          <Button title={tile.message} onClick={() => retry(dep)}>
             <Icon d={RETRY} />
             {failText(tile.message)}，重试
-          </button>
+          </Button>
         ) : (
           <span className={tile.kind === 'done' ? s.ok : tile.kind === 'downloading' ? s.dim : undefined}>{statusText(tile)}</span>
         )}
