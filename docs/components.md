@@ -171,7 +171,7 @@ interface AppSlice { boot: 'booting'|'ready'|'error'; bootError: string|null; vi
 
 interface Settings { downloadLimit: number; prefetchLimit: number; videoDir: string; musicDir: string;
   notifyOnDone: boolean; skin: 'dark'|'warm'|'neutral'|'system'; prefetch: boolean;
-  pickFirst: boolean; queueKind: 'video'|'music'; queueQual: 'compat'|'best'; lastDepsCheck: number|null }
+  pickFirst: boolean; queuePresetId: string; lastDepsCheck: number|null }
 interface SettingsSlice { settings: Settings; resolvedSkin: 'dark'|'warm'|'neutral';
   updateSettings(patch: Partial<Settings>): void }        // 改并发数时调 pool.setLimit
 
@@ -484,7 +484,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 
 ### 阶段 3：下载队列
 
-- **补 mock**：下载页的预设下拉（§7.3）。先出 2–3 个布局给用户挑，定了再改 QueueTop 和 `settings.queueKind`、`queueQual` 的形状（可能换成 `queuePresetId`）。
+- 下载页的预设下拉按 round3 A3 做，已经合并进 `hybrid.html`。设置里只存 `queuePresetId`，分段按钮的高亮由它推出来。id 找不到时（自定义预设被删了）用 `DEFAULT_PRESET_ID`。
 
 0. **spike（硬规则 5）**：`IO_ARGS` 加 `--no-quiet` 和 `--retry-sleep`（已验证可行），补上 parse 的 retry 和 fragment-skip。默认跳过之后再下一次是否需要 `--force-overwrites`。`--print "video:DLPMETA|…"` 能不能用。`--progress-template` 里能不能用 `%(info.format_id)s` 区分视频流和音频流。文件已经存在时 after_move 还打不打印。直播的「停止并保存」怎么让 yt-dlp 正常收尾（关 Job Object 会直接杀掉进程，来不及收尾，要找到能代替 Ctrl+C 的办法）。确认后更新 `IO_ARGS` 和 `parse.ts`。V。
 1. core `urls.ts`、`task.ts`、`outcome.ts`。V。
@@ -572,7 +572,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 
 ### 7.3 用户的决定（2026-12-12）
 
-- 下载页加预设下拉，强制转码和自定义预设都能从下载页选。阶段 3 开始前先补 mock，出 2–3 个布局给用户挑。
+- 下载页加预设下拉，强制转码和自定义预设都能从下载页选。布局选了 round3 A3。
 - 皮肤选「跟随系统」时，系统浅色用暖色，系统深色用深色。
 - 导航的「组件」项点了跳到设置页，滚到组件卡，更新小圆点保留。没有单独的组件页。
 - 开发前先把所有缺的 mock 补完，由用户挑定，再开始阶段 1。

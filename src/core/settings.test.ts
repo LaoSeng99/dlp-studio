@@ -5,7 +5,7 @@ const BASE = defaultSettings({ videoDir: 'C:\\Users\\u\\Videos', musicDir: 'C:\\
 
 describe('settings', () => {
   it('defaults follow the design doc and the mock', () => {
-    expect(BASE).toMatchObject({ downloadLimit: 2, prefetchLimit: 3, notifyOnDone: true, prefetch: true, pickFirst: false });
+    expect(BASE).toMatchObject({ downloadLimit: 2, prefetchLimit: 3, notifyOnDone: true, prefetch: true, pickFirst: false, queuePresetId: 'video-compat' });
   });
 
   it('an empty table gives the defaults', () => {
@@ -19,7 +19,7 @@ describe('settings', () => {
       prefetchLimit: 1,
       videoDir: 'D:\\视频',
       skin: 'warm' as const,
-      queueKind: 'music' as const,
+      queuePresetId: 'video-recode',
       lastDepsCheck: 1765550000000,
     };
     const raw = Object.fromEntries(encodeSettings(changed));
@@ -35,6 +35,7 @@ describe('settings', () => {
     ['wrong type', 'notifyOnDone', '"yes"'],
     ['unknown enum value', 'skin', '"pink"'],
     ['blank folder', 'videoDir', '"  "'],
+    ['blank preset id', 'queuePresetId', '""'],
     ['negative timestamp', 'lastDepsCheck', '-1'],
   ])('falls back to the default on %s', (_, key, value) => {
     expect(parseSettings({ [key]: value }, BASE)).toEqual(BASE);

@@ -1,3 +1,5 @@
+import { DEFAULT_PRESET_ID } from './args/presets';
+
 export type Skin = 'dark' | 'warm' | 'neutral';
 
 export interface Settings {
@@ -9,8 +11,8 @@ export interface Settings {
   skin: Skin | 'system';
   prefetch: boolean;
   pickFirst: boolean;
-  queueKind: 'video' | 'music';
-  queueQual: 'compat' | 'best';
+  /** May name a deleted custom preset. The queue falls back to the default when it does. */
+  queuePresetId: string;
   lastDepsCheck: number | null;
 }
 
@@ -40,8 +42,7 @@ const CHECKS: { [K in keyof Settings]: Check<Settings[K]> } = {
   skin: oneOf('dark', 'warm', 'neutral', 'system'),
   prefetch: isBool,
   pickFirst: isBool,
-  queueKind: oneOf('video', 'music'),
-  queueQual: oneOf('compat', 'best'),
+  queuePresetId: nonEmpty,
   lastDepsCheck: timeOrNull,
 };
 
@@ -57,8 +58,7 @@ export const defaultSettings = (dirs: { videoDir: string; musicDir: string }): S
   skin: 'system',
   prefetch: true,
   pickFirst: false,
-  queueKind: 'video',
-  queueQual: 'compat',
+  queuePresetId: DEFAULT_PRESET_ID,
   lastDepsCheck: null,
 });
 

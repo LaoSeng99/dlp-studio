@@ -28,6 +28,9 @@ export const SCENES: Record<SceneId, { name: string; args: string[] }> = {
   },
 };
 
+/** design §4: paste-to-download uses this one. */
+export const DEFAULT_PRESET_ID: SceneId = 'video-compat';
+
 export const LIST_TEMPLATE = '%(uploader)s/%(title)s.%(ext)s';
 
 export const defaultOptions = (): PresetOptions => ({
