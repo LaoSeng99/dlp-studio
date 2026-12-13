@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>K · 直链命名 · round5</title><link rel="stylesheet" href="../round3/base.css"></head>
+<body><script src="../round3/kit.js"></script><script>
+document.head.insertAdjacentHTML('beforeend', `<style>
+.prev{font-size:12px;color:var(--ink3);margin-top:6px}.prev code{font-family:Cascadia Mono,Consolas,monospace;font-size:11.5px;color:var(--ink)}
+.src{font-family:Cascadia Mono,Consolas,monospace;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more{font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:6px}
+.card .fi{height:30px;font-size:13px;font-weight:600}
+.nrow{display:grid;grid-template-columns:150px 1fr 150px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.nrow:first-child{border-top:0}
+.nrow .fi{height:30px}
+.sheet.show{transform:none}
+</style>`);
+const LINK = 'cdn.example/hls/01/19101/master.m3u8?t=…&amp;e=…';
+const LINK2 = 'cdn.example/hls/02/55120/master.m3u8?t=…';
+const waiting = (o = {}) => ({ url: LINK, title: o.title, state: 'none', chip: '视频·车机', sub: o.sub ?? 'cdn.example · 等你命名',
+  corner: `<span class="q">${svg(I.edit)}等你命名</span>`, foot: o.foot ?? `<button class="pb">${svg(I.edit)}命名</button><span class="sp"></span>${X}`, cur: -1, ...o });
+
+const k1Body = `<div class="src" title="https://cdn.example/hls/01/19101/master.m3u8?t=GFYTls9b&amp;e=14400">${LINK}</div>
+  <div style="margin-top:12px"><input class="fi" placeholder="master" value="Glass Half 导演访谈"></div>
+  <div class="prev">保存为 <code>视频\\Glass Half 导演访谈.mp4</code> · 扩展名由预设决定</div>
+  <div class="prev" style="margin-top:2px">不填就用 <code>master-3fa9c1d2.mp4</code>，加上链接的指纹，不会和别的 master 撞名</div>`;
+
+const k2Card = { __raw: `<div class="card glass" style="animation:none;box-shadow:inset 0 0 0 1.5px var(--accent),var(--shadow)">
+  <div class="thumb ph"><div class="phic">${svg(I.film)}<span>cdn.example</span></div><span class="chip">视频·车机</span><span class="q">${svg(I.edit)}等你命名</span></div>
+  <div class="info"><div><input class="fi" value="Glass Half 导演访谈" style="width:100%"><div class="sub" style="margin-top:5px">存为 Glass Half 导演访谈.mp4 · 回车开始</div></div>
+  <div class="foot"><button class="pb">${svg(I.arrow)}开始</button><button class="pb soft">用默认名</button><span class="sp"></span>${X}</div></div></div>` };
+
+const k3Rows = [
+  ['master.m3u8', 'Glass Half 导演访谈', 'Glass Half 导演访谈.mp4'],
+  ['master.m3u8', '', 'master-8be01a77.mp4'],
+  ['intro.mp4', 'Charge 片头', 'Charge 片头.mp4'],
+].map(([src, v, out]) => `<div class="nrow"><div class="src">${src}</div><input class="fi" placeholder="${src.replace(/\.\w+$/, '')}" value="${v}"><div class="src" style="color:var(--ink2)">${out}</div></div>`).join('');
+
+page('K · 直链命名（新）', '粘贴 m3u8、mp4 这类直链时，标题通常是 <code>master</code> 这种没意义的名字。已定：粘贴直链时自动问名字，只对直链生效；不填就用「标题-hash8」。名字决定 <code>-o</code>，开始下载后改会接不上 <code>.part</code>，所以任务在命名之前不开始。下面三种是「在哪里问」的区别。', [
+  { id: 'K1', title: '弹层，一次问一个', rec: true,
+    desc: '粘贴后弹出小弹层，输入框预填 <code>-J</code> 拿到的标题，下面实时显示最终文件名。一次粘贴多个直链时依次弹出，底部提示还剩几个，可以「全部用默认名」。关掉弹层等于「用默认名」。卡片上留一个「命名」按钮，开始之前可以重新打开。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1, waiting(), waiting({ url: LINK2, foot: `<span>排在上一个之后命名</span><span class="sp"></span>${X}` })], finished: [] }), navOpts: { badge: 3 },
+      overlay: modal({ title: '给这个文件起个名字', sub: '直链没有像样的标题，开始下载以后就不能再改了', width: 480, body: k1Body,
+        foot: `<span class="more">${svg(I.clock)}还有 1 个直链等着命名</span><div style="flex:1"></div><button class="pb soft">全部用默认名</button><button class="pb soft">用默认名</button><button class="pb">${svg(I.arrow)}开始下载</button>` }) }) },
+  { id: 'K2', title: '在卡片上直接改名，不弹窗',
+    desc: '不打断。直链卡片出现时标题就是输入框，焦点自动放进去，回车开始，Esc 用默认名。多个直链各自在自己的卡片上改。缺点是卡片空间小，长名字看不全；用户没注意到的话，任务会一直停在「等你命名」。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1, k2Card, waiting({ url: LINK2 })], finished: [] }), navOpts: { badge: 3 } }) },
+  { id: 'K3', title: '底部面板，一次给全部命名',
+    desc: '一次粘贴的所有直链列在底部面板里，每行一个名字输入框和最终文件名，点「全部开始」。适合一次贴很多个直链；只贴一个时显得重。面板关闭等于全部用默认名。',
+    html: frame({ main: queueTop() + queueBody({ active: [SAMPLE.run1, waiting(), waiting({ url: LINK2 }), waiting({ url: 'cdn.example/v/intro.mp4' })], finished: [] }), navOpts: { badge: 4 },
+      overlay: `<div class="sheet glass show" style="animation:none"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="font-size:14px">给 3 个直链命名</b><span style="font-size:12px;color:var(--ink3)">留空就用默认名（标题-指纹）</span><span class="sp"></span><button class="cb">${svg(I.x)}</button></div>
+        ${k3Rows}<div style="display:flex;gap:8px;margin-top:10px"><span class="sp"></span><button class="pb soft">全部用默认名</button><button class="pb">${svg(I.arrow)}全部开始</button></div></div>` }) },
+]);
+</script></body></html>
