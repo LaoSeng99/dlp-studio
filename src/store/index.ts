@@ -44,7 +44,8 @@ export function createAppStore(platform: Platform): AppStore {
       });
     });
 
-  const ctx = { platform, pools, waitIdle };
+  const progress = createProgress();
+  const ctx = { platform, pools, waitIdle, progress: progress.sink };
   const app = createStore<AppState>()((set, get) => ({
     ...createAppSlice(set, get, ctx),
     ...createSettingsSlice(set, get, ctx),
@@ -53,5 +54,5 @@ export function createAppStore(platform: Platform): AppStore {
     ...createQueueSlice(set, get, ctx),
   }));
   platform.win.onThemeChange((t) => app.setState((s) => ({ systemTheme: t, resolvedSkin: resolveSkin(s.settings.skin, t) })));
-  return { app, progress: createProgress(), pools, waitIdle };
+  return { app, progress, pools, waitIdle };
 }

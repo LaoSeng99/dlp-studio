@@ -1,0 +1,189 @@
+import initSqlJs from 'sql.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flatten } from '../core/args/build';
+import { createFakePlatform } from '../platform/fake';
+import { createAppStore } from '.';
+import { CANCELLED_TOAST, DUPLICATE_TOAST, prefetchId } from './slices/queue';
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+afterEach(() => vi.useRealTimers());
+
+async function setup() {
+  const platform = createFakePlatform({ sqlJs: () => initSqlJs(), theme: 'light' });
+  const run = vi.spyOn(platform.runner, 'run');
+  const cancel = vi.spyOn(platform.runner, 'cancel');
+  const insert = vi.spyOn(platform.db.history, 'insert');
+  const store = createAppStore(platform);
+  await store.app.getState().bootstrap();
+  const toasts: string[] = [];
+  store.app.subscribe((s, p) => {
+    if (s.toast && s.toast !== p.toast) toasts.push(s.toast.text);
+  });
+  const s = () => store.app.getState();
+  const only = () => Object.values(s().tasks)[0];
+  const ran = () => run.mock.calls.map(([id]) => id);
+  return { platform, store, s, only, run, ran, cancel, insert, toasts };
+}
+
+describe('queue slice', () => {
+  it('paste to done to history: one task, its prefetch, the same args it shows, then a history row', async () => {
+    const { store, s, only, run, ran, insert } = await setup();
+    s().addFromText('  https://example.com/v/ok  \r\nnot a link\r\n');
+    expect(s().order).toEqual([only().id]);
+    expect(only()).toMatchObject({ status: 'running', meta: { state: 'pending' }, presetId: 'video-compat' });
+    expect(ran()).toEqual([prefetchId(only().id), only().id]);
+    expect(s().counters).toEqual({ running: 1, prefetching: 1 });
+
+    const percents: (number | null)[] = [];
+    store.progress.store.subscribe((p) => {
+      const snap = p.byId[only().id];
+      if (snap) percents.push(snap.percent);
+    });
+    await vi.runAllTimersAsync();
+    expect(percents.length).toBeGreaterThan(0);
+    expect(percents[percents.length - 1]).toBe(100);
+    const t = only();
+    expect(t).toMatchObject({
+      status: 'done',
+      files: ['C:\\Users\\fake\\Videos\\Sample Clip.mp4'],
+      meta: { state: 'ok', title: 'Sample Clip', sizeBytes: 400 * 1024 * 1024 },
+      plan: { nodes: ['start', 'video', 'audio', 'pp', 'done'] },
+    });
+    // Hard rule 1: what the card keeps is what was spawned.
+    expect(run.mock.calls.find(([id]) => id === t.id)?.[1]).toEqual(flatten(t.segments!));
+    expect(store.progress.store.getState().byId).toEqual({});
+    expect(s().counters).toEqual({ running: 0, prefetching: 0 });
+
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(insert.mock.calls[0][0]).toMatchObject({
+      kind: 'video',
+      status: 'done',
+      url: 'https://example.com/v/ok',
+      host: 'example.com',
+      title: 'Sample Clip',
+      filePath: 'C:\\Users\\fake\\Videos\\Sample Clip.mp4',
+      presetId: 'video-compat',
+      argsJson: JSON.stringify(t.segments),
+      error: null,
+    });
+    await expect(insert.mock.results[0].value).resolves.toBe(1);
+  });
+
+  it('meta-fail: the prefetch fails, the download still finishes with metadata from DLPMETA', async () => {
+    const { s, only, insert } = await setup();
+    s().addFromText('https://example.com/v/meta-fail');
+    await vi.runAllTimersAsync();
+    expect(only()).toMatchObject({ status: 'done', meta: { state: 'ok', title: 'Sample Clip' } });
+    expect(insert.mock.calls[0][0]).toMatchObject({ status: 'done' });
+  });
+
+  it('a failed download writes a failed row with the humanized error', async () => {
+    const { s, only, insert } = await setup();
+    s().addFromText('https://example.com/v/removed');
+    await vi.runAllTimersAsync();
+    expect(only()).toMatchObject({ status: 'failed', error: { code: 'unavailable' }, meta: { state: 'failed' } });
+    expect(insert.mock.calls[0][0]).toMatchObject({ status: 'failed', error: '视频已不可用' });
+  });
+
+  it('prefetch off: no -J run and meta stays off until the download reports it', async () => {
+    const { s, only, ran } = await setup();
+    await s().updateSettings({ prefetch: false });
+    s().addFromText('https://example.com/v/ok');
+    expect(only().meta).toEqual({ state: 'off' });
+    expect(ran()).toEqual([only().id]);
+    await vi.runAllTimersAsync();
+    expect(only().meta).toMatchObject({ state: 'ok', title: 'Sample Clip' });
+  });
+
+  it('cancel while both run: the card leaves at once, both processes are killed, the toast waits for both exits', async () => {
+    const { s, cancel, insert, toasts } = await setup();
+    s().addFromText('https://example.com/v/slow');
+    const id = s().order[0];
+    await vi.advanceTimersByTimeAsync(0);
+
+    s().cancel(id);
+    expect(s().order).toEqual([]);
+    expect(s().tasks[id]?.status).toBe('running');
+    expect(cancel.mock.calls.map(([x]) => x)).toEqual([prefetchId(id), id]);
+    expect(toasts).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s().tasks[id]).toBeUndefined();
+    expect(toasts).toEqual([CANCELLED_TOAST]);
+    expect(s().counters).toEqual({ running: 0, prefetching: 0 });
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('cancel a task still waiting for a slot: no process to kill, gone at once', async () => {
+    const { s, ran, toasts } = await setup();
+    await s().updateSettings({ downloadLimit: 1, prefetch: false });
+    s().addFromText('https://example.com/v/slow\nhttps://example.com/v/slow2');
+    const [, second] = s().order;
+    s().cancel(second);
+    expect(s().tasks[second]).toBeUndefined();
+    expect(toasts).toEqual([CANCELLED_TOAST]);
+    expect(ran()).not.toContain(second);
+  });
+
+  it('cancel ignores finished tasks', async () => {
+    const { s, only } = await setup();
+    s().addFromText('https://example.com/v/ok');
+    await vi.runAllTimersAsync();
+    s().cancel(only().id);
+    expect(s().order).toEqual([only().id]);
+  });
+
+  it('a duplicate paste is skipped with a toast; once the first is done the link can be added again', async () => {
+    const { s, toasts } = await setup();
+    s().addFromText('https://example.com/v/ok');
+    s().addFromText('https://EXAMPLE.com/v/ok#t=10\nhttps://example.com/v/other');
+    expect(s().order).toHaveLength(2);
+    expect(toasts).toEqual([DUPLICATE_TOAST]);
+
+    await vi.runAllTimersAsync();
+    s().addFromText('https://example.com/v/ok');
+    expect(s().order).toHaveLength(3);
+  });
+
+  it('a cancelled task whose process has not exited still counts as a duplicate', async () => {
+    const { s, toasts } = await setup();
+    s().addFromText('https://example.com/v/slow');
+    await vi.advanceTimersByTimeAsync(0);
+    s().cancel(s().order[0]);
+    s().addFromText('https://example.com/v/slow');
+    expect(s().order).toEqual([]);
+    expect(toasts).toEqual([DUPLICATE_TOAST]);
+  });
+
+  it('raising the download limit starts queued tasks at once', async () => {
+    const { s } = await setup();
+    await s().updateSettings({ downloadLimit: 1, prefetch: false });
+    s().addFromText(['a', 'b', 'c'].map((x) => `https://example.com/v/slow-${x}`).join('\n'));
+    expect(s().counters.running).toBe(1);
+    expect(s().order.map((id) => s().tasks[id].status)).toEqual(['running', 'queued', 'queued']);
+
+    await s().updateSettings({ downloadLimit: 3 });
+    expect(s().counters.running).toBe(3);
+  });
+
+  it('a music preset writes to the music folder and plans one audio stream', async () => {
+    const { s, only } = await setup();
+    await s().updateSettings({ queuePresetId: 'music-compat' });
+    s().addFromText('https://example.com/v/ok');
+    expect(only()).toMatchObject({ kind: 'music', plan: { nodes: ['start', 'audio', 'pp', 'done'] } });
+    await vi.runAllTimersAsync();
+    expect(only().files).toEqual(['C:\\Users\\fake\\Music\\Sample Clip.m4a']);
+  });
+
+  it('an unknown queuePresetId falls back to the default preset', async () => {
+    const { s, only } = await setup();
+    await s().updateSettings({ queuePresetId: 'my-deleted' });
+    s().addFromText('https://example.com/v/ok');
+    expect(only().presetId).toBe('video-compat');
+  });
+
+  it('throws before boot', () => {
+    const store = createAppStore(createFakePlatform({ sqlJs: () => initSqlJs(), theme: 'light' }));
+    expect(() => store.app.getState().addFromText('https://example.com/v/ok')).toThrow(/booted/);
+  });
+});

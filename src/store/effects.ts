@@ -1,0 +1,41 @@
+import type { Task } from '../core/task';
+import type { NewHistoryRow } from '../platform/sql/repos';
+import type { Platform } from '../platform/types';
+import { errText } from './types';
+
+export function historyRow(t: Task, status: 'done' | 'failed' | 'interrupted', at: number): NewHistoryRow {
+  const m = t.meta;
+  return {
+    kind: t.kind,
+    status,
+    url: t.url,
+    host: t.host || null,
+    title: m.title ?? null,
+    uploader: m.uploader ?? null,
+    thumbnail: m.thumbnail ?? null,
+    extractor: m.extractor ?? null,
+    videoId: m.videoId ?? null,
+    filePath: t.files.length > 0 ? t.files[t.files.length - 1] : null,
+    sizeBytes: m.sizeBytes ?? null,
+    presetId: t.presetId,
+    listId: null,
+    argsJson: JSON.stringify(t.segments ?? []),
+    error: t.error?.message ?? null,
+    startedAt: t.startedAt ?? null,
+    finishedAt: t.finishedAt ?? at,
+  };
+}
+
+/** Runs on a status change. Cancelled tasks are not written (components.md §7.2). */
+export function runEffects(
+  prev: Task,
+  next: Task,
+  deps: { platform: Platform; toast(text: string): void },
+): void {
+  if (prev.status === next.status) return;
+  if (next.status === 'done' || next.status === 'failed') {
+    deps.platform.db.history
+      .insert(historyRow(next, next.status, Date.now()))
+      .catch((e) => deps.toast(`历史没能保存：${errText(e)}`));
+  }
+}

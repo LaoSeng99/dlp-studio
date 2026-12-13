@@ -1,6 +1,7 @@
 import initSqlJs from 'sql.js';
 import { describe, expect, it, vi } from 'vitest';
 import { lazyExecutor } from '../sql/executor';
+import { type NewHistoryRow, historyRepo } from '../sql/repos/history';
 import { settingsRepo } from '../sql/repos/settings';
 import { migrationFiles, openSqlJsDb } from './db';
 
@@ -63,6 +64,25 @@ describe('settings repo', () => {
     await repo.set('downloadLimit', '2');
     await repo.set('skin', '"warm"');
     expect(await repo.getAll()).toEqual({ skin: '"warm"', downloadLimit: '2' });
+  });
+});
+
+describe('history repo', () => {
+  it('insert maps every field to its column and returns the id', async () => {
+    const db = await open();
+    const repo = historyRepo(db);
+    const row: NewHistoryRow = {
+      kind: 'video', status: 'failed', url: 'https://example.com/v', host: 'example.com', title: 'T', uploader: null,
+      thumbnail: null, extractor: 'Generic', videoId: 'v', filePath: null, sizeBytes: 12, presetId: 'video-best',
+      listId: null, argsJson: '[]', error: 'boom', startedAt: 5, finishedAt: 9,
+    };
+    expect(await repo.insert(row)).toBe(1);
+    expect(await repo.insert({ ...row, status: 'done' })).toBe(2);
+    expect((await db.select('SELECT * FROM history WHERE id = 1'))[0]).toEqual({
+      id: 1, kind: 'video', status: 'failed', url: 'https://example.com/v', host: 'example.com', title: 'T', uploader: null,
+      thumbnail: null, extractor: 'Generic', video_id: 'v', file_path: null, size_bytes: 12, preset_id: 'video-best',
+      list_id: null, args_json: '[]', error: 'boom', started_at: 5, finished_at: 9,
+    });
   });
 });
 

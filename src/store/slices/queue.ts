@@ -1,4 +1,17 @@
+import { buildArgs } from '../../core/args/build';
+import { BUILTIN_PRESETS, DEFAULT_PRESET_ID } from '../../core/args/presets';
+import type { Paths, Preset, Segment } from '../../core/args/types';
+import { fromJson } from '../../core/meta';
+import type { Settled } from '../../core/runner/pool';
+import { planStages } from '../../core/stage';
+import { createTask, reduceTask, type Task, type TaskEvent } from '../../core/task';
+import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
+import { extractUrls, findDuplicate } from '../../core/urls';
+import { runEffects } from '../effects';
 import type { Slice } from '../types';
+
+export const DUPLICATE_TOAST = '这个链接已经在队列里了';
+export const CANCELLED_TOAST = '已取消，相关进程已全部结束';
 
 export interface Counters {
   running: number;
@@ -8,8 +21,149 @@ export interface Counters {
 export interface QueueSlice {
   /** Processes the two pools have started and not yet settled. Queued tasks are not counted. */
   counters: Counters;
+  tasks: Record<string, Task>;
+  /** Cards on screen. A cancelled task leaves at once and stays in `tasks` until its processes have ended. */
+  order: string[];
+  /** Throws before boot. Duplicates are skipped with a toast. */
+  addFromText(text: string): void;
+  cancel(id: string): void;
 }
 
-export const createQueueSlice: Slice<QueueSlice> = () => ({
-  counters: { running: 0, prefetching: 0 },
-});
+export const prefetchId = (id: string) => `${id}:prefetch`;
+
+/** A custom preset may have been deleted since it was chosen; fall back to the default then. */
+export const presetFor = (id: string): Preset =>
+  BUILTIN_PRESETS.find((p) => p.id === id) ?? BUILTIN_PRESETS.find((p) => p.id === DEFAULT_PRESET_ID)!;
+
+const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['queued', 'awaiting-format', 'running']);
+
+export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools, progress }) => {
+  let seq = 0;
+  /** Task ids whose prefetch is still in the prefetch pool, queued or running. */
+  const prefetchLive = new Set<string>();
+
+  const dispatch = (id: string, ev: TaskEvent): void => {
+    const t = get().tasks[id];
+    if (!t) return;
+    const next = reduceTask(t, ev);
+    if (next === t) return;
+    set({ tasks: { ...get().tasks, [id]: next } });
+    runEffects(t, next, { platform, toast: (s) => get().showToast(s) });
+    if (next.status === 'cancelled' && t.status !== 'cancelled') finishCancel(id);
+  };
+
+  /** The toast promises every process has ended, so it waits for the prefetch too. */
+  const finishCancel = (id: string): void => {
+    if (get().tasks[id]?.status !== 'cancelled' || prefetchLive.has(id)) return;
+    const { [id]: _gone, ...tasks } = get().tasks;
+    set({ tasks, order: get().order.filter((x) => x !== id) });
+    get().showToast(CANCELLED_TOAST);
+  };
+
+  const enqueuePrefetch = (id: string, url: string, preset: Preset, paths: Paths, planArgs: string[]) => {
+    const stdout: string[] = [];
+    prefetchLive.add(id);
+    pools.prefetch.enqueue({
+      id: prefetchId(id),
+      segments: buildArgs({ kind: 'prefetch', url }, preset, paths),
+      onEvent: (ev) => {
+        if (ev.type === 'line' && ev.stream === 'stdout') stdout.push(ev.text);
+      },
+      onSettled: (r: Settled) => {
+        prefetchLive.delete(id);
+        const cancelled = r.kind === 'removed' || (r.kind === 'exit' && r.cancelled);
+        if (!cancelled) {
+          const info = r.kind === 'exit' && r.code === 0 ? fromJson(stdout.join('\n')) : null;
+          if (!info) {
+            dispatch(id, { type: 'meta-failed' });
+          } else {
+            dispatch(id, { type: 'meta', meta: info.meta, source: 'prefetch' });
+            // DLPFMTS from the download itself wins if it came first.
+            if (info.requested && get().tasks[id]?.requested === null) {
+              dispatch(id, { type: 'formats', requested: info.requested, plan: planStages(planArgs, info.requested) });
+            }
+          }
+        }
+        finishCancel(id);
+      },
+    });
+  };
+
+  const enqueueDownload = (id: string, segments: Segment[], planArgs: string[]) => {
+    pools.download.enqueue({
+      id,
+      segments,
+      onStart: () => dispatch(id, { type: 'start', segments, at: Date.now() }),
+      onEvent: (ev) => {
+        if (ev.type !== 'line') return;
+        const t = get().tasks[id];
+        if (!t) return;
+        const { line, events } = eventsOfLine(ev.text, ev.stream, t, planArgs);
+        if (line.kind === 'progress') {
+          const { percent, downloadedBytes: downloaded, totalBytes: total, speed, eta } = line;
+          progress.push(id, { percent, downloaded, total, speed, eta });
+        } else if (line.kind === 'ffmpeg-progress') {
+          progress.push(id, { percent: null, downloaded: line.sizeBytes, total: null, speed: null, eta: null });
+        }
+        for (const e of events) dispatch(id, e);
+      },
+      onSettled: (r) => {
+        progress.settle(id);
+        dispatch(id, { type: 'settled', settled: r, at: Date.now() });
+      },
+    });
+  };
+
+  return {
+    counters: { running: 0, prefetching: 0 },
+    tasks: {},
+    order: [],
+
+    addFromText(text) {
+      const { paths, settings } = get();
+      if (!paths) throw new Error('the app has not booted yet');
+      const preset = presetFor(settings.queuePresetId);
+      const kind = preset.base.startsWith('music') ? 'music' : 'video';
+      const argPaths: Paths = {
+        bin: paths.bin,
+        cache: paths.cache,
+        outputDir: kind === 'music' ? settings.musicDir : settings.videoDir,
+        archivesDir: paths.archives,
+      };
+      let duplicate = false;
+      for (const url of extractUrls(text).urls) {
+        // All tasks, not just `order`: a cancelled task whose process has not ended still owns its .part file.
+        if (findDuplicate(url, Object.values(get().tasks))) {
+          duplicate = true;
+          continue;
+        }
+        const id = `t${++seq}`;
+        const segments = buildArgs({ kind: 'single', url }, preset, argPaths);
+        const planArgs = planArgsOf(segments);
+        const task = createTask({
+          id,
+          url,
+          presetId: preset.id,
+          kind,
+          pickFirst: false,
+          prefetch: settings.prefetch,
+          plan: planStages(planArgs),
+          now: Date.now(),
+        });
+        set({ tasks: { ...get().tasks, [id]: task }, order: [...get().order, id] });
+        if (settings.prefetch) enqueuePrefetch(id, url, preset, argPaths, planArgs);
+        enqueueDownload(id, segments, planArgs);
+      }
+      if (duplicate) get().showToast(DUPLICATE_TOAST);
+    },
+
+    cancel(id) {
+      const t = get().tasks[id];
+      if (!t || !CANCELLABLE.has(t.status) || !get().order.includes(id)) return;
+      set({ order: get().order.filter((x) => x !== id) });
+      // Prefetch first: if it was only queued, it leaves synchronously and the download's settle can toast right away.
+      pools.prefetch.cancel(prefetchId(id));
+      pools.download.cancel(id);
+    },
+  };
+};

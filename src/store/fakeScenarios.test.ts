@@ -3,9 +3,9 @@ import { buildArgs, flatten } from '../core/args/build';
 import { BUILTIN_PRESETS, SCENES } from '../core/args/presets';
 import type { Job, SceneId } from '../core/args/types';
 import { fromJson } from '../core/meta';
-import { parseLine } from '../core/runner/parse';
-import { inferStage, planStages } from '../core/stage';
-import { createTask, metaFromDownload, reduceTask, type Stage, type TaskEvent } from '../core/task';
+import { planStages } from '../core/stage';
+import { createTask, reduceTask, type Stage, type TaskEvent } from '../core/task';
+import { eventsOfLine, planArgsOf } from '../core/taskEvents';
 import { createFakePlatform } from '../platform/fake';
 import type { RunEvent } from '../shared/events';
 
@@ -20,10 +20,10 @@ async function runToExit(args: string[]) {
   return events;
 }
 
-/** Roughly what the queue slice will do with each run event (components.md §3.4). */
+/** The queue slice's per-line path (eventsOfLine), minus the pools, so extra args can be injected. */
 async function drive(base: SceneId, url: string, extra: string[] = []) {
   const segs = buildArgs({ kind: 'single', url }, preset(base), PATHS);
-  const planArgs = segs.filter((s) => s.tag === 'scene' || s.tag === 'opts').flatMap((s) => s.args);
+  const planArgs = planArgsOf(segs);
   const args = [...flatten(segs).slice(0, -1), ...extra, url];
   let t = createTask({ id: 't1', url, presetId: base, kind: 'video', pickFirst: false, prefetch: false, plan: planStages(planArgs), now: 0 });
   const stages: Stage[] = [];
@@ -38,17 +38,7 @@ async function drive(base: SceneId, url: string, extra: string[] = []) {
       apply({ type: 'settled', settled: { kind: 'exit', code: ev.code, cancelled: ev.cancelled }, at: 2 });
       continue;
     }
-    if (ev.type !== 'line') continue;
-    const line = parseLine(ev.text);
-    if (ev.stream === 'stderr') apply({ type: 'stderr', line: ev.text });
-    if (line.kind === 'meta') apply({ type: 'meta', meta: metaFromDownload(line.meta), source: 'download' });
-    if (line.kind === 'formats') apply({ type: 'formats', requested: line.formats, plan: planStages(planArgs, line.formats) });
-    if (line.kind === 'progress') apply({ type: 'progress' });
-    if (line.kind === 'retry') apply({ type: 'retry', fragment: line.fragment, attempt: line.attempt, max: line.max });
-    if (line.kind === 'fragment-skip') apply({ type: 'fragment-skip', index: line.index });
-    if (line.kind === 'file') apply({ type: 'file', path: line.path });
-    const stage = inferStage(line, { plan: t.plan, requested: t.requested });
-    if (stage) apply({ type: 'stage', stage });
+    for (const e of eventsOfLine(ev.text, ev.stream, t, planArgs).events) apply(e);
   }
   return { t, stages };
 }

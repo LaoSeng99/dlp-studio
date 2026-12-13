@@ -227,9 +227,9 @@ interface ProgressSnap { percent: number|null; downloaded: number|null; total: n
 2. 每个 url 先 `findDuplicate`。重复就 toast「这个链接已经在队列里了」。
 3. `createTask` + `planStages(sceneArgs)`，写进 `tasks` 和 `order`。
 4. 开了预取，或者开了「先选规格」时，往预取池 enqueue `${id}:prefetch`。exit 时用 `meta.fromJson` 解析 stdout，dispatch `meta`，解析失败 dispatch `meta-failed`。
-5. 往下载池 enqueue `${id}`。`awaiting-format` 的任务 enqueue 后立刻 `hold`。
+5. 往下载池 enqueue `${id}`。`awaiting-format` 的任务 enqueue 后立刻 `hold`。这一条和「先选规格」强制预取都随阶段 4 的 picker 切片接上，阶段 3 一律按 queued 入队。
    - `onStart`：dispatch `start`，带上这次的 segments。
-   - `onEvent`：`parseLine` 后按类型处理。progress 写进 progressSink，再用 `inferStage` 判断，阶段变了才 dispatch。postprocess 和 file 各自 dispatch。stderr 只保留最后 20 行。
+   - `onEvent`：`core/taskEvents.ts` 的 `eventsOfLine` 把一行翻成 TaskEvent，`fakeScenarios.test.ts` 用的也是它。progress 和 ffmpeg-progress 写进 progressSink。stderr 里只有普通日志行进 `stderrTail`（保留最后 20 行），打在 stderr 上的进度行不进，否则每行进度都会换掉 Task 的引用。
    - `onSettled`：flush 进度，dispatch `settled`，再跑 `runEffects(prev, next)`。
 6. Pool 新增 `onChange` 回调，用来更新 `counters` 和实现 `waitIdle()`。
 
@@ -238,8 +238,8 @@ interface ProgressSnap { percent: number|null; downloaded: number|null; total: n
 ### 3.5 状态机在 core，副作用在 store
 
 - `reduceTask` 是纯函数。非法事件原样返回同一个引用，不抛错。
-- `effects.ts` 比较前后的 status：进入 done 或 failed 时写历史，done 且开了通知时发通知。进入 cancelled 时连带取消 `${id}:prefetch`，settle 之后才 toast「已取消，相关进程已全部结束」。cancelled 不写历史（§7）。
-- 取消在 UI 上是乐观的：`queue.cancel` 先把 id 移出 `order`，卡片立刻播退出动画。Task 留在 `tasks` 里直到 settle。
+- `effects.ts` 比较前后的 status：进入 done 或 failed 时写历史，done 且开了通知时发通知（通知随第 8 步加 NotifyApi）。cancelled 不写历史（§7）。
+- 取消在 UI 上是乐观的：`queue.cancel` 先把 id 移出 `order`，卡片立刻播退出动画，同时取消 `${id}:prefetch` 和下载。预取不等下载 settle 才取消，因为任务取消后它的结果没人用。下载和预取都 settle 之后，才把 Task 从 `tasks` 删掉，并 toast「已取消，相关进程已全部结束」。
 - 更新依赖的顺序：两个池 `pause()` → `await waitIdle()` → `install` → finally 里 `resume()`。
 
 ## 4. platform 接口

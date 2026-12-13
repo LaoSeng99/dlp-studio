@@ -1,6 +1,7 @@
 import type { StoreApi } from 'zustand/vanilla';
 import type { Pool } from '../core/runner/pool';
 import type { Platform } from '../platform/types';
+import type { ProgressSink } from './progress';
 import type { AppSlice } from './slices/app';
 import type { DepsSlice } from './slices/deps';
 import type { QueueSlice } from './slices/queue';
@@ -17,6 +18,7 @@ export interface Pools {
 export interface SliceCtx {
   platform: Platform;
   pools: Pools;
+  progress: ProgressSink;
   /** Resolves once neither pool has a process running. Pause both pools first, or new tasks can start right after. */
   waitIdle(): Promise<void>;
 }
