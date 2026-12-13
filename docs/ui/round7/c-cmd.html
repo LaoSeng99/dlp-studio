@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>C · 卡片的命令面板 · round7</title><link rel="stylesheet" href="../round3/base.css"></head>
+<body><script src="../round3/kit.js"></script><script>
+I.copy = '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>';
+document.head.insertAdjacentHTML('beforeend', `<style>
+.sheet.show{transform:none}
+.blk+.blk{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.bh{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:6px}.bh b{font-weight:650}.bh small{color:var(--ink3);font-size:11.5px}
+.bh .cb{width:24px;height:24px;margin-left:auto}.bh .ico,.cb .ico{width:14px;height:14px}
+.n{display:inline-flex;width:17px;height:17px;border-radius:50%;background:var(--sel);font-size:10.5px;align-items:center;justify-content:center;color:var(--ink2)}
+.blk .code{max-height:132px}.code.one{max-height:none}
+.tabs{display:flex;gap:4px;margin-bottom:10px}.tabs button{all:unset;cursor:pointer;height:26px;padding:0 10px;border-radius:13px;font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+.tabs button.on{background:var(--sel);color:var(--ink);font-weight:600}
+.cmdb{opacity:.85}
+.more{position:absolute;right:8px;top:8px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center}
+.more .ico{width:15px;height:15px}
+.split{display:grid;grid-template-columns:200px 1fr;gap:14px}
+.tl2 button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:7px 10px;border-radius:10px;font-size:12px;width:calc(100% - 20px)}
+.tl2 button small{color:var(--ink3);font-size:11px}.tl2 button.on{background:var(--sel);font-weight:600}
+.tl2 hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+</style>`);
+
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const q = (a) => (/[\s|<>&]/.test(a) ? `"${a}"` : a);
+const sp = (cls) => (a) => `<span class="${cls}" ${a.startsWith('…') ? 'title="悬停显示完整路径"' : ''}>${esc(q(a))}</span>`;
+const code = (tool, groups, cls = '') => `<div class="code ${cls}"><span>${tool}</span>${groups.map(([arr, c]) => arr.map(sp(c)).join('')).join('')}</div>`;
+
+const BIN = '…\\dlp-studio\\bin';
+const ISO = ['--ignore-config', '--no-plugin-dirs', '--ffmpeg-location', `${BIN}\\ffmpeg`, '--no-js-runtimes', '--js-runtimes', `deno:${BIN}\\deno\\deno.exe`, '--cache-dir', '…\\dlp-studio\\cache', '--encoding', 'utf-8'];
+const IO = ['--progress', '--newline', '--progress-template', 'download:DLP|%(info.format_id)s|%(progress)j', '--progress-template', 'postprocess:DLPPP|%(progress)j', '--print', 'video:DLPMETA|…', '--print', 'video:DLPFMTS|…', '--print', 'after_move:DLPFILE|%(filepath)s', '--no-quiet', '--retry-sleep', 'http:exp=1:8', '--retry-sleep', 'fragment:exp=1:4'];
+const SCENE = ['-f', 'bestvideo[vcodec^=avc1][height<=1080]+bestaudio[acodec^=mp4a]/best[ext=mp4]', '--merge-output-format', 'mp4'];
+const OPTS = ['--embed-metadata', '--embed-thumbnail', '-N', '4'];
+const MODE = ['-P', 'D:\\Videos', '-o', '%(title).200s.%(ext)s', '--no-playlist', '--keep-fragments', '--fragment-retries', '3'];
+const URL_ = ['https://example.com/hls/master.m3u8?token=…'];
+const FILE = 'D:\\Videos\\Glass Half.mp4';
+const DLP = [[ISO, 'iso'], [IO, ''], [SCENE, 'scene'], [OPTS, ''], [MODE, ''], [URL_, 'url']];
+const PROBE = [[['-v', 'error', '-show_entries', 'format=duration,format_name', '-of', 'json', FILE], '']];
+const REMUX = [[['-v', 'error', '-y', '-f', 'mpegts', '-i', FILE, '-c', 'copy', '-f', 'mp4', `${FILE}.dlp-repair.tmp`], '']];
+const N_DLP = DLP.reduce((s, g) => s + g[0].length, 0);
+
+const copyBtn = `<button class="cb" title="复制完整命令（含完整路径和链接）">${svg(I.copy)}</button>`;
+const legend = `<div class="legend"><span>虚线框：隔离参数，每次固定附加</span><span style="color:var(--accent)">强调色：预设</span><span style="color:#7b6bff">紫色：链接</span><span style="margin-left:auto">… 处悬停看全文，复制时是完整内容</span></div>`;
+const sheet = (title, sub, body, extra = '') => `<div class="sheet glass show" style="animation:none">
+  <h3>${svg(I.code)}<span>${title}</span><span style="font-weight:400;color:var(--ink3);font-size:12px">${sub}</span>${extra}<button class="cb">${svg(I.x)}</button></h3>${body}${legend}</div>`;
+const blk = (n, tool, what, groups, cls) => `<div class="blk"><div class="bh"><span class="n">${n}</span><b>${tool}</b><small>${what}</small>${copyBtn}</div>${code(tool, groups, cls)}</div>`;
+
+const cmdIcon = `<button class="cb cmdb" title="命令">${svg(I.code)}</button>`;
+const AMBER = 'var(--warn)';
+const glass = { title: 'Glass Half', dur: '3:13', size: '58 MB', g: 4, state: 'done', chip: '视频·车机', stages: ['解析', '下载', '检查', '完成'],
+  over: `<div class="badge" style="background:${AMBER};animation:none">${svg(I.warn)}</div>`, sub: `example.com · 3:13 · 58 MB · <span style="color:${AMBER}">不完整</span>` };
+const run = { ...SAMPLE.run1 };
+const queued = { ...SAMPLE.q1 };
+const done = { ...SAMPLE.done1 };
+
+/* C1 */
+const c1foot = {
+  run: `<span>3.1 MiB/s</span><span>·</span><span>剩 1:05</span><span class="sp"></span>${cmdIcon}<button class="cb">${svg(I.x)}</button>`,
+  queued: `<span>等待空位</span><span class="sp"></span>${cmdIcon}<button class="cb">${svg(I.x)}</button>`,
+  glass: `<span style="color:${AMBER}">缺 1 个片段（约 2 秒）</span><span class="sp"></span>${cmdIcon}`,
+  done: `<button class="pb">${svg(I.play)}打开</button><button class="pb soft">${svg(I.folder)}位置</button><span class="sp"></span>${cmdIcon}`,
+};
+const c1body = blk(1, 'yt-dlp', `下载 · ${N_DLP} 个参数`, DLP)
+  + blk(2, 'ffprobe', '检查文件', PROBE, 'one')
+  + blk(3, 'ffmpeg', '重新封装（容器是 MPEG-TS）', REMUX, 'one')
+  + blk(4, 'ffprobe', '封装后再检查', PROBE, 'one');
+const GAP = '<div style="height:14px"></div>';
+const c1q = queueTop() + queueBody({ active: [{ ...run, foot: c1foot.run }, { ...queued, foot: c1foot.queued }], finished: [{ ...glass, foot: c1foot.glass }, { ...done, foot: c1foot.done }] });
+const c1 = frame({ main: c1q }) + GAP + frame({ main: c1q, overlay: sheet('Glass Half 执行过的命令', '按执行顺序', c1body) });
+
+/* C2 */
+const menuHtml = `<div class="hmenu" style="top:42px;right:8px;width:170px;animation:none"><button>${svg(I.code)} 查看命令</button><button>${svg(I.copy)} 复制链接</button></div>`;
+const c2glass = { ...glass, foot: `<span style="color:${AMBER}">缺 1 个片段（约 2 秒）</span>`, over: glass.over + `<div class="more">${svg(I.more)}</div>`, extra: '' };
+const tabs = `<div class="tabs"><button class="on">yt-dlp · 下载</button><button>ffprobe · 检查</button><button>ffmpeg · 重新封装</button><button>ffprobe · 再检查</button></div>`;
+
+/* C3 */
+const list = `<div class="tl2"><button>下一次粘贴<small>视频·车机兼容</small></button><hr>
+  <button>Sintel<small>下载中 · yt-dlp</small></button><button>Elephants Dream<small>排队 · 将要执行</small></button>
+  <button class="on">Glass Half<small>不完整 · 4 条命令</small></button><button>Spring<small>完成 · 1 条命令</small></button></div>`;
+const c3body = `<div class="split">${list}<div style="min-width:0;max-height:330px;overflow:auto">${blk(1, 'yt-dlp', `下载 · ${N_DLP} 个参数`, DLP)}${blk(2, 'ffprobe', '检查文件', PROBE, 'one')}${blk(3, 'ffmpeg', '重新封装', REMUX, 'one')}</div></div>`;
+const c3 = frame({ main: queueTop() + queueBody({ active: [run, queued], finished: [{ ...glass, foot: `<span style="color:${AMBER}">缺 1 个片段（约 2 秒）</span>` }, done] }),
+  overlay: sheet('命令', '', c3body) });
+
+page('C · 卡片的命令面板（新）', '队列顶部的「命令」按钮在 hybrid.html 里已经定了：显示下一次粘贴会跑的命令，链接没填时是 <code>&lt;url&gt;</code>，换预设时变化的参数闪一下。这里要定的是<b>单个任务</b>怎么看它实际跑过的命令：yt-dlp 那一条来自 <code>Task.segments</code>，下载后的 ffprobe 检查和 ffmpeg 重新封装来自 <code>Task.toolRuns</code>，硬规则 1 要求这些都给用户看。排队中的任务还没 spawn，显示的是将要执行的那份参数（和池里的是同一个数组）。路径和链接里的 token 只在显示时缩成 <code>…</code>，复制按钮复制完整内容。下面三种是「从哪里打开、面板里怎么排」的区别。', [
+  { id: 'C1', title: '卡片底部的命令图标，面板竖排', rec: true,
+    desc: '每张卡片底部右侧多一个 <code>&lt;/&gt;</code> 小图标（运行中在取消按钮左边，完成的卡片在「打开 / 位置」右边）。点开是同一个底部面板，按执行顺序竖排：yt-dlp、ffprobe、ffmpeg、再一次 ffprobe，每条一个复制按钮。yt-dlp 那条太长时自己滚动。入口一眼能看到，四条命令一屏看完。代价是每张卡片的底部多一个图标。',
+    html: c1 },
+  { id: 'C2', title: '卡片「···」菜单，面板分页签',
+    desc: '鼠标移到卡片上时，缩略图右上角出现「···」，菜单里是「查看命令」（以后可以放「复制链接」等）。面板一次只显示一条命令，用页签切换。卡片最干净，但入口要先悬停才看得到，而且要切页签才能看到检查和封装那几条。',
+    html: frame({ main: queueTop() + queueBody({ active: [run, queued], finished: [c2glass, done] }) }).replace('<div class="more">', `${menuHtml}<div class="more">`) + GAP
+      + frame({ main: queueTop() + queueBody({ active: [run, queued], finished: [c2glass, done] }), overlay: sheet('Glass Half 执行过的命令', `yt-dlp + ${N_DLP} 个参数`, tabs + code('yt-dlp', DLP), copyBtn) }) },
+  { id: 'C3', title: '只用顶部的「命令」按钮，面板左边选任务',
+    desc: '卡片不加任何东西。顶部「命令」打开的面板左边是列表：第一项是「下一次粘贴」，下面是队列里的每个任务；右边显示选中那项的命令。适合对比几个任务的参数。但要从卡片找到它的命令得在列表里再找一遍，面板也更高。',
+    html: c3 },
+]);
+</script></body></html>
