@@ -64,7 +64,7 @@ describe('single download', () => {
       ...ISO,
       ...IO_ARGS,
       '-f', 'bestvideo+bestaudio/best', '--merge-output-format', 'mkv',
-      '-P', 'D:\\Videos', '-o', '%(title)s.%(ext)s', '--no-playlist', '--abort-on-unavailable-fragments',
+      '-P', 'D:\\Videos', '-o', '%(title)s.%(ext)s', '--no-playlist', '--abort-on-unavailable-fragments', '--fragment-retries', '3',
       URL,
     ]);
   });
@@ -95,7 +95,7 @@ describe('single download', () => {
 
   it('uses the preset template, trimmed when asked', () => {
     const p = preset('video-best', { outputTemplate: '%(uploader)s/%(title)s.%(ext)s', trimTitle: true });
-    expect(seg(single, p, 'mode')).toEqual(['-P', 'D:\\Videos', '-o', '%(uploader)s/%(title).200s.%(ext)s', '--no-playlist', '--abort-on-unavailable-fragments']);
+    expect(seg(single, p, 'mode')).toEqual(['-P', 'D:\\Videos', '-o', '%(uploader)s/%(title).200s.%(ext)s', '--no-playlist', '--abort-on-unavailable-fragments', '--fragment-retries', '3']);
   });
 });
 
@@ -122,6 +122,14 @@ describe('direct links and fragments', () => {
   it('skipMissing drops --abort-on-unavailable-fragments; list sync never aborts', () => {
     expect(mode({ skipMissing: true })).not.toContain('--abort-on-unavailable-fragments');
     expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--abort-on-unavailable-fragments');
+  });
+
+  it('fragment retries: 3 when aborting, 10 when skipping or syncing a list', () => {
+    const retries = (args: string[] | undefined) => args?.[args.indexOf('--fragment-retries') + 1];
+    expect(retries(mode({}))).toBe('3');
+    expect(retries(mode({ skipMissing: true }))).toBe('10');
+    expect(retries(seg(list, preset(), 'mode'))).toBe('10');
+    expect(IO_ARGS).not.toContain('--fragment-retries');
   });
 
   it('headers go into opts, one --add-headers each; forceOverwrites into mode', () => {
@@ -151,6 +159,7 @@ describe('list sync', () => {
       '-P', 'D:\\Videos',
       '-o', '%(uploader)s/%(title)s.%(ext)s',
       '-i',
+      '--fragment-retries', '10',
       '--download-archive', 'C:\\Users\\u\\AppData\\Local\\dlp-studio\\archives\\l1.txt',
     ]);
   });

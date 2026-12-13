@@ -27,10 +27,11 @@ export const IO_ARGS: readonly string[] = [
   '--print', 'after_move:DLPFILE|%(filepath)s',
   '--no-quiet',
   '--retry-sleep', 'http:exp=1:8',
-  // 3 tries at 1/2/4 s: a missing fragment aborts in ~7 s instead of ~64 s, and the app's auto-resume takes over.
-  '--fragment-retries', '3',
   '--retry-sleep', 'fragment:exp=1:4',
 ];
+
+// Aborting runs: 3 tries (~7 s) so the app's auto-resume takes over. Skipping runs: 10, so a hiccup is not a lost fragment.
+const fragmentRetries = (skipping: boolean) => ['--fragment-retries', skipping ? '10' : '3'];
 
 const RATE_RE = /^\d+(\.\d+)?[KMG]?$/;
 
@@ -109,12 +110,14 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
           '--no-playlist',
           // Without it a missing fragment is skipped and the exit code is still 0 (retry-fragments.md).
           ...(job.skipMissing ? [] : ['--abort-on-unavailable-fragments']),
+          ...fragmentRetries(!!job.skipMissing),
           ...(job.forceOverwrites ? ['--force-overwrites'] : []),
         ]
       : [
           '-P', paths.outputDir,
           '-o', trim(LIST_TEMPLATE, o.trimTitle),
           '-i',
+          ...fragmentRetries(true),
           ...(job.redownload ? [] : ['--download-archive', winJoin(paths.archivesDir, `${job.listId}.txt`)]),
         ];
 
