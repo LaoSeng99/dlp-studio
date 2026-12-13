@@ -32,11 +32,11 @@ export function isDirectUrl(u: string): boolean {
   }
 }
 
-/** Host and path, query and fragment left out: how a pasted link is matched to a past download (round6 D1). */
+/** Host (with a non-default port) and path, query and fragment left out: how a pasted link is matched to a past download (round6 D1). */
 export function urlKey(u: string): string | null {
   try {
     const x = new URL(u.trim());
-    return x.hostname + x.pathname;
+    return x.host + x.pathname;
   } catch {
     return null;
   }

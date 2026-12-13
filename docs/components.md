@@ -329,7 +329,10 @@ export interface DialogApi { pickFolder(initial?: string): Promise<string | null
 | `trash_paths(paths)` | 移到回收站（`trash` crate）。只收已存在的绝对路径 |
 | `archive_read(list_id)` | 读 archive 的所有行。`list_id` 必须匹配 `^[a-z0-9_-]+$` |
 | `archive_remove(list_id, lines)` | 删掉完全相同的行，写临时文件再改名替换 |
-| 迁移注册 | `include_str!("../migrations/001_init.sql")`，用 `app_paths` 的同一个 `dbUrl` |
+| `replace_file(tmp, target)` | 重新封装后用 `<target>.dlp-repair.tmp` 覆盖原文件，别的文件对一律拒绝 |
+| `discard_gap_output(file)` | 删掉带缺口的成品，让同参数重跑时只补缺的片段。同目录下没有它的 `.part-FragN` 就拒绝（`docs/spikes/archive-and-gaps.md`） |
+| `remove_fragments(file)` | 删掉成品旁边留下的 `.part-FragN`（含合并格式的 `<stem>.f<id>.<ext>.part-FragN`），返回删了几个 |
+| 迁移注册 | `include_str!` 注册 `migrations/*.sql`，用 `app_paths` 的同一个 `dbUrl`。`002_history_url_key.sql` 给 history 加 `url_key` 和两个索引 |
 | 插件 | `tauri-plugin-sql`（sqlite）、`tauri-plugin-notification`、`tauri-plugin-dialog` |
 
 ### 4.4 迁移 001 在 design §6 上补的列
@@ -374,7 +377,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 重试和片段缺失（`docs/spikes/retry-fragments.md`）：
 - `parse.ts`（已完成，`docs/spikes/stage3-io.md`）：`retry`、`fragment-skip`、`meta`（DLPMETA）、`formats`（DLPFMTS）、`already-downloaded`、`ffmpeg-progress`（直播只有这个进度）。`progress` 带 `formatId`。各类行都可能出现在 stdout 或 stderr，解析不分流。
 - Task 新增 `retry: {fragment, attempt, max}|null`（下一条进度行到来时清空）和 `skippedFragments: number[]`。
-- 片段策略（用户已定）：普通下载带 `--abort-on-unavailable-fragments`。因为片段中止而失败时，store 的 effects 自动重新入队，用同一份参数续传，最多 3 次，间隔 30 秒、2 分钟、5 分钟。Task 加 `autoRetry: {round, at}|null`，卡片显示倒计时。3 次都失败后，换成去掉这个参数的跳过模式再入队一次。
+- （2026-12-13 改：设置 `autoSkipFragments` 默认打开，打开时直接用跳过模式，下面这套中止和续传只在关掉时生效）片段策略（用户已定）：普通下载带 `--abort-on-unavailable-fragments`。因为片段中止而失败时，store 的 effects 自动重新入队，用同一份参数续传，最多 3 次，间隔 30 秒、2 分钟、5 分钟。Task 加 `autoRetry: {round, at}|null`，卡片显示倒计时。3 次都失败后，换成去掉这个参数的跳过模式再入队一次。
 - （已实现，`core/verify.ts` + `queue.verify`。触发条件改为：跳过过片段、直播、或者链接是 m3u8。ffprobe 和 ffmpeg 不进池，用 `${id}:check` 直接跑，跑过的命令记在 `Task.toolRuns`，等第 7 步的命令面板显示。「不完整」卡片的「重新下载」带 `--force-overwrites`，之后的自动续传会去掉它）下载后检查：跳过过片段，或者用了 ffmpeg 下载器的任务，进入 `running` 下的 `verifying` 阶段，跑 `ffprobe -v error -show_entries format=duration`。打不开就判 failed（「缺的是关键片段，文件打不开」）。能打开就判 done，带 `incomplete: true`。如果时长比 `-J` 的 `duration` 短 2 秒以上，也标 incomplete。
 - 签名链接（`docs/spikes/retry-fragments.md` 「带签名 token 的链接」）：`humanizeError` 把 401、403、410 归成 `denied`，effects 遇到 `denied` 不自动重试。直链任务（通用提取器）的 `-o` 用 `%(title)s-<hash8>.%(ext)s`，hash 由 core 的 `urls.ts` 按主机加路径算（不含查询参数）。新增 `queue.replaceUrl(id, url)`：换链接后沿用原来的 `-o`，重新入队。
 - 显示层 `core/args/display.ts` 加 `maskQuery(url)`。卡片、历史、命令预览用它，复制和实际参数不用。
@@ -383,6 +386,12 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 - `buildArgs`：`opts.hlsUseMpegts` 只在直播任务里输出，点播任务即使预设打开了也不加。build.test 补一条用例。直播里它只是跳过结束后的 `FixupM3u8`，录制中的 `.part` 加不加都是 MPEG-TS（`stage3-io.md` 直播 C）。
 - （已实现，`src-tauri/src/ctrlc.rs` + `stop_job`。cargo test 用 re-exec 验证过「没有控制台的短命进程」能停掉子进程。坑：如果 App 自己继承了「忽略 Ctrl+C」（启动它的进程用了 CREATE_NEW_PROCESS_GROUP，`cargo test` 就是这样），spawn 出的 yt-dlp 也会忽略，所以 `run()` 一开始调 `SetConsoleCtrlHandler(NULL, FALSE)` 清掉。直播任务确认是直播后 `pool.detach`，不占下载名额，但 `waitIdle` 和依赖更新仍然等它）直播「停止并保存」：向任务的控制台发 `CTRL_C_EVENT`（`AttachConsole` 子进程，再 `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)`），yt-dlp 会让 ffmpeg 收尾并照常输出 DLPFILE。发送方要先忽略 Ctrl+C，否则会被自己发的信号杀掉。这个状态会被之后 spawn 的子进程继承（`stage3-io.md` 直播 D、G），所以发送放在另一个短命进程里做：App 用 `dlp-studio.exe --send-ctrl-c <pid>` 启动自己，main 入口先判断这个参数，发完就退出，不启动界面（用户 2026-12-13 定）。「取消」仍然关 Job Object。
 - 并发分片在 Windows 上报 `.part-FragN` 找不到（用户遇到过，没复现）：`humanizeError` 识别出来以后，自动用 `-N 1` 续传重试一次。
+
+缺片段先问、下载过先问（round6 G1、D1，`docs/spikes/archive-and-gaps.md`）：
+- 参数：`--fragment-retries` 移到 mode 段，中止模式 3 次，跳过模式和列表同步 10 次。跳过模式加 `--keep-fragments`（直播不加）。
+- `awaiting-gap`：跳过过片段的非直播任务，verify 判出 incomplete 或 broken 时不结束，`verified` 带 `{ ok: 'gap', reason, broken }`，Task 记 `gap` 和 `gapRound`，不写历史。`queue.fillGaps` 调 `files.discardGapOutput` 后用同一份参数 `requeueWith`，`gapRound + 1`。`queue.acceptGaps` 发 `gap-accepted`：不是 broken 就 done 并带 `incomplete`，是 broken 就 failed。跳过模式的任务进入 done（或从 awaiting-gap 进入 failed）时，store 调 `files.removeFragments` 清掉片段。卡片的片段条来自 `parse.ts` 的 `fragment-total`（`[hlsnative] Total fragments: N`），只有一路分片流时才画。
+- `awaiting-dup`：粘贴后的任务一律先 held 入池，`history.findDone({ urlKey })` 查完才放行（直链这时才进命名队列）。查到就发 `seen`，Task 记 `seen: { past, then }`，排进 `seenQueue`，由 `SeenModal` 一次问一个，它排在命名窗口前面。预取拿到非 Generic 的 extractor 和 id 时再查一次，这时任务必须还没开始（queued 的先 `pool.hold`）。`skipSeen` 走 cancel 但不弹「已取消」提示。`downloadAgain` 给 job 加 `forceOverwrites`，发 `seen-again` 回到 `then`。查库失败只弹提示，不拦下载。
+- `urlKey(u)` 是 `host + pathname`，保留非默认端口，不含查询参数和 `#`。
 
 ### 5.2 `core/stage.ts`
 

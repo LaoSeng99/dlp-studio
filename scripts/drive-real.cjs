@@ -221,12 +221,13 @@ function disguise(dir) {
   fs.writeFileSync(path.join(dir, 'master.m3u8'), list);
 }
 
-/** Static files, plus the scenario rules: /gap/seg001 is gone, /token/master.m3u8 wants t=new. */
-function serveHls(root) {
+/** Static files, plus the scenario rules: /gap/seg001 is gone, /token/master.m3u8 wants t=new, `missing` paths 404. Every path is logged in `hits`. */
+function serveHls(root, missing = new Set(), hits = []) {
   const http = require('http');
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
-    if (u.pathname === '/gap/seg001.ts') return res.writeHead(404).end();
+    hits.push(u.pathname);
+    if (u.pathname === '/gap/seg001.ts' || missing.has(u.pathname)) return res.writeHead(404).end();
     // Only the playlist is signed here; a real CDN's new playlist would carry new segment tokens too.
     if (u.pathname === '/token/master.m3u8' && u.searchParams.get('t') !== 'new') return res.writeHead(403).end();
     const file = path.join(root, decodeURIComponent(u.pathname));
@@ -252,13 +253,17 @@ async function m3u8(page) {
   makeHls(path.join(www, 'disguised'), 'testsrc2', 12);
   disguise(path.join(www, 'disguised'));
   makeHls(path.join(www, 'token'), 'testsrc', 8);
+  makeHls(path.join(www, 'gapfill'), 'testsrc2', 12);
+  makeHls(path.join(www, 'dup'), 'smptebars', 8);
   const liveDir = path.join(www, 'live');
   fs.mkdirSync(liveDir);
   const { spawn } = require('child_process');
   const liveGen = spawn(FFMPEG, ['-v', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440',
     '-c:v', 'libx264', '-preset', 'veryfast', '-g', '50', '-c:a', 'aac', '-f', 'hls', '-hls_time', '2', '-hls_list_size', '6', '-hls_flags', 'delete_segments',
     '-hls_segment_filename', path.join(liveDir, 'seg%05d.ts'), path.join(liveDir, 'master.m3u8')], { stdio: 'ignore' });
-  const server = await serveHls(www);
+  const missing = new Set();
+  const hits = [];
+  const server = await serveHls(www, missing, hits);
   const base = `http://127.0.0.1:${server.address().port}`;
 
   const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
@@ -293,9 +298,13 @@ async function m3u8(page) {
   const only = process.argv[3]?.split(',');
   const want = (k) => !only || only.includes(k);
   const original = await st((s) => s.settings.videoDir);
+  const autoSkip = await st((s) => s.settings.autoSkipFragments);
   const delays = await page.evaluate(() => [...window.__dlp.retryDelays.ms]);
+  const nameDialog = page.getByRole('dialog', { name: '给这个文件起个名字' });
+  const segsOf = (from) => hits.slice(from).filter((p) => p.endsWith('.ts')).map((p) => path.basename(p));
+  const frags = () => fs.readdirSync(outDir).filter((f) => /\.part-Frag\d+$/.test(f));
   try {
-    await st((s, d) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: d, queuePresetId: 'video-compat' }); }, outDir);
+    await st((s, d) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: d, queuePresetId: 'video-compat', autoSkipFragments: true }); }, outDir);
     await page.evaluate(() => { window.__dlp.retryDelays.ms = [1500, 1500, 1500]; });
 
     if (want('masters')) {
@@ -320,27 +329,79 @@ async function m3u8(page) {
 
     }
     if (want('gap')) {
-    log('3. segment 1 is 404: abort, resume x3, skip, check');
+    log('3. auto-skip off, segment 1 is 404: abort, resume x3, skip, check, accept the gap');
+    await st((s) => s.updateSettings({ autoSkipFragments: false }));
     const g = await add(`${base}/gap/master.m3u8`);
-    await st((s) => s.nameAllDefault());
+    await nameDialog.getByRole('button', { name: '用默认名' }).click();
     await until(g, (t) => t.status === 'waiting-retry', 150000);
     await shot(page, 'm3u8-retry-wait');
-    const gt = await until(g, finished, 600000);
+    await until(g, (t) => t.status === 'awaiting-gap', 600000);
+    await page.locator(`article[data-id="${g}"]`).getByRole('button', { name: '就这样，完成' }).click();
+    const gt = await until(g, finished);
     note('gap', gt, { rounds: gt.autoRetry?.round, skipMode: gt.skipMode });
     await shot(page, 'm3u8-incomplete');
+    await st((s) => s.updateSettings({ autoSkipFragments: true }));
+
+    }
+    if (want('gapfill')) {
+    log('7. auto-skip on, seg002 and seg004 are 404: wait, refill after seg002 is back, still 1 missing, accept');
+    missing.add('/gapfill/seg002.ts');
+    missing.add('/gapfill/seg004.ts');
+    const f = await add(`${base}/gapfill/master.m3u8`);
+    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    const f1 = await until(f, (t) => t.status === 'awaiting-gap' || finished(t), 120000);
+    const card = page.locator(`article[data-id="${f}"]`);
+    log('  first run:', JSON.stringify({ status: f1.status, skipped: f1.skippedFragments, totals: f1.fragmentTotals, gap: f1.gap, frags: frags().length }));
+    await shot(page, 'm3u8-gap-wait');
+    missing.delete('/gapfill/seg002.ts');
+    const from = hits.length;
+    await card.getByRole('button', { name: '重下缺的片段' }).click();
+    const f2 = await until(f, (t) => (t.status === 'awaiting-gap' && t.gapRound === 1) || finished(t), 120000);
+    const refetched = segsOf(from);
+    log('  refill requested:', refetched.join(' '), '| now:', JSON.stringify({ status: f2.status, skipped: f2.skippedFragments, gapRound: f2.gapRound, frags: frags().length }));
+    await shot(page, 'm3u8-gap-again');
+    await card.getByRole('button', { name: '就这样，完成' }).click();
+    const f3 = await until(f, finished);
+    for (let i = 0; i < 20 && frags().length; i++) await page.waitForTimeout(250);
+    note('gapfill', f3, { firstSkipped: f1.skippedFragments.join(','), refetched: refetched.join(' '), secondSkipped: f2.skippedFragments.join(','), fragsLeft: frags().length });
+    missing.clear();
+
+    }
+    if (want('dup')) {
+    log('8. the same source again: skip, then download again');
+    const seenDialog = page.getByRole('dialog', { name: '这个视频下载过了' });
+    const d1 = await add(`${base}/dup/master.m3u8?t=1`);
+    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    const first = await until(d1, finished);
+    await page.waitForTimeout(500);
+    const before = (await st((s) => s.order)).length;
+    const d2 = await add(`${base}/dup/master.m3u8?t=2`);
+    await seenDialog.waitFor({ timeout: 10000 });
+    const seen = await task(d2);
+    await shot(page, 'm3u8-dup-modal');
+    await seenDialog.getByRole('button', { name: '跳过', exact: true }).click();
+    await page.waitForTimeout(800);
+    const afterSkip = { cards: (await st((s) => s.order)).length - before, ran: !!(await task(d2))?.segments };
+    log('  after skip:', JSON.stringify(afterSkip));
+    const d3 = await add(`${base}/dup/master.m3u8?t=3`);
+    await seenDialog.getByRole('button', { name: '重新下载' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    const again = await until(d3, finished);
+    note('dup', again, { firstStatus: first.status, seenStatus: seen.status, seenFile: seen.seen?.past.filePath ? path.basename(seen.seen.past.filePath) : null,
+      skipAddedCards: afterSkip.cards, skipRan: afterSkip.ran, forceOverwrites: again.segments.some((x) => x.args.includes('--force-overwrites')) });
 
     }
     if (want('disguised')) {
     log('4. disguised .image segments with a PNG head');
     const d = await add(`${base}/disguised/master.m3u8`);
-    await st((s) => s.nameAllDefault());
+    await nameDialog.getByRole('button', { name: '用默认名' }).click();
     note('disguised', await until(d, finished));
 
     }
     if (want('token')) {
     log('5. expired token: 403, then a new link');
     const k = await add(`${base}/token/master.m3u8?t=old`);
-    await st((s) => s.nameAllDefault());
+    await nameDialog.getByRole('button', { name: '用默认名' }).click();
     const kt = await until(k, finished);
     log('  token error:', kt.error?.code, kt.error?.message);
     await page.locator(`article[data-id="${k}"]`).getByRole('button', { name: '换新链接续传' }).click();
@@ -357,7 +418,7 @@ async function m3u8(page) {
     log('6. live: record, then stop and save');
     for (let i = 0; i < 40 && !fs.existsSync(path.join(liveDir, 'master.m3u8')); i++) await page.waitForTimeout(250);
     const l = await add(`${base}/live/master.m3u8`);
-    await st((s) => s.nameAllDefault());
+    await nameDialog.getByRole('button', { name: '用默认名' }).click();
     await until(l, (t) => t.status === 'running' && t.meta.isLive && t.stage?.kind === 'download', 60000);
     log('  counters while live:', JSON.stringify(await st((s) => s.counters)));
     await page.waitForTimeout(8000);
@@ -371,8 +432,8 @@ async function m3u8(page) {
     liveGen.kill();
     server.close();
     await page.evaluate((d) => { window.__dlp.retryDelays.ms = d; }, delays);
-    await st((s, d) => s.updateSettings({ videoDir: d }), original);
-    log('restored videoDir and retry delays; files left in', tmp);
+    await st((s, d) => s.updateSettings({ videoDir: d[0], autoSkipFragments: d[1] }), [original, autoSkip]);
+    log('restored videoDir, auto-skip and retry delays; files left in', tmp);
   }
   const left = pwsh(`@(Get-Process yt-dlp, ffmpeg, ffprobe -ErrorAction SilentlyContinue | Where-Object Id -ne ${liveGen.pid} | ForEach-Object { $_.Name + ' ' + $_.Id }) -join ', '; exit 0`).trim();
   log('leftover processes:', left || '(none)');

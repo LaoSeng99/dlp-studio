@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTask, reduceTask, type TaskStatus } from './task';
-import { extractUrls, findDuplicate, hostOf, isDirectUrl, normalizeUrl, sanitizeName, urlHash8 } from './urls';
+import { extractUrls, findDuplicate, hostOf, isDirectUrl, normalizeUrl, sanitizeName, urlHash8, urlKey } from './urls';
 
 const PLAN = { nodes: ['start', 'av', 'done'] as const, ppLabel: '' };
 
@@ -99,6 +99,15 @@ describe('isDirectUrl', () => {
     ['not a url', false],
   ])('%s -> %s', (u, expected) => {
     expect(isDirectUrl(u)).toBe(expected);
+  });
+});
+
+describe('urlKey', () => {
+  it('keeps host, a non-default port and path; drops query, fragment and the default port', () => {
+    expect(urlKey('https://CDN.example/v/a.mp4?t=1#x')).toBe('cdn.example/v/a.mp4');
+    expect(urlKey('http://127.0.0.1:8080/a/master.m3u8')).toBe('127.0.0.1:8080/a/master.m3u8');
+    expect(urlKey('https://example.com:443/v')).toBe('example.com/v');
+    expect(urlKey('not a link')).toBeNull();
   });
 });
 
