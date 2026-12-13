@@ -49,6 +49,10 @@ export interface QueueSlice {
   skipMissing(id: string): void;
   /** Starts an incomplete file over with --force-overwrites. */
   redownload(id: string): void;
+  /** On a task awaiting-gap: delete the gappy file and rerun, so only the skipped fragments are fetched (round6 G1). */
+  fillGaps(id: string): Promise<void>;
+  /** On a task awaiting-gap: keep the file as it is (done, incomplete) or, if it does not open, fail it. */
+  acceptGaps(id: string): void;
   /** Live stop-and-save: yt-dlp finishes and saves the recording instead of being killed. */
   stopLive(id: string): Promise<void>;
   /** The failed task whose "换新链接续传" form is open (mock J1). */
@@ -97,6 +101,16 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     if (plan) applyPlan(id, plan);
     else runEffects(t, next, { platform, toast: (s) => get().showToast(s) });
     if (next.status === 'cancelled' && t.status !== 'cancelled') finishCancel(id);
+    if (next.skipMode && leavesForGood(t, next)) dropFragments(next);
+  };
+
+  /** Kept fragments are only worth keeping while a refill is still possible. */
+  const leavesForGood = (prev: Task, next: Task) =>
+    (next.status === 'done' && prev.status !== 'done') || (next.status === 'failed' && prev.status === 'awaiting-gap');
+  const dropFragments = (t: Task) => {
+    const file = t.files[t.files.length - 1];
+    if (!file) return;
+    platform.files.removeFragments(file).catch((e) => get().showToast(`没能删掉留下的片段：${errText(e)}`));
   };
 
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -166,6 +180,10 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
           repaired,
         });
         if (v.kind === 'ok') return end({ ok: true, incomplete: null });
+        // Only a skip-mode run kept fragments to refill from; a live recording's are gone (archive-and-gaps.md).
+        const refillable = t.skipMode && t.skippedFragments.length > 0 && !t.meta.isLive;
+        if (refillable && v.kind === 'incomplete') return end({ ok: 'gap', reason: v.reason, broken: false });
+        if (refillable && v.kind === 'broken') return end({ ok: 'gap', reason: v.message, broken: true });
         if (v.kind === 'incomplete') return end({ ok: true, incomplete: v.reason });
         if (v.kind === 'broken') return end({ ok: false, message: v.message });
         const args = repairArgs(file);
@@ -327,6 +345,23 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     redownload(id) {
       const t = get().tasks[id];
       if (t?.status === 'done' && t.incomplete) requeueWith(id, { fresh: true });
+    },
+
+    async fillGaps(id) {
+      const t = get().tasks[id];
+      const file = t?.files[t.files.length - 1];
+      if (t?.status !== 'awaiting-gap' || !file) return;
+      try {
+        await platform.files.discardGapOutput(file);
+      } catch (e) {
+        get().showToast(`没法只补缺的片段：${errText(e)}`);
+        return;
+      }
+      if (get().tasks[id]?.status === 'awaiting-gap') requeueWith(id, {});
+    },
+
+    acceptGaps(id) {
+      if (get().tasks[id]?.status === 'awaiting-gap') dispatch(id, { type: 'gap-accepted', at: Date.now() });
     },
 
     nameAllDefault() {

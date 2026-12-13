@@ -252,7 +252,10 @@ describe('queue slice', () => {
       expect(insert).not.toHaveBeenCalled();
 
       await vi.runAllTimersAsync();
-      expect(only()).toMatchObject({ status: 'done', skipMode: true, skippedFragments: [4], autoRetry: { round: 3, at: null } });
+      expect(only()).toMatchObject({ status: 'awaiting-gap', skipMode: true, skippedFragments: [4], autoRetry: { round: 3, at: null } });
+      expect(insert).not.toHaveBeenCalled();
+      s().acceptGaps(id);
+      expect(only()).toMatchObject({ status: 'done', incomplete: '缺 1 个片段（约 2 秒）' });
       const runs = argsOf(run, id);
       expect(runs).toHaveLength(5);
       expect(runs.slice(0, 4).every((a) => a.includes('--abort-on-unavailable-fragments'))).toBe(true);
@@ -273,7 +276,7 @@ describe('queue slice', () => {
       expect(only()).toMatchObject({ status: 'waiting-retry', autoRetry: { round: 2 } });
       s().skipMissing(id);
       await vi.advanceTimersByTimeAsync(10_000);
-      expect(only()).toMatchObject({ status: 'done', skipMode: true });
+      expect(only()).toMatchObject({ status: 'awaiting-gap', skipMode: true });
       expect(argsOf(run, id)).toHaveLength(3);
     });
 
@@ -322,13 +325,64 @@ describe('queue slice', () => {
       await vi.runAllTimersAsync();
     };
 
-    it('skip mode ends as done but incomplete, after ffprobe', async () => {
-      const { s, only } = await setup();
+    it('skip mode with gaps waits for the user after ffprobe, keeps fragments, writes no history', async () => {
+      const { s, only, insert, platform } = await setup();
       await s().updateSettings({ prefetch: false });
       s().addFromText('https://example.com/v/fragment-gap');
       await vi.runAllTimersAsync();
-      expect(only()).toMatchObject({ status: 'done', incomplete: '缺 1 个片段（约 2 秒）' });
-      expect(tools(only())).toEqual(['ffprobe']);
+      const t = only();
+      expect(t).toMatchObject({ status: 'awaiting-gap', gap: { reason: '缺 1 个片段（约 2 秒）', broken: false }, gapRound: 0, fragmentTotals: [10] });
+      expect(tools(t)).toEqual(['ffprobe']);
+      expect(insert).not.toHaveBeenCalled();
+      expect(platform.files.kept.has(t.files[0])).toBe(true);
+    });
+
+    it('accepting the gaps ends as done and incomplete, drops the fragments, writes history', async () => {
+      const { s, only, insert, platform } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText('https://example.com/v/fragment-gap');
+      await vi.runAllTimersAsync();
+      s().acceptGaps(only().id);
+      await vi.runAllTimersAsync();
+      expect(only()).toMatchObject({ status: 'done', incomplete: '缺 1 个片段（约 2 秒）', gap: null });
+      expect(platform.files.kept.size).toBe(0);
+      expect(insert.mock.calls.map(([r]) => r.status)).toEqual(['done']);
+    });
+
+    it('refilling reruns the same args after discarding the file; still missing asks again, healed ends clean', async () => {
+      const { s, only, run, platform } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText('https://example.com/v/fragment-gap');
+      await vi.runAllTimersAsync();
+      const id = only().id;
+      const first = (run.mock.calls as unknown as [string, string[]][]).filter(([x]) => x === id)[0][1];
+      await s().fillGaps(id);
+      expect(platform.files.facts.has(only().files[0] ?? '')).toBe(false);
+      await vi.runAllTimersAsync();
+      expect(only()).toMatchObject({ status: 'awaiting-gap', gapRound: 1 });
+      const again = (run.mock.calls as unknown as [string, string[]][]).filter(([x]) => x === id).map(([, a]) => a);
+      expect(again).toHaveLength(2);
+      expect(again[1]).toEqual(first);
+
+      s().addFromText('https://example.com/v/fragment-gap-heal');
+      await vi.runAllTimersAsync();
+      const healId = s().order[1];
+      expect(s().tasks[healId].status).toBe('awaiting-gap');
+      await s().fillGaps(healId);
+      await vi.runAllTimersAsync();
+      expect(s().tasks[healId]).toMatchObject({ status: 'done', incomplete: null, skippedFragments: [], gapRound: 1 });
+      expect([...platform.files.kept.keys()].some((k) => k === s().tasks[healId].files[0])).toBe(false);
+    });
+
+    it('fillGaps refuses without kept fragments and leaves the task waiting', async () => {
+      const { s, only, toasts, platform } = await setup();
+      await s().updateSettings({ prefetch: false });
+      s().addFromText('https://example.com/v/fragment-gap');
+      await vi.runAllTimersAsync();
+      platform.files.kept.clear();
+      await s().fillGaps(only().id);
+      expect(only().status).toBe('awaiting-gap');
+      expect(toasts.some((x) => x.startsWith('没法只补缺的片段'))).toBe(true);
     });
 
     it('a clean HLS download is probed and passes', async () => {
@@ -373,6 +427,7 @@ describe('queue slice', () => {
       s().addFromText('https://example.com/v/fragment-gap');
       await vi.runAllTimersAsync();
       const id = only().id;
+      s().acceptGaps(id);
       const before = run.mock.calls.length;
       s().redownload(id);
       expect(only()).toMatchObject({ status: 'running', skipMode: false, autoRetry: null, incomplete: null });

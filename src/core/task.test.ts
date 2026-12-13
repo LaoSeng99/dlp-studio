@@ -36,6 +36,26 @@ describe('start', () => {
   });
 });
 
+describe('awaiting-gap', () => {
+  const gap = (broken: boolean): TaskEvent => ({ type: 'verified', result: { ok: 'gap', reason: '缺 2 个片段', broken }, at: 500 });
+
+  it('waits after the check; accepting makes it done and incomplete, or failed when it does not open', () => {
+    const waiting = reduceTask(started({ skipMode: true }), gap(false));
+    expect(waiting).toMatchObject({ status: 'awaiting-gap', gap: { reason: '缺 2 个片段', broken: false } });
+    expect(reduceTask(waiting, { type: 'gap-accepted', at: 600 })).toMatchObject({ status: 'done', incomplete: '缺 2 个片段', gap: null, finishedAt: 600 });
+    const broken = reduceTask(started({ skipMode: true }), gap(true));
+    expect(reduceTask(broken, { type: 'gap-accepted', at: 600 })).toMatchObject({ status: 'failed', error: { code: 'broken', message: '缺 2 个片段' } });
+  });
+
+  it('a refill requeue counts the round and keeps skip mode; a fresh one resets both from the event', () => {
+    const waiting = reduceTask(started({ skipMode: true }), gap(false));
+    const refill = reduceTask(waiting, { type: 'requeue' });
+    expect(refill).toMatchObject({ status: 'queued', gap: null, gapRound: 1, skipMode: true, fragmentTotals: [] });
+    const done = reduceTask(refill, { type: 'gap-accepted', at: 1 });
+    expect(done).toBe(refill);
+  });
+});
+
 describe('settled', () => {
   it('exit 0 is done', () => {
     expect(reduceTask(started(), exit(0))).toMatchObject({ status: 'done', error: null, finishedAt: 900 });

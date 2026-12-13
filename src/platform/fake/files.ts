@@ -10,6 +10,10 @@ export interface FileFacts {
 
 export interface FakeFiles extends FilesApi {
   facts: Map<string, FileFacts>;
+  /** Finished files with kept fragments (`--keep-fragments`), and the URL that wrote them. */
+  kept: Map<string, string>;
+  /** URLs whose gap output was discarded; a `heal` URL then downloads without gaps. */
+  refilled: Set<string>;
 }
 
 const CONTAINER: Record<string, string> = { mp4: 'mov,mp4,m4a,3gp,3g2,mj2', m4a: 'mov,mp4,m4a,3gp,3g2,mj2', mov: 'mov,mp4,m4a,3gp,3g2,mj2', mkv: 'matroska,webm', webm: 'matroska,webm', ts: 'mpegts' };
@@ -26,13 +30,26 @@ export function factsOfDownload(url: string, path: string, opts: { skipped: bool
 
 export function createFakeFiles(): FakeFiles {
   const facts = new Map<string, FileFacts>();
+  const kept = new Map<string, string>();
+  const refilled = new Set<string>();
   return {
     facts,
+    kept,
+    refilled,
     async replace(tmp, target) {
       const f = facts.get(tmp);
       if (!f || !facts.has(target)) throw `replace ${target}: both files must exist`;
       facts.set(target, f);
       facts.delete(tmp);
+    },
+    async discardGapOutput(file) {
+      const url = kept.get(file);
+      if (url === undefined) throw `no kept fragments beside ${file}`;
+      facts.delete(file);
+      refilled.add(url);
+    },
+    async removeFragments(file) {
+      return kept.delete(file) ? 1 : 0;
     },
   };
 }

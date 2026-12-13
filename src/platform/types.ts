@@ -21,6 +21,10 @@ export interface Platform {
 export interface FilesApi {
   /** Moves `<target>.dlp-repair.tmp` over `target`; Rust refuses any other pair. */
   replace(tmp: string, target: string): Promise<void>;
+  /** Deletes a finished file with gaps so a rerun rebuilds it from its kept fragments; Rust refuses when none are left. */
+  discardGapOutput(file: string): Promise<void>;
+  /** Deletes the `.part-Frag` files kept beside a finished file; resolves how many went. */
+  removeFragments(file: string): Promise<number>;
 }
 
 export interface DialogApi {

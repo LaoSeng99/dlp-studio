@@ -110,7 +110,7 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
           '--no-playlist',
           // Without it a missing fragment is skipped and the exit code is still 0 (retry-fragments.md).
           // Kept fragments let a later run fetch only the skipped ones (archive-and-gaps.md).
-          ...(job.skipMissing ? ['--keep-fragments'] : ['--abort-on-unavailable-fragments']),
+          ...(job.skipMissing ? (job.live ? [] : ['--keep-fragments']) : ['--abort-on-unavailable-fragments']),
           ...fragmentRetries(!!job.skipMissing),
           ...(job.forceOverwrites ? ['--force-overwrites'] : []),
         ]

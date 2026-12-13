@@ -159,6 +159,18 @@ test('queue · a clashing name warns; the cards say where they stand in line', a
   expect(errors).toEqual([]);
 });
 
+test('queue · auto-skip asks about gaps (round6 G1); refilling fetches them and ends clean', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText('https://example.com/v/fragment-gap-heal'));
+  const gap = page.locator('article[data-status="awaiting-gap"]');
+  await expect(gap).toBeVisible({ timeout: 15_000 });
+  await gap.getByRole('button', { name: '重下缺的片段' }).click();
+  const done = page.locator('article[data-status="done"]');
+  await expect(done).toBeVisible({ timeout: 15_000 });
+  await expect(done.getByText('· 不完整')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('queue · a missing fragment waits to resume (mock I2), skip finishes it', async ({ page }) => {
   const errors = await openApp(page, 'dark');
   await page.evaluate(async () => {
@@ -174,6 +186,12 @@ test('queue · a missing fragment waits to resume (mock I2), skip finishes it', 
   await expect(page).toHaveScreenshot('retry-wait-dark.png', { animations: 'disabled', mask: [card.locator('[class*="big"]'), card.getByText(/后接着下/)] });
 
   await card.getByRole('button', { name: '跳过缺的片段' }).click();
+  const gap = page.locator('article[data-status="awaiting-gap"]');
+  await expect(gap).toBeVisible({ timeout: 15_000 });
+  await expect(gap.getByText('缺 1 个片段（约 2 秒），已经重试过 10 次')).toBeVisible();
+  await expect(gap.getByRole('img', { name: '缺 1 / 10 个片段' })).toBeVisible();
+  await expect(page).toHaveScreenshot('gap-wait-dark.png', { animations: 'disabled' });
+  await gap.getByRole('button', { name: '就这样，完成' }).click();
   const done = page.locator('article[data-status="done"]');
   await expect(done).toBeVisible({ timeout: 15_000 });
   await expect(done.getByText('缺 1 个片段（约 2 秒），播放时会跳一下')).toBeVisible();

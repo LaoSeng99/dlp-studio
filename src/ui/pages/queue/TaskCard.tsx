@@ -14,7 +14,7 @@ import s from './TaskCard.module.css';
 export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
   const t = useApp((a) => a.tasks[id]);
   if (!t) return null;
-  const warn = t.status === 'waiting-retry' || (t.status === 'done' && !!t.incomplete);
+  const warn = t.status === 'waiting-retry' || t.status === 'awaiting-gap' || (t.status === 'done' && !!t.incomplete);
   const tone = t.status === 'failed' ? s.errc : warn ? s.warnc : '';
   return (
     <article className={`glass ${s.card} ${tone}`} data-id={id} data-status={t.status}>
@@ -25,6 +25,7 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
           <div className={s.sub}>
             {t.meta.isLive && t.status === 'running' ? <LiveSub t={t} /> : cardSubtitle(t)}
             {t.incomplete && <span className={s.subWarn}> · 不完整</span>}
+            {t.status === 'awaiting-gap' && <span className={s.subWarn}> · 缺片段</span>}
           </div>
         </div>
         <Timeline t={t} />
@@ -33,6 +34,8 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
         </div>
       </div>
       {t.status === 'waiting-retry' && <RetryActs id={t.id} />}
+      {t.status === 'awaiting-gap' && <GapBar t={t} />}
+      {t.status === 'awaiting-gap' && <GapActs t={t} />}
       {t.status === 'done' && t.incomplete && <IncompleteActs id={t.id} />}
       {t.status === 'failed' && t.error?.code === 'denied' && <DeniedActs id={t.id} />}
     </article>
@@ -50,6 +53,46 @@ function RetryActs({ id }: { id: string }) {
       </Button>
       <Button variant="soft" onClick={() => skipMissing(id)}>
         跳过缺的片段
+      </Button>
+    </div>
+  );
+}
+
+/** round6 G1: where the skipped fragments sit, drawn only for a single fragmented stream (a merged one numbers each stream apart). */
+function GapBar({ t }: { t: Task }) {
+  if (t.fragmentTotals.length !== 1) return null;
+  const total = t.fragmentTotals[0];
+  const cells = Math.min(total, 60);
+  const miss = new Set(t.skippedFragments.map((f) => Math.min(cells - 1, Math.floor(((f - 1) * cells) / total))));
+  return (
+    <div className={s.gapbar} role="img" aria-label={`缺 ${t.skippedFragments.length} / ${total} 个片段`}>
+      {Array.from({ length: cells }, (_, i) => (
+        <i key={i} className={miss.has(i) ? s.miss : undefined} />
+      ))}
+    </div>
+  );
+}
+
+/** round6 G1: refill first; after a refill that still misses, accepting becomes the main action. */
+function GapActs({ t }: { t: Task }) {
+  const { fillGaps, acceptGaps } = useActions();
+  const [busy, setBusy] = useState(false);
+  const again = t.gapRound > 0;
+  return (
+    <div className={s.acts}>
+      <Button
+        variant={again ? 'soft' : 'pb'}
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void fillGaps(t.id).finally(() => setBusy(false));
+        }}
+      >
+        <Icon name="retry" />
+        {again ? '再试一次' : '重下缺的片段'}
+      </Button>
+      <Button variant={again ? 'pb' : 'soft'} disabled={busy} onClick={() => acceptGaps(t.id)}>
+        {t.gap?.broken ? '放弃' : '就这样，完成'}
       </Button>
     </div>
   );
@@ -183,6 +226,14 @@ function Corner({ t }: { t: Task }) {
       </span>
     );
   }
+  if (t.status === 'awaiting-gap') {
+    return (
+      <span className={s.q}>
+        <Icon name="warn" />
+        等你决定
+      </span>
+    );
+  }
   if (t.status === 'running' && t.meta.isLive) return <span className={s.liveChip}>● 直播</span>;
   if (t.status === 'waiting-retry' && t.autoRetry) {
     return (
@@ -208,7 +259,7 @@ function QueueChip({ id }: { id: string }) {
 }
 
 function Overlay({ t }: { t: Task }) {
-  if (t.status === 'done' && t.incomplete) {
+  if (t.status === 'awaiting-gap' || (t.status === 'done' && t.incomplete)) {
     return (
       <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--warn)' }} role="img" aria-label="不完整">
         <Icon name="warn" />
@@ -350,6 +401,11 @@ function Foot({ t }: { t: Task }) {
           </Button>
         </>
       );
+    case 'awaiting-gap': {
+      const reason = t.gap?.reason ?? '';
+      if (t.gap?.broken) return <span className={s.w}>{reason}</span>;
+      return <span className={s.w}>{t.gapRound > 0 ? `补了 ${t.gapRound} 次还${reason}，可能这段已经没了` : `${reason}，已经重试过 10 次`}</span>;
+    }
     case 'waiting-retry': {
       const frag = t.autoRetry?.fragment;
       return (

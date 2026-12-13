@@ -87,8 +87,9 @@ export function remuxScript(args: string[], facts: Map<string, FileFacts>): Scri
   return [exit(0, 100)];
 }
 
-export function script(args: string[]): ScriptLine[] {
-  return args.includes('-J') ? prefetchScript(args) : downloadScript(args);
+/** `healed`: the gap of a `fragment-gap` URL is gone, as after the user refilled a `heal` link. */
+export function script(args: string[], o: { healed?: boolean } = {}): ScriptLine[] {
+  return args.includes('-J') ? prefetchScript(args) : downloadScript(args, !!o.healed);
 }
 
 /** `-J --no-playlist`: one JSON line on stdout. `meta-fail` fails here only, like an extraction 503 (stage3-io.md #6). */
@@ -143,10 +144,10 @@ const fragmentRetries = (code: string, fragment: number, attempts: number, max =
   ]).flat();
 
 /** The first stream's lines, with the `retry` / `fragment-gap` markers applied at fragment 4. */
-function firstStream(c: Ctx, args: string[], formatId: string, filename: string, total: number): { lines: ScriptLine[]; aborted: boolean } {
-  if (c.url.includes('fragment-gap')) {
+function firstStream(c: Ctx, args: string[], formatId: string, filename: string, total: number, healed: boolean): { lines: ScriptLine[]; aborted: boolean } {
+  if (c.url.includes('fragment-gap') && !healed) {
     const max = Number(valueAfter(args, '--fragment-retries') ?? 10);
-    const head = [...stream(c, formatId, filename, total, 0, 3), ...fragmentRetries('HTTP Error 404: Not Found', 4, max, max)];
+    const head = [out('[hlsnative] Total fragments: 10'), ...stream(c, formatId, filename, total, 0, 3), ...fragmentRetries('HTTP Error 404: Not Found', 4, max, max)];
     if (args.includes('--abort-on-unavailable-fragments')) {
       const tail = [
         err('ERROR: '),
@@ -165,7 +166,7 @@ function firstStream(c: Ctx, args: string[], formatId: string, filename: string,
 }
 
 /** Output shaped like yt-dlp with IO_ARGS. See FAILURES and firstStream for the URL markers; `slow` stretches timing. */
-export function downloadScript(args: string[]): ScriptLine[] {
+export function downloadScript(args: string[], healed = false): ScriptLine[] {
   const c = context(args);
   const head = out(`[generic] Extracting URL: ${c.url}`);
   const fail = failureOf(c.url);
@@ -200,7 +201,7 @@ export function downloadScript(args: string[]): ScriptLine[] {
   const parts = merged
     ? pick.requested.map((f) => ({ id: f.format_id, name: `${c.base}.f${f.format_id}.${f.ext}`, total: sizeOf(f) }))
     : [{ id: pick.formatId, name: `${c.base}.${String(info.ext)}`, total: Number(info.filesize ?? 0) }];
-  const first = firstStream(c, args, parts[0].id, parts[0].name, parts[0].total);
+  const first = firstStream(c, args, parts[0].id, parts[0].name, parts[0].total, healed);
   lines.push(...first.lines);
   if (first.aborted) return [...lines, exit(1)];
   for (const p of parts.slice(1)) lines.push(...stream(c, p.id, p.name, p.total));

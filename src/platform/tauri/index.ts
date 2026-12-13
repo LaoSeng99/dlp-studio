@@ -21,6 +21,10 @@ export function createTauriPlatform(): Platform {
     db: createRepos(lazyExecutor(async () => openTauriDb((await paths()).dbUrl))),
     win: tauriWindow(),
     dialog: tauriDialog,
-    files: { replace: (tmp, target) => invoke('replace_file', { tmp, target }) },
+    files: {
+      replace: (tmp, target) => invoke('replace_file', { tmp, target }),
+      discardGapOutput: (file) => invoke('discard_gap_output', { file }),
+      removeFragments: (file) => invoke('remove_fragments', { file }),
+    },
   };
 }

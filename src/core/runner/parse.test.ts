@@ -99,6 +99,12 @@ describe('parseLine', () => {
     expect(parseLine('[download] fragment not found; Skipping fragment 3 ...')).toEqual({ kind: 'fragment-skip', index: 3 });
   });
 
+  it('parses the fragment count of an HLS or DASH stream', () => {
+    expect(parseLine('[hlsnative] Total fragments: 6')).toEqual({ kind: 'fragment-total', count: 6 });
+    expect(parseLine('[dashsegments] Total fragments: 120')).toEqual({ kind: 'fragment-total', count: 120 });
+    expect(parseLine('[info] Total fragments: 6').kind).toBe('log');
+  });
+
   it('parses a file that was already downloaded', () => {
     expect(parseLine('[download] D:\\Videos\\v.mp4 has already been downloaded')).toEqual({
       kind: 'already-downloaded',

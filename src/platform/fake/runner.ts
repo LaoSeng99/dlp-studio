@@ -33,7 +33,8 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
         if (missing) throw `fake runner: args lack ${missing} (ADR-0003)`;
         const mode = unscriptedMode(args);
         if (mode) throw `fake runner: ${mode} is not scripted yet`;
-        lines = script(args);
+        const url = args[args.length - 1] ?? '';
+        lines = script(args, { healed: url.includes('heal') && files.refilled.has(url) });
       }
 
       const finish = (ev: RunEvent) => {
@@ -49,6 +50,7 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
         const path = text.slice('DLPFILE|'.length);
         const facts = factsOfDownload(url, path, { skipped: skipped.count > 0, liveSec: url.includes('livestream') ? liveSeconds(args) : undefined });
         if (facts) files.facts.set(path, facts);
+        if (args.includes('--keep-fragments')) files.kept.set(path, url);
       };
       const steps = (ls: ScriptLine[]) =>
         ls.map(({ delay, ev }) => ({

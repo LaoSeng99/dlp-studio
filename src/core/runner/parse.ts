@@ -44,6 +44,7 @@ export type ParsedLine =
   | { kind: 'formats'; formats: RequestedFormat[] }
   | { kind: 'retry'; reason: string; fragment: number | null; attempt: number; max: number }
   | { kind: 'fragment-skip'; index: number }
+  | { kind: 'fragment-total'; count: number }
   | { kind: 'already-downloaded'; path: string }
   | { kind: 'ffmpeg-progress'; sizeBytes: number | null; timeSec: number | null }
   | { kind: 'log'; text: string };
@@ -138,6 +139,7 @@ function ffmpegProgress(line: string): ParsedLine | null {
 
 const RETRY_RE = /^\[[\w:]+\] Got error: (.*?)\.? Retrying(?: fragment (\d+))? \((\d+)\/(\d+)\)\.\.\.$/;
 const SKIP_RE = /^\[download\] .*Skipping fragment (\d+) \.\.\.$/;
+const TOTAL_RE = /^\[(?:hlsnative|dashsegments)\] Total fragments: (\d+)$/;
 const ALREADY_RE = /^\[download\] (.+) has already been downloaded$/;
 
 function prefixed(line: string, prefix: string): string | null {
@@ -170,6 +172,7 @@ export function parseLine(line: string): ParsedLine {
     return { kind: 'retry', reason: m[1], fragment: m[2] ? Number(m[2]) : null, attempt: Number(m[3]), max: Number(m[4]) };
   }
   if ((m = SKIP_RE.exec(line))) return { kind: 'fragment-skip', index: Number(m[1]) };
+  if ((m = TOTAL_RE.exec(line))) return { kind: 'fragment-total', count: Number(m[1]) };
   if ((m = ALREADY_RE.exec(line))) return { kind: 'already-downloaded', path: m[1] };
   return ffmpegProgress(line) ?? log;
 }

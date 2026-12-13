@@ -30,6 +30,9 @@ export function eventsOfLine(
     case 'fragment-skip':
       events.push({ type: 'fragment-skip', index: line.index });
       break;
+    case 'fragment-total':
+      events.push({ type: 'fragment-total', count: line.count });
+      break;
     case 'file':
       events.push({ type: 'file', path: line.path });
       break;

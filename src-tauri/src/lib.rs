@@ -77,6 +77,8 @@ pub fn run() {
             runner::cancel_all,
             runner::stop_job,
             files::replace_file,
+            files::discard_gap_output,
+            files::remove_fragments,
             deps::deps_status,
             deps::deps_install,
             deps::deps_latest,

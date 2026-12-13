@@ -13,6 +13,8 @@ export type TaskStatus =
   | 'running'
   /** Aborted on a missing fragment; resumes by itself at `autoRetry.at`. Not written to history. */
   | 'waiting-retry'
+  /** Done downloading but fragments were skipped; the user refills them or accepts the gaps (round6 G1). Not written to history. */
+  | 'awaiting-gap'
   | 'done'
   | 'failed'
   | 'cancelled';
@@ -74,6 +76,8 @@ export interface Task {
   /** Cleared by the next progress line. */
   retry: FragmentRetry | null;
   skippedFragments: number[];
+  /** One entry per fragmented stream (`Total fragments: N`); a merged download has two. */
+  fragmentTotals: number[];
   /** Auto-resume rounds used so far; `at` is set only while waiting. Survives requeue. */
   autoRetry: { round: number; at: number | null; fragment: number | null } | null;
   /** Fallbacks already applied: skipping missing fragments, and a single connection after a .part-Frag error. */
@@ -81,6 +85,10 @@ export interface Task {
   singleConn: boolean;
   /** Done but with a hole, e.g. "缺 1 个片段（约 2 秒）"; null when the file checked out or was not checked. */
   incomplete: string | null;
+  /** Set while awaiting-gap. `broken`: the file does not open, so accepting it means failing. */
+  gap: { reason: string; broken: boolean } | null;
+  /** Refill runs so far. */
+  gapRound: number;
   toolRuns: ToolRun[];
   addedAt: number;
   startedAt?: number;
@@ -93,6 +101,7 @@ export type TaskEvent =
   | { type: 'progress' }
   | ({ type: 'retry' } & FragmentRetry)
   | { type: 'fragment-skip'; index: number }
+  | { type: 'fragment-total'; count: number }
   | { type: 'file'; path: string }
   | { type: 'stderr'; line: string }
   | { type: 'meta'; meta: MetaFields; source: 'prefetch' | 'download' }
@@ -109,7 +118,8 @@ export type TaskEvent =
   | { type: 'relink'; url: string }
   | { type: 'verify' }
   | ({ type: 'tool-run' } & ToolRun)
-  | { type: 'verified'; result: { ok: true; incomplete: string | null } | { ok: false; message: string }; at: number }
+  | { type: 'verified'; result: { ok: true; incomplete: string | null } | { ok: false; message: string } | { ok: 'gap'; reason: string; broken: boolean }; at: number }
+  | { type: 'gap-accepted'; at: number }
   | { type: 'auto-retry'; round: number; at: number; fragment: number | null }
   | { type: 'settled'; settled: Settled; at: number };
 
@@ -172,10 +182,13 @@ export function createTask(i: {
     stderrTail: [],
     retry: null,
     skippedFragments: [],
+    fragmentTotals: [],
     autoRetry: null,
     skipMode: !!i.skipMode,
     singleConn: false,
     incomplete: null,
+    gap: null,
+    gapRound: 0,
     toolRuns: [],
     addedAt: i.now,
   };
@@ -269,7 +282,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
         ? { ...t, status: 'waiting-retry', autoRetry: { round: ev.round, at: ev.at, fragment: ev.fragment } }
         : t;
     case 'requeue': {
-      const from = ev.fresh ? ['done', 'failed'] : ['failed', 'cancelled', 'waiting-retry'];
+      const from = ev.fresh ? ['done', 'failed'] : ['failed', 'cancelled', 'waiting-retry', 'awaiting-gap'];
       if (!from.includes(t.status)) return t;
       return {
         ...t,
@@ -278,6 +291,8 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
         skipMode: ev.fresh ? !!ev.skipMode : t.skipMode || !!ev.skipMode,
         singleConn: !ev.fresh && (t.singleConn || !!ev.singleConn),
         incomplete: null,
+        gap: null,
+        gapRound: ev.fresh ? 0 : t.gapRound + (t.status === 'awaiting-gap' ? 1 : 0),
         toolRuns: [],
         stage: null,
         requested: null,
@@ -287,17 +302,26 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
         stderrTail: [],
         retry: null,
         skippedFragments: [],
+        fragmentTotals: [],
         startedAt: undefined,
         finishedAt: undefined,
       };
     }
     case 'relink':
       return t.status === 'failed' && ev.url !== t.url ? { ...t, url: ev.url, host: hostOf(ev.url) } : t;
-    case 'verified':
+    case 'verified': {
       if (t.status !== 'running') return t;
-      return ev.result.ok
-        ? { ...t, status: 'done', incomplete: ev.result.incomplete, retry: null, finishedAt: ev.at }
-        : { ...t, status: 'failed', error: { code: 'broken', message: ev.result.message }, retry: null, finishedAt: ev.at };
+      const r = ev.result;
+      if (r.ok === 'gap') return { ...t, status: 'awaiting-gap', gap: { reason: r.reason, broken: r.broken }, retry: null };
+      return r.ok
+        ? { ...t, status: 'done', incomplete: r.incomplete, retry: null, finishedAt: ev.at }
+        : { ...t, status: 'failed', error: { code: 'broken', message: r.message }, retry: null, finishedAt: ev.at };
+    }
+    case 'gap-accepted':
+      if (t.status !== 'awaiting-gap' || !t.gap) return t;
+      return t.gap.broken
+        ? { ...t, status: 'failed', error: { code: 'broken', message: t.gap.reason }, gap: null, finishedAt: ev.at }
+        : { ...t, status: 'done', incomplete: t.gap.reason, gap: null, finishedAt: ev.at };
     case 'settled':
       return FINISHED.has(t.status) ? t : settle(t, ev.settled, ev.at);
     case 'start':
@@ -325,6 +349,8 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       return { ...t, retry: { fragment: ev.fragment, attempt: ev.attempt, max: ev.max } };
     case 'fragment-skip':
       return t.skippedFragments.includes(ev.index) ? t : { ...t, skippedFragments: [...t.skippedFragments, ev.index] };
+    case 'fragment-total':
+      return { ...t, fragmentTotals: [...t.fragmentTotals, ev.count] };
     case 'file':
       return t.files.includes(ev.path) ? t : { ...t, files: [...t.files, ev.path] };
     case 'stderr':
