@@ -305,7 +305,8 @@ export interface DialogApi { pickFolder(initial?: string): Promise<string | null
   - 参数里没有 `--ignore-config` 或 `--encoding utf-8` 就 reject，等于在测试里强制执行 ADR-0003。
   - 按参数分流：`-J --flat-playlist` 返回频道 JSON，`-J` 返回合成的视频 JSON（`formats` 照 mock 的 VS/AS，封面是 mock `scene()` 的 SVG 渐变），`--list-extractors` 返回合成的平台名，其余走下载脚本。
   - 下载脚本：有 `-x` 时是音频流 + ExtractAudio。没有时是视频流 + 音频流 + Merger。最后输出 `DLPFILE|`。
-  - URL 里带 `members-only`、`removed`、`slow` 时分别模拟要求登录、频道不存在、低速。
+  - URL 里带 `members-only`、`removed`、`denied`、`offline` 时，预取和下载都失败（要求登录、不存在、403、DNS 失败）。`meta-fail` 只让预取失败。`retry` 在第 4 片重试两次后继续。`fragment-gap` 第 4 片 404：带 `--abort-on-unavailable-fragments` 时中止，不带时跳过。`exists` 走「文件已存在」。`livestream` 是直播脚本（stderr 的 ffmpeg 统计行，20 行后自己结束）。`slow` 放慢。
+  - `-J` 的夹具和下载脚本共用 `fixtures.ts` 的格式表和简化的 `-f` 选择，所以预取的 `requested_formats` 和下载时的 DLPFMTS 一致。
   - cancel 时清掉计时器，发 `{type:'exit', code:1, cancelled:true}`。计时用注入的 `clock`，vitest 里用 fake timers。
 - **deps**：`fresh` 场景三个都缺，`setup-error` 场景 deno 在 23% 时报网络超时。
 - **db**：sql.js 跑同一份 `migrations/001_init.sql`，内存库。

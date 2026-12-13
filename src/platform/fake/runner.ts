@@ -1,7 +1,7 @@
 import type { RunEvent } from '../../shared/events';
 import type { RunnerApi } from '../types';
 import { type Clock, play, realClock } from './clock';
-import { downloadScript, missingIsolation, unscriptedMode } from './scripts';
+import { missingIsolation, script, unscriptedMode } from './scripts';
 
 interface Job {
   stop: () => void;
@@ -32,7 +32,7 @@ export function createFakeRunner(clock: Clock = realClock): RunnerApi {
         jobs.delete(id);
         onEvent(ev);
       };
-      const steps = downloadScript(args).map(({ delay, ev }) => ({
+      const steps = script(args).map(({ delay, ev }) => ({
         delay,
         run: () => (ev.type === 'exit' ? finish(ev) : onEvent(ev)),
       }));

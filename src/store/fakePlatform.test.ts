@@ -37,7 +37,7 @@ describe('fake runner through the real parser', () => {
     expect([...new Set(ids)]).toEqual(['137', '140']);
     const fmts = parsed.find((p) => p.kind === 'formats');
     expect(fmts?.kind === 'formats' && fmts.formats.map((f) => f.formatId)).toEqual(['137', '140']);
-    expect(parsed.filter((p) => p.kind === 'postprocess').map((p) => p.postprocessor)).toEqual(['Merger', 'Merger']);
+    expect(parsed.filter((p) => p.kind === 'postprocess').map((p) => p.postprocessor)).toEqual(['Merger', 'Merger', 'MoveFiles', 'MoveFiles']);
     expect(parsed.filter((p) => p.kind === 'file')).toEqual([{ kind: 'file', path: 'D:\\Videos\\Sample Clip.mp4' }]);
     const filenames = new Set(parsed.flatMap((p) => (p.kind === 'progress' ? [p.filename] : [])));
     expect(filenames.size).toBe(2);
@@ -45,7 +45,7 @@ describe('fake runner through the real parser', () => {
 
   it('an audio preset extracts instead of merging', async () => {
     const { parsed } = await runToExit(argsFor('music-compat'));
-    expect(parsed.filter((p) => p.kind === 'postprocess').map((p) => p.postprocessor)).toEqual(['ExtractAudio', 'ExtractAudio']);
+    expect(parsed.filter((p) => p.kind === 'postprocess').map((p) => p.postprocessor)).toEqual(['ExtractAudio', 'ExtractAudio', 'MoveFiles', 'MoveFiles']);
     expect(parsed.find((p) => p.kind === 'file')).toEqual({ kind: 'file', path: 'D:\\Videos\\Sample Clip.m4a' });
   });
 

@@ -1,11 +1,11 @@
 import type { RunEvent } from '../../shared/events';
+import { type FakeFormat, infoJson, LIVE_TITLE, selectFormats, sizeOf, TITLE } from './fixtures';
 
 export interface ScriptLine {
   delay: number;
   ev: RunEvent;
 }
 
-const TITLE = 'Sample Clip';
 const DEFAULT_DIR = 'C:\\Users\\fake\\Downloads';
 
 const valueAfter = (args: string[], flag: string): string | null => {
@@ -22,7 +22,7 @@ export function missingIsolation(args: string[]): string | null {
 
 /** Modes a later stage will script; until then the fake rejects them loudly. */
 export function unscriptedMode(args: string[]): string | null {
-  if (args.includes('-J')) return args.includes('--flat-playlist') ? '-J --flat-playlist' : '-J';
+  if (args.includes('--flat-playlist')) return '-J --flat-playlist';
   if (args.includes('--list-extractors')) return '--list-extractors';
   return null;
 }
@@ -31,88 +31,174 @@ const out = (text: string, delay = 0): ScriptLine => ({ delay, ev: { type: 'line
 const err = (text: string, delay = 0): ScriptLine => ({ delay, ev: { type: 'line', stream: 'stderr', text } });
 const exit = (code: number, delay = 0): ScriptLine => ({ delay, ev: { type: 'exit', code, cancelled: false } });
 
-function info(formatId: string, formats: { format_id: string; vcodec: string; acodec: string }[], tick: number): ScriptLine[] {
-  const meta = { id: 'fake-id', title: TITLE, duration: 212, extractor_key: 'Generic', format_id: formatId };
+/** URL markers that fail both prefetch and download. Texts follow real yt-dlp output where a spike recorded it. */
+const FAILURES: [string, string][] = [
+  ['members-only', "ERROR: [generic] fake-id: This video is available to this channel's members only. Use --cookies-from-browser or --cookies for the authentication."],
+  ['removed', 'ERROR: [generic] fake-id: This channel does not exist.'],
+  ['denied', 'ERROR: [generic] fake-id: Unable to download webpage: HTTP Error 403: Forbidden (caused by <HTTPError 403: Forbidden>)'],
+  ['offline', 'ERROR: [generic] fake-id: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>'],
+];
+const NO_FORMAT = 'ERROR: [generic] fake-id: Requested format is not available. Use --list-formats for a list of available formats';
+
+const failureOf = (url: string) => FAILURES.find(([m]) => url.includes(m))?.[1] ?? null;
+
+interface Ctx {
+  url: string;
+  tick: number;
+  speed: number;
+  base: string;
+}
+
+function context(args: string[]): Ctx {
+  const url = args[args.length - 1] ?? '';
+  const slow = url.includes('slow');
+  const dir = (valueAfter(args, '-P') ?? DEFAULT_DIR).replace(/[\\/]+$/, '');
+  return { url, tick: slow ? 1500 : 200, speed: slow ? 48_000 : 4_200_000, base: `${dir}\\${url.includes('livestream') ? LIVE_TITLE : TITLE}` };
+}
+
+export function script(args: string[]): ScriptLine[] {
+  return args.includes('-J') ? prefetchScript(args) : downloadScript(args);
+}
+
+/** `-J --no-playlist`: one JSON line on stdout. `meta-fail` fails here only, like an extraction 503 (stage3-io.md #6). */
+function prefetchScript(args: string[]): ScriptLine[] {
+  const { url, tick } = context(args);
+  const fail = failureOf(url) ?? (url.includes('meta-fail') ? 'ERROR: [generic] clip: Unable to download webpage: HTTP Error 503' : null);
+  if (fail) return [err(fail, tick), exit(1)];
+  const info = infoJson(url, valueAfter(args, '-f'), url.includes('livestream'));
+  if (!info) return [err(NO_FORMAT, tick), exit(1)];
+  return [out(JSON.stringify(info), tick), exit(0)];
+}
+
+const META_KEYS = ['id', 'title', 'duration', 'filesize', 'filesize_approx', 'uploader', 'thumbnail', 'extractor_key', 'is_live', 'format_id', 'vcodec', 'acodec'];
+const FMT_KEYS = ['format_id', 'vcodec', 'acodec', 'filesize', 'filesize_approx'];
+
+function pickKeys(o: Record<string, unknown>, keys: string[]) {
+  return Object.fromEntries(keys.filter((k) => o[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
+}
+
+function infoLines(info: Record<string, unknown>, requested: FakeFormat[], tick: number): ScriptLine[] {
   return [
-    out(`[info] fake-id: Downloading 1 format(s): ${formatId}`, tick),
-    out(`DLPMETA|${JSON.stringify(meta)}`),
-    out(`DLPFMTS|${JSON.stringify(formats)}`),
+    out(`[info] fake-id: Downloading 1 format(s): ${String(info.format_id)}`, tick),
+    out(`DLPMETA|${JSON.stringify(pickKeys(info, META_KEYS))}`),
+    out(`DLPFMTS|${JSON.stringify(requested.map((f) => pickKeys(f as unknown as Record<string, unknown>, FMT_KEYS)))}`),
   ];
 }
 
-function stream(formatId: string, filename: string, total: number, tick: number, speed: number): ScriptLine[] {
-  const lines = [out(`[download] Destination: ${filename}`, tick)];
-  for (let step = 0; step <= 10; step++) {
-    const downloaded = Math.round((total * step) / 10);
-    const progress = {
-      status: 'downloading',
-      downloaded_bytes: downloaded,
-      total_bytes: total,
-      speed,
-      eta: Math.round((total - downloaded) / speed),
-      _percent: step * 10,
-      filename,
-    };
-    lines.push(out(`DLP|${formatId}|${JSON.stringify(progress)}`, tick));
-  }
+function progressLine(formatId: string, filename: string, total: number, step: number, speed: number, status = 'downloading') {
+  const downloaded = Math.round((total * step) / 10);
+  const p = { status, downloaded_bytes: downloaded, total_bytes: total, speed, eta: Math.round((total - downloaded) / speed), _percent: step * 10, filename };
+  return `DLP|${formatId}|${JSON.stringify(p)}`;
+}
+
+function stream(c: Ctx, formatId: string, filename: string, total: number, from = 0, to = 10): ScriptLine[] {
+  const lines = from === 0 ? [out(`[download] Destination: ${filename}`, c.tick)] : [];
+  for (let step = from; step <= to; step++) lines.push(out(progressLine(formatId, filename, total, step, c.speed), c.tick));
   return lines;
 }
 
 function postprocess(name: string, note: string, tick: number): ScriptLine[] {
   return [
     out(`DLPPP|${JSON.stringify({ status: 'started', postprocessor: name })}`, tick),
-    out(note),
+    ...(note ? [out(note)] : []),
     out(`DLPPP|${JSON.stringify({ status: 'finished', postprocessor: name })}`, tick * 2),
   ];
 }
 
-/** Output shaped like yt-dlp with IO_ARGS. URL markers: `members-only`, `removed` fail; `slow` stretches timing. */
+const fragmentRetries = (code: string, fragment: number, attempts: number, max = 10): ScriptLine[] =>
+  Array.from({ length: attempts }, (_, i) => [
+    out(`[download] Got error: ${code}. Retrying fragment ${fragment} (${i + 1}/${max})...`),
+    out(`Sleeping ${(2 ** i).toFixed(2)} seconds ...`),
+  ]).flat();
+
+/** The first stream's lines, with the `retry` / `fragment-gap` markers applied at fragment 4. */
+function firstStream(c: Ctx, args: string[], formatId: string, filename: string, total: number): { lines: ScriptLine[]; aborted: boolean } {
+  if (c.url.includes('fragment-gap')) {
+    const head = [...stream(c, formatId, filename, total, 0, 3), ...fragmentRetries('HTTP Error 404: Not Found', 4, 10)];
+    if (args.includes('--abort-on-unavailable-fragments')) {
+      const tail = [
+        err('ERROR: '),
+        err('[download] Got error: HTTP Error 404: Not Found. Giving up after 10 retries'),
+        err('ERROR: fragment 4 not found, unable to continue'),
+      ];
+      return { lines: [...head, ...tail], aborted: true };
+    }
+    return { lines: [...head, out('[download] fragment not found; Skipping fragment 4 ...'), ...stream(c, formatId, filename, total, 4)], aborted: false };
+  }
+  if (c.url.includes('retry')) {
+    const lines = [...stream(c, formatId, filename, total, 0, 3), ...fragmentRetries('HTTP Error 503: Service Unavailable', 4, 2), ...stream(c, formatId, filename, total, 4)];
+    return { lines, aborted: false };
+  }
+  return { lines: stream(c, formatId, filename, total), aborted: false };
+}
+
+/** Output shaped like yt-dlp with IO_ARGS. See FAILURES and firstStream for the URL markers; `slow` stretches timing. */
 export function downloadScript(args: string[]): ScriptLine[] {
-  const url = args[args.length - 1] ?? '';
-  const slow = url.includes('slow');
-  const tick = slow ? 1500 : 200;
-  const speed = slow ? 48_000 : 4_200_000;
-  const dir = (valueAfter(args, '-P') ?? DEFAULT_DIR).replace(/[\\/]+$/, '');
-  const base = `${dir}\\${TITLE}`;
-  const head = out(`[generic] Extracting URL: ${url}`);
+  const c = context(args);
+  const head = out(`[generic] Extracting URL: ${c.url}`);
+  const fail = failureOf(c.url);
+  if (fail) return [head, err(fail, c.tick), exit(1)];
+  if (c.url.includes('livestream')) return liveScript(c, head);
 
-  if (url.includes('members-only')) {
-    return [
-      head,
-      err(
-        "ERROR: [generic] fake-id: This video is available to this channel's members only. " +
-          'Use --cookies-from-browser or --cookies for the authentication.',
-        tick,
-      ),
-      exit(1),
-    ];
-  }
-  if (url.includes('removed')) {
-    return [head, err('ERROR: [generic] fake-id: This channel does not exist.', tick), exit(1)];
+  const spec = valueAfter(args, '-f');
+  const pick = selectFormats(spec);
+  const info = infoJson(c.url, spec, false);
+  if (!pick || !info) return [head, err(NO_FORMAT, c.tick), exit(1)];
+
+  const extract = args.includes('-x');
+  const merged = pick.requested.length > 0;
+  const ext = extract
+    ? (valueAfter(args, '--audio-format') ?? 'opus')
+    : (valueAfter(args, '--recode-video') ?? valueAfter(args, '--merge-output-format') ?? 'mkv');
+  const file = `${c.base}.${ext}`;
+  const lines: ScriptLine[] = [head, ...infoLines(info, pick.requested, c.tick)];
+
+  if (c.url.includes('exists')) {
+    const total = merged ? pick.requested.reduce((n, f) => n + sizeOf(f), 0) : Number(info.filesize ?? 0);
+    lines.push(
+      out(`[download] ${file} has already been downloaded`),
+      out(progressLine(String(info.format_id), file, total, 10, c.speed, 'finished')),
+      ...postprocess('MoveFiles', '', c.tick),
+      out(`DLPFILE|${file}`),
+      exit(0),
+    );
+    return lines;
   }
 
-  const lines: ScriptLine[] = [head];
-  let file: string;
-  if (args.includes('-x')) {
-    const ext = valueAfter(args, '--audio-format') ?? 'opus';
-    file = `${base}.${ext}`;
-    lines.push(...info('251', [], tick));
-    lines.push(...stream('251', `${base}.webm`, 4_718_592, tick, speed));
-    lines.push(...postprocess('ExtractAudio', `[ExtractAudio] Destination: ${file}`, tick));
-  } else {
-    const recode = valueAfter(args, '--recode-video');
-    const ext = recode ?? valueAfter(args, '--merge-output-format') ?? 'mkv';
-    file = `${base}.${ext}`;
-    const formats = [
-      { format_id: '137', vcodec: 'avc1.640028', acodec: 'none' },
-      { format_id: '140', vcodec: 'none', acodec: 'mp4a.40.2' },
-    ];
-    lines.push(...info('137+140', formats, tick));
-    lines.push(...stream('137', `${base}.f137.mp4`, 52_428_800, tick, speed));
-    lines.push(...stream('140', `${base}.f140.m4a`, 3_145_728, tick, speed));
-    lines.push(...postprocess('Merger', `[Merger] Merging formats into "${file}"`, tick));
-    if (recode) lines.push(...postprocess('VideoConvertor', `[VideoConvertor] Converting video; Destination: ${file}`, tick));
+  const parts = merged
+    ? pick.requested.map((f) => ({ id: f.format_id, name: `${c.base}.f${f.format_id}.${f.ext}`, total: sizeOf(f) }))
+    : [{ id: pick.formatId, name: `${c.base}.${String(info.ext)}`, total: Number(info.filesize ?? 0) }];
+  const first = firstStream(c, args, parts[0].id, parts[0].name, parts[0].total);
+  lines.push(...first.lines);
+  if (first.aborted) return [...lines, exit(1)];
+  for (const p of parts.slice(1)) lines.push(...stream(c, p.id, p.name, p.total));
+
+  if (extract) lines.push(...postprocess('ExtractAudio', `[ExtractAudio] Destination: ${file}`, c.tick));
+  else if (merged) lines.push(...postprocess('Merger', `[Merger] Merging formats into "${file}"`, c.tick));
+  const recode = valueAfter(args, '--recode-video');
+  if (recode) lines.push(...postprocess('VideoConvertor', `[VideoConvertor] Converting video; Destination: ${file}`, c.tick));
+  lines.push(...postprocess('MoveFiles', '', c.tick), out(`DLPFILE|${file}`, c.tick), exit(0));
+  return lines;
+}
+
+const hms = (sec: number) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, '0')).join(':');
+
+/** Live: no DLP| lines while recording, only ffmpeg stats on stderr (stage3-io.md live B). The fake stream ends by itself. */
+function liveScript(c: Ctx, head: ScriptLine): ScriptLine[] {
+  const info = infoJson(c.url, null, true)!;
+  const file = `${c.base}.mp4`;
+  const count = c.url.includes('slow') ? 600 : 20;
+  const lines: ScriptLine[] = [head, ...infoLines(info, [], c.tick), out(`[download] Destination: ${file}`)];
+  for (let i = 1; i <= count; i++) {
+    const kib = i * 256;
+    lines.push(err(`frame=${String(i * 25).padStart(6)} fps= 25 q=-1.0 size=${String(kib).padStart(8)}KiB time=${hms(i)}.00 bitrate= 466.0kbits/s speed=   1x`, 1000));
   }
-  lines.push(out(`DLPFILE|${file}`, tick), exit(0));
+  lines.push(
+    out(progressLine('hls-live', file, count * 256 * 1024, 10, 60_000, 'finished')),
+    ...postprocess('FixupM3u8', `[FixupM3u8] Fixing MPEG-TS in MP4 container of "${file}"`, c.tick),
+    ...postprocess('MoveFiles', '', c.tick),
+    out(`DLPFILE|${file}`),
+    exit(0),
+  );
   return lines;
 }

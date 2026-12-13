@@ -31,6 +31,28 @@ describe('fake runner', () => {
     await expect(r.run('b', [...ISO, '--list-extractors'], () => {})).rejects.toContain('--list-extractors');
   });
 
+  it('-J prints one JSON line on stdout and exits 0', async () => {
+    const { events, on } = collect();
+    await createFakeRunner().run('a', [...ISO, '-J', '--no-playlist', 'https://example.com/v/1'], on);
+    await vi.runAllTimersAsync();
+    const lines = events.flatMap((e) => (e.type === 'line' ? [e] : []));
+    expect(lines).toHaveLength(1);
+    expect(lines[0].stream).toBe('stdout');
+    expect(JSON.parse(lines[0].text)).toMatchObject({ _type: 'video', title: 'Sample Clip', duration: 212 });
+    expect(last(events)).toEqual({ type: 'exit', code: 0, cancelled: false });
+  });
+
+  it('a livestream url reports ffmpeg stats on stderr and no DLP| lines until the end', async () => {
+    const { events, on } = collect();
+    await createFakeRunner().run('a', download('https://example.com/livestream'), on);
+    await vi.runAllTimersAsync();
+    const texts = events.flatMap((e) => (e.type === 'line' ? [e] : []));
+    const stats = texts.filter((e) => e.stream === 'stderr' && e.text.startsWith('frame='));
+    expect(stats).toHaveLength(20);
+    expect(texts.filter((e) => e.text.startsWith('DLP|'))).toHaveLength(1);
+    expect(last(events)).toEqual({ type: 'exit', code: 0, cancelled: false });
+  });
+
   it('rejects a duplicate id while the first job runs, and accepts it after exit', async () => {
     const r = createFakeRunner();
     await r.run('a', download(), () => {});
