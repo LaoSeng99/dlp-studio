@@ -2,7 +2,7 @@ import type { SqlExecutor } from '../executor';
 import { type HistoryRepo, historyRepo } from './history';
 import { type SettingsRepo, settingsRepo } from './settings';
 
-export type { HistoryRepo, NewHistoryRow } from './history';
+export type { HistoryRepo, NewHistoryRow, SourceQuery } from './history';
 export type { SettingsRepo } from './settings';
 
 export interface Repos {

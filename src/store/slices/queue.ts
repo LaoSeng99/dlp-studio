@@ -7,7 +7,9 @@ import { planStages } from '../../core/stage';
 import { createTask, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
 import { judge, needsVerify, parseProbe, probeArgs, repairArgs, repairTmp } from '../../core/verify';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
-import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, sanitizeName, urlHash8 } from '../../core/urls';
+import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, sanitizeName, urlHash8, urlKey } from '../../core/urls';
+import type { SourceQuery } from '../../platform/sql/repos';
+import type { PastDownload } from '../../shared/history';
 import { runEffects } from '../effects';
 import { errText, type Slice } from '../types';
 
@@ -41,6 +43,13 @@ export interface QueueSlice {
   clearFinished(): void;
   /** Direct links waiting for a name, in paste order; the name window shows the first. */
   naming: string[];
+  /** Tasks whose source history already has, in the order found; the window shows the first (round6 D1). */
+  seenQueue: string[];
+  /** Drops the task quietly; nothing is written to history. */
+  skipSeen(id: string): void;
+  skipAllSeen(): void;
+  /** Downloads it again with --force-overwrites, so a file still on disk is replaced instead of reported as there. */
+  downloadAgain(id: string): void;
   /** Empty or unusable text means the title-hash8 default. Starts the task unless it waits for a format pick. */
   nameTask(id: string, raw: string): void;
   nameAllDefault(): void;
@@ -69,7 +78,7 @@ export const prefetchId = (id: string) => `${id}:prefetch`;
 export const presetFor = (id: string): Preset =>
   BUILTIN_PRESETS.find((p) => p.id === id) ?? BUILTIN_PRESETS.find((p) => p.id === DEFAULT_PRESET_ID)!;
 
-const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['awaiting-name', 'queued', 'awaiting-format', 'running', 'waiting-retry']);
+const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['awaiting-dup', 'awaiting-name', 'queued', 'awaiting-format', 'running', 'waiting-retry']);
 
 type SingleJob = Extract<Job, { kind: 'single' }>;
 /** What a task's args are built from, kept so naming, skip mode and a new link can rebuild them. */
@@ -210,7 +219,43 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     const { [id]: _gone, ...tasks } = get().tasks;
     jobs.delete(id);
     set({ tasks, order: get().order.filter((x) => x !== id) });
-    get().showToast(CANCELLED_TOAST);
+    if (!quiet.delete(id)) get().showToast(CANCELLED_TOAST);
+  };
+
+  /** Skipped as seen before: leaves like a cancel, without the cancel toast. */
+  const quiet = new Set<string>();
+
+  /** Where a task goes once nothing holds it back: the name window, or the download pool. */
+  const admit = (id: string) => {
+    const t = get().tasks[id];
+    if (t?.status === 'awaiting-name' && !get().naming.includes(id)) set({ naming: [...get().naming, id] });
+    else if (t?.status === 'queued') pools.download.release(id);
+  };
+
+  /** True when history has the source and the task now waits for the user. A failed lookup never blocks a download. */
+  const checkHistory = async (id: string, q: SourceQuery): Promise<boolean> => {
+    let past: PastDownload | null = null;
+    try {
+      past = await platform.db.history.findDone(q);
+    } catch (e) {
+      get().showToast(`没能查下载历史：${errText(e)}`);
+    }
+    if (!past || !get().order.includes(id)) return false;
+    dispatch(id, { type: 'seen', past });
+    if (get().tasks[id]?.status !== 'awaiting-dup') return false;
+    if (!get().seenQueue.includes(id)) set({ seenQueue: [...get().seenQueue, id] });
+    return true;
+  };
+
+  /** The prefetch knows the extractor and id, which catch another link to the same video. Too late once it runs. */
+  const checkSource = async (id: string, extractor: string | undefined, videoId: string | undefined) => {
+    const t = get().tasks[id];
+    if (!t || !extractor || !videoId || extractor === 'Generic') return;
+    if (t.status !== 'queued' && t.status !== 'awaiting-name' && t.status !== 'awaiting-format') return;
+    const queued = t.status === 'queued';
+    if (queued && !pools.download.hold(id)) return;
+    const seen = await checkHistory(id, { urlKey: urlKey(t.url), extractor, videoId });
+    if (!seen && queued) admit(id);
   };
 
   /** The picker cannot open without formats, so the task downloads with its preset instead (components.md §7.2). */
@@ -250,6 +295,7 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
               dispatch(id, { type: 'formats', requested: info.requested, plan: planStages(planArgs, info.requested) });
             }
           }
+          if (info) void checkSource(id, info.meta.extractor, info.meta.videoId);
         }
         finishCancel(id);
       },
@@ -364,6 +410,28 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       if (get().tasks[id]?.status === 'awaiting-gap') dispatch(id, { type: 'gap-accepted', at: Date.now() });
     },
 
+    seenQueue: [],
+
+    skipSeen(id) {
+      if (get().tasks[id]?.status !== 'awaiting-dup') return;
+      quiet.add(id);
+      get().cancel(id);
+    },
+
+    skipAllSeen() {
+      for (const id of get().seenQueue) get().skipSeen(id);
+    },
+
+    downloadAgain(id) {
+      const c = jobs.get(id);
+      if (get().tasks[id]?.status !== 'awaiting-dup' || !c) return;
+      c.job = { ...c.job, forceOverwrites: true };
+      pools.download.update(id, segmentsOf(c));
+      set({ seenQueue: get().seenQueue.filter((x) => x !== id) });
+      dispatch(id, { type: 'seen-again' });
+      admit(id);
+    },
+
     nameAllDefault() {
       for (const id of get().naming) get().nameTask(id, '');
     },
@@ -436,14 +504,12 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
           plan: planStages(planArgs),
           now: Date.now(),
         });
-        set({
-          tasks: { ...get().tasks, [id]: task },
-          order: [...get().order, id],
-          ...(direct ? { naming: [...get().naming, id] } : {}),
-        });
+        set({ tasks: { ...get().tasks, [id]: task }, order: [...get().order, id] });
         // Picking first forces a prefetch even with prefetch off: the picker needs the format list.
         if (settings.prefetch || pickFirst) enqueuePrefetch(id, url, preset, argPaths, planArgs, pickFirst);
-        enqueueDownload(id, segments, planArgs, direct || pickFirst);
+        // Held until history says this source is new; a direct link is named only after that (round6 D1).
+        enqueueDownload(id, segments, planArgs, true);
+        void checkHistory(id, { urlKey: urlKey(url) }).then((seen) => seen || admit(id));
         added++;
       }
       if (duplicate) get().showToast(DUPLICATE_TOAST);
@@ -453,7 +519,11 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     cancel(id) {
       const t = get().tasks[id];
       if (!t || !CANCELLABLE.has(t.status) || !get().order.includes(id)) return;
-      set({ order: get().order.filter((x) => x !== id), naming: get().naming.filter((x) => x !== id) });
+      set({
+        order: get().order.filter((x) => x !== id),
+        naming: get().naming.filter((x) => x !== id),
+        seenQueue: get().seenQueue.filter((x) => x !== id),
+      });
       // Prefetch first: if it was only queued, it leaves synchronously and the download's settle can toast right away.
       pools.prefetch.cancel(prefetchId(id));
       pools.download.cancel(id);

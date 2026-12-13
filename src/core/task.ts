@@ -4,9 +4,12 @@ import { humanizeError, spawnFailed, type TaskError } from './outcome';
 import type { DownloadMeta, RequestedFormat } from './runner/parse';
 import type { Settled } from './runner/pool';
 import type { Node, StagePlan } from './stage';
+import type { PastDownload } from '../shared/history';
 import { hostOf } from './urls';
 
 export type TaskStatus =
+  /** History has a finished download of this source; skip it or download again (round6 D1). */
+  | 'awaiting-dup'
   | 'awaiting-name'
   | 'queued'
   | 'awaiting-format'
@@ -89,13 +92,21 @@ export interface Task {
   gap: { reason: string; broken: boolean } | null;
   /** Refill runs so far. */
   gapRound: number;
+  /** Set while awaiting-dup: the past download, and where the task goes if the user downloads again. */
+  seen: { past: PastDownload; then: SeenFrom } | null;
   toolRuns: ToolRun[];
   addedAt: number;
   startedAt?: number;
   finishedAt?: number;
 }
 
+type SeenFrom = 'queued' | 'awaiting-name' | 'awaiting-format';
+const SEEN_FROM: readonly TaskStatus[] = ['queued', 'awaiting-name', 'awaiting-format'];
+
 export type TaskEvent =
+  | { type: 'seen'; past: PastDownload }
+  /** The user chose to download again: back to where `seen` found it. */
+  | { type: 'seen-again' }
   | { type: 'start'; segments: Segment[]; at: number }
   | { type: 'stage'; stage: Stage }
   | { type: 'progress' }
@@ -189,6 +200,7 @@ export function createTask(i: {
     incomplete: null,
     gap: null,
     gapRound: 0,
+    seen: null,
     toolRuns: [],
     addedAt: i.now,
   };
@@ -261,6 +273,10 @@ function settle(t: Task, s: Settled, at: number): Task {
 /** Pure. An event that does not apply returns the same reference, so the store can skip the set. */
 export function reduceTask(t: Task, ev: TaskEvent): Task {
   switch (ev.type) {
+    case 'seen':
+      return SEEN_FROM.includes(t.status) ? { ...t, status: 'awaiting-dup', seen: { past: ev.past, then: t.status as SeenFrom } } : t;
+    case 'seen-again':
+      return t.status === 'awaiting-dup' && t.seen ? { ...t, status: t.seen.then, seen: null } : t;
     case 'meta': {
       const meta = mergeMeta(t.meta, ev.meta);
       return meta === t.meta ? t : { ...t, meta };

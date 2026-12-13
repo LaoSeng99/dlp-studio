@@ -7,12 +7,20 @@ mod runner;
 use tauri::Manager;
 
 fn migrations() -> Vec<tauri_plugin_sql::Migration> {
-    vec![tauri_plugin_sql::Migration {
-        version: 1,
-        description: "init",
-        sql: include_str!("../migrations/001_init.sql"),
-        kind: tauri_plugin_sql::MigrationKind::Up,
-    }]
+    vec![
+        tauri_plugin_sql::Migration {
+            version: 1,
+            description: "init",
+            sql: include_str!("../migrations/001_init.sql"),
+            kind: tauri_plugin_sql::MigrationKind::Up,
+        },
+        tauri_plugin_sql::Migration {
+            version: 2,
+            description: "history_url_key",
+            sql: include_str!("../migrations/002_history_url_key.sql"),
+            kind: tauri_plugin_sql::MigrationKind::Up,
+        },
+    ]
 }
 
 #[cfg(test)]

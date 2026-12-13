@@ -11,7 +11,7 @@ const HISTORY = `INSERT INTO history (kind, status, url, preset_id, args_json, f
 
 describe('sql.js database', () => {
   it('runs the migration files Rust registers', async () => {
-    expect(migrationFiles()).toEqual(['../../../src-tauri/migrations/001_init.sql']);
+    expect(migrationFiles()).toEqual(['../../../src-tauri/migrations/001_init.sql', '../../../src-tauri/migrations/002_history_url_key.sql']);
     const db = await open();
     const tables = await db.select<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
@@ -72,7 +72,7 @@ describe('history repo', () => {
     const db = await open();
     const repo = historyRepo(db);
     const row: NewHistoryRow = {
-      kind: 'video', status: 'failed', url: 'https://example.com/v', host: 'example.com', title: 'T', uploader: null,
+      kind: 'video', status: 'failed', url: 'https://example.com/v', urlKey: 'example.com/v', host: 'example.com', title: 'T', uploader: null,
       thumbnail: null, extractor: 'Generic', videoId: 'v', filePath: null, sizeBytes: 12, presetId: 'video-best',
       listId: null, argsJson: '[]', error: 'boom', startedAt: 5, finishedAt: 9,
     };
@@ -81,8 +81,25 @@ describe('history repo', () => {
     expect((await db.select('SELECT * FROM history WHERE id = 1'))[0]).toEqual({
       id: 1, kind: 'video', status: 'failed', url: 'https://example.com/v', host: 'example.com', title: 'T', uploader: null,
       thumbnail: null, extractor: 'Generic', video_id: 'v', file_path: null, size_bytes: 12, preset_id: 'video-best',
-      list_id: null, args_json: '[]', error: 'boom', started_at: 5, finished_at: 9,
+      list_id: null, args_json: '[]', error: 'boom', started_at: 5, finished_at: 9, url_key: 'example.com/v',
     });
+  });
+
+  it('findDone matches done rows by url_key or by extractor and id, latest first', async () => {
+    const repo = historyRepo(await open());
+    const base: NewHistoryRow = {
+      kind: 'video', status: 'done', url: 'https://example.com/a?t=1', urlKey: 'example.com/a', host: 'example.com', title: 'A', uploader: null,
+      thumbnail: null, extractor: 'Site', videoId: 'a1', filePath: 'D:\\V\\A.mp4', sizeBytes: null, presetId: 'video-best',
+      listId: null, argsJson: '[]', error: null, startedAt: null, finishedAt: 10,
+    };
+    await repo.insert(base);
+    await repo.insert({ ...base, title: 'A again', finishedAt: 20 });
+    await repo.insert({ ...base, status: 'failed', urlKey: 'example.com/f', videoId: 'f1', finishedAt: 30 });
+    expect(await repo.findDone({ urlKey: 'example.com/a' })).toEqual({ title: 'A again', filePath: 'D:\\V\\A.mp4', finishedAt: 20 });
+    expect(await repo.findDone({ urlKey: 'example.com/other', extractor: 'Site', videoId: 'a1' })).toMatchObject({ title: 'A again' });
+    expect(await repo.findDone({ urlKey: 'example.com/f' })).toBeNull();
+    expect(await repo.findDone({ urlKey: 'example.com/other', extractor: 'Site' })).toBeNull();
+    expect(await repo.findDone({ urlKey: null })).toBeNull();
   });
 });
 

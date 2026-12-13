@@ -9,7 +9,7 @@ export interface QueueSections {
   finished: string[];
 }
 
-const ACTIVE_RANK: Partial<Record<TaskStatus, number>> = { running: 0, 'waiting-retry': 1, 'awaiting-gap': 1, 'awaiting-name': 2, 'awaiting-format': 2, queued: 3 };
+const ACTIVE_RANK: Partial<Record<TaskStatus, number>> = { running: 0, 'waiting-retry': 1, 'awaiting-gap': 1, 'awaiting-dup': 2, 'awaiting-name': 2, 'awaiting-format': 2, queued: 3 };
 
 /** Active cards sort by status (mock render()), then by paste order; finished cards keep paste order. */
 export function queueSections(tasks: Record<string, Task>, order: string[]): QueueSections {

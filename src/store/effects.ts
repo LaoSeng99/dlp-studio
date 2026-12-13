@@ -1,4 +1,5 @@
 import type { Task } from '../core/task';
+import { urlKey } from '../core/urls';
 import type { NewHistoryRow } from '../platform/sql/repos';
 import type { Platform } from '../platform/types';
 import { errText } from './types';
@@ -9,6 +10,7 @@ export function historyRow(t: Task, status: 'done' | 'failed' | 'interrupted', a
     kind: t.kind,
     status,
     url: t.url,
+    urlKey: urlKey(t.url),
     host: t.host || null,
     title: m.title ?? null,
     uploader: m.uploader ?? null,

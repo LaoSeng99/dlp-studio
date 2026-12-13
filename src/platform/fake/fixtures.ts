@@ -81,7 +81,8 @@ export function infoJson(url: string, spec: string | null, live: boolean): Recor
     id: VIDEO_ID,
     title: live ? LIVE_TITLE : TITLE,
     uploader: 'Example Uploader',
-    extractor_key: 'Generic',
+    // `fakesite` stands for a platform extractor, whose ids are stable unlike Generic's.
+    extractor_key: url.includes('fakesite') ? 'FakeSite' : 'Generic',
     webpage_url: url,
     thumbnail: thumbnail(url),
     is_live: live,

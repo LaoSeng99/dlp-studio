@@ -32,6 +32,16 @@ export function isDirectUrl(u: string): boolean {
   }
 }
 
+/** Host and path, query and fragment left out: how a pasted link is matched to a past download (round6 D1). */
+export function urlKey(u: string): string | null {
+  try {
+    const x = new URL(u.trim());
+    return x.hostname + x.pathname;
+  } catch {
+    return null;
+  }
+}
+
 /** FNV-1a over host and path, query left out, so a re-signed link of the same file keeps its name. */
 export function urlHash8(u: string): string {
   const x = new URL(u.trim());

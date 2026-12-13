@@ -203,11 +203,8 @@ test('queue · a missing fragment waits to resume (mock I2), skip finishes it', 
 
 test('queue · a refused link resumes with a new link and a Referer (mock J1)', async ({ page }) => {
   const errors = await openApp(page, 'dark');
-  await page.evaluate(() => {
-    const st = (window as any).__dlp.store.app.getState();
-    st.addFromText('https://cdn.example/hls/01/19101/master.m3u8?t=denied&e=14400');
-    st.nameAllDefault();
-  });
+  await page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText('https://cdn.example/hls/01/19101/master.m3u8?t=denied&e=14400'));
+  await page.getByRole('dialog', { name: '给这个文件起个名字' }).getByRole('button', { name: '用默认名' }).click();
   const card = page.locator('article[data-status="failed"]');
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card.getByRole('button', { name: '重试' })).toHaveCount(0);

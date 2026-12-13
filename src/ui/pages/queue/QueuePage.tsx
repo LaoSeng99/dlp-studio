@@ -10,6 +10,7 @@ import s from './QueuePage.module.css';
 import { NameModal } from './NameModal';
 import { QueueTop } from './QueueTop';
 import { ReplaceUrlModal } from './ReplaceUrlModal';
+import { SeenModal } from './SeenModal';
 import { TaskCard } from './TaskCard';
 
 // One selector per array: useShallow compares one level deep, so an object of two fresh arrays would never settle.
@@ -21,6 +22,7 @@ const isEditable = (el: EventTarget | null) =>
 
 export function QueuePage() {
   const empty = useApp((a) => a.order.length === 0);
+  const hasSeen = useApp((a) => a.seenQueue.length > 0);
   const { addFromText } = useActions();
 
   // Reads the paste event, not the clipboard API: nothing is read until the user presses Ctrl+V (components.md §4).
@@ -42,7 +44,8 @@ export function QueuePage() {
         <QueueTop />
       </Enter>
       {empty ? <EmptyQueue /> : <QueueGrid />}
-      <NameModal />
+      {/* Seen-before is asked first; a direct link is named only after the user downloads it again. */}
+      {hasSeen ? <SeenModal /> : <NameModal />}
       <ReplaceUrlModal />
     </>
   );

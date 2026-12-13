@@ -8,6 +8,9 @@ import { CANCELLED_TOAST, DUPLICATE_TOAST, NO_URL_TOAST, prefetchId } from './sl
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
 afterEach(() => vi.useRealTimers());
 
+/** The history lookup that admits a pasted task is a few promise hops away. */
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
 async function setup() {
   const platform = createFakePlatform({ sqlJs: () => initSqlJs(), theme: 'light' });
   const run = vi.spyOn(platform.runner, 'run');
@@ -29,6 +32,7 @@ describe('queue slice', () => {
   it('paste to done to history: one task, its prefetch, the same args it shows, then a history row', async () => {
     const { store, s, only, run, ran, insert } = await setup();
     s().addFromText('  https://example.com/v/ok  \r\nnot a link\r\n');
+    await settle();
     expect(s().order).toEqual([only().id]);
     expect(only()).toMatchObject({ status: 'running', meta: { state: 'pending' }, presetId: 'video-compat' });
     expect(ran()).toEqual([prefetchId(only().id), only().id]);
@@ -72,6 +76,7 @@ describe('queue slice', () => {
   it('meta-fail: the prefetch fails, the download still finishes with metadata from DLPMETA', async () => {
     const { s, only, insert } = await setup();
     s().addFromText('https://example.com/v/meta-fail');
+    await settle();
     await vi.runAllTimersAsync();
     expect(only()).toMatchObject({ status: 'done', meta: { state: 'ok', title: 'Sample Clip' } });
     expect(insert.mock.calls[0][0]).toMatchObject({ status: 'done' });
@@ -80,6 +85,7 @@ describe('queue slice', () => {
   it('a failed download writes a failed row with the humanized error', async () => {
     const { s, only, insert } = await setup();
     s().addFromText('https://example.com/v/removed');
+    await settle();
     await vi.runAllTimersAsync();
     expect(only()).toMatchObject({ status: 'failed', error: { code: 'unavailable' }, meta: { state: 'failed' } });
     expect(insert.mock.calls[0][0]).toMatchObject({ status: 'failed', error: '视频已不可用' });
@@ -89,6 +95,7 @@ describe('queue slice', () => {
     const { s, only, ran } = await setup();
     await s().updateSettings({ prefetch: false });
     s().addFromText('https://example.com/v/ok');
+    await settle();
     expect(only().meta).toEqual({ state: 'off' });
     expect(ran()).toEqual([only().id]);
     await vi.runAllTimersAsync();
@@ -98,6 +105,7 @@ describe('queue slice', () => {
   it('cancel while both run: the card leaves at once, both processes are killed, the toast waits for both exits', async () => {
     const { s, cancel, insert, toasts } = await setup();
     s().addFromText('https://example.com/v/slow');
+    await settle();
     const id = s().order[0];
     await vi.advanceTimersByTimeAsync(0);
 
@@ -118,6 +126,7 @@ describe('queue slice', () => {
     const { s, ran, toasts } = await setup();
     await s().updateSettings({ downloadLimit: 1, prefetch: false });
     s().addFromText('https://example.com/v/slow\nhttps://example.com/v/slow2');
+    await settle();
     const [, second] = s().order;
     s().cancel(second);
     expect(s().tasks[second]).toBeUndefined();
@@ -128,6 +137,7 @@ describe('queue slice', () => {
   it('cancel ignores finished tasks', async () => {
     const { s, only } = await setup();
     s().addFromText('https://example.com/v/ok');
+    await settle();
     await vi.runAllTimersAsync();
     s().cancel(only().id);
     expect(s().order).toEqual([only().id]);
@@ -136,18 +146,22 @@ describe('queue slice', () => {
   it('a duplicate paste is skipped with a toast; once the first is done the link can be added again', async () => {
     const { s, toasts } = await setup();
     s().addFromText('https://example.com/v/ok');
+    await settle();
     s().addFromText('https://EXAMPLE.com/v/ok#t=10\nhttps://example.com/v/other');
+    await settle();
     expect(s().order).toHaveLength(2);
     expect(toasts).toEqual([DUPLICATE_TOAST]);
 
     await vi.runAllTimersAsync();
     s().addFromText('https://example.com/v/ok');
+    await settle();
     expect(s().order).toHaveLength(3);
   });
 
   it('a cancelled task whose process has not exited still counts as a duplicate', async () => {
     const { s, toasts } = await setup();
     s().addFromText('https://example.com/v/slow');
+    await settle();
     await vi.advanceTimersByTimeAsync(0);
     s().cancel(s().order[0]);
     s().addFromText('https://example.com/v/slow');
@@ -159,6 +173,7 @@ describe('queue slice', () => {
     const { s } = await setup();
     await s().updateSettings({ downloadLimit: 1, prefetch: false });
     s().addFromText(['a', 'b', 'c'].map((x) => `https://example.com/v/slow-${x}`).join('\n'));
+    await settle();
     expect(s().counters.running).toBe(1);
     expect(s().order.map((id) => s().tasks[id].status)).toEqual(['running', 'queued', 'queued']);
 
@@ -170,6 +185,7 @@ describe('queue slice', () => {
     const { s, only } = await setup();
     await s().updateSettings({ queuePresetId: 'music-compat' });
     s().addFromText('https://example.com/v/ok');
+    await settle();
     expect(only()).toMatchObject({ kind: 'music', plan: { nodes: ['start', 'audio', 'pp', 'done'] } });
     await vi.runAllTimersAsync();
     expect(only().files).toEqual(['C:\\Users\\fake\\Music\\Sample Clip.m4a']);
@@ -179,12 +195,14 @@ describe('queue slice', () => {
     const { s, only } = await setup();
     await s().updateSettings({ queuePresetId: 'my-deleted' });
     s().addFromText('https://example.com/v/ok');
+    await settle();
     expect(only().presetId).toBe('video-compat');
   });
 
   it('retryTask runs a failed task again with the same args and the same id', async () => {
     const { s, only, run } = await setup();
     s().addFromText('https://example.com/v/removed');
+    await settle();
     await vi.runAllTimersAsync();
     const { id, segments } = only();
     s().retryTask(id);
@@ -199,6 +217,7 @@ describe('queue slice', () => {
   it('retryTask ignores tasks that did not fail', async () => {
     const { s, only, run } = await setup();
     s().addFromText('https://example.com/v/ok');
+    await settle();
     await vi.runAllTimersAsync();
     const before = run.mock.calls.length;
     s().retryTask(only().id);
@@ -208,8 +227,10 @@ describe('queue slice', () => {
   it('clearFinished drops done and failed tasks and leaves active ones', async () => {
     const { s } = await setup();
     s().addFromText('https://example.com/v/ok\nhttps://example.com/v/removed');
+    await settle();
     await vi.runAllTimersAsync();
     s().addFromText('https://example.com/v/slow');
+    await settle();
     const [slow] = s().order.slice(-1);
     s().clearFinished();
     expect(s().order).toEqual([slow]);
@@ -231,6 +252,7 @@ describe('queue slice', () => {
   it('a duplicate-only draft is kept, since nothing was added', async () => {
     const { s } = await setup();
     s().addFromText('https://example.com/v/ok');
+    await settle();
     s().setDraft('https://example.com/v/ok');
     s().submitDraft();
     expect(s().draftUrl).toBe('https://example.com/v/ok');
@@ -244,6 +266,7 @@ describe('queue slice', () => {
       const { s, only, run, insert } = await setup();
       await s().updateSettings({ prefetch: false, autoSkipFragments: false });
       s().addFromText(GAP);
+      await settle();
       const id = only().id;
 
       await vi.advanceTimersByTimeAsync(10_000);
@@ -268,6 +291,7 @@ describe('queue slice', () => {
       const { s, only, run } = await setup();
       await s().updateSettings({ prefetch: false, autoSkipFragments: false });
       s().addFromText(GAP);
+      await settle();
       const id = only().id;
       await vi.advanceTimersByTimeAsync(10_000);
       s().retryNow(id);
@@ -284,6 +308,7 @@ describe('queue slice', () => {
       const { s, only, run, toasts } = await setup();
       await s().updateSettings({ prefetch: false, autoSkipFragments: false });
       s().addFromText(GAP);
+      await settle();
       const id = only().id;
       await vi.advanceTimersByTimeAsync(10_000);
       s().cancel(id);
@@ -297,6 +322,7 @@ describe('queue slice', () => {
       const { s, only, run } = await setup();
       await s().updateSettings({ prefetch: false });
       s().addFromText(GAP);
+      await settle();
       const id = only().id;
       expect(only().skipMode).toBe(true);
       await vi.runAllTimersAsync();
@@ -310,6 +336,7 @@ describe('queue slice', () => {
     it('a denied link fails at once, no auto retry', async () => {
       const { s, only, insert } = await setup();
       s().addFromText('https://example.com/v/denied');
+      await settle();
       await vi.runAllTimersAsync();
       expect(only()).toMatchObject({ status: 'failed', autoRetry: null, error: { code: 'denied' } });
       expect(insert).toHaveBeenCalledTimes(1);
@@ -321,6 +348,7 @@ describe('queue slice', () => {
     const tools = (t: { toolRuns: { tool: string }[] }) => t.toolRuns.map((r) => r.tool);
     const addDirect = async (s: () => ReturnType<Awaited<ReturnType<typeof setup>>['s']>, url: string) => {
       s().addFromText(url);
+      await settle();
       s().nameAllDefault();
       await vi.runAllTimersAsync();
     };
@@ -329,6 +357,7 @@ describe('queue slice', () => {
       const { s, only, insert, platform } = await setup();
       await s().updateSettings({ prefetch: false });
       s().addFromText('https://example.com/v/fragment-gap');
+      await settle();
       await vi.runAllTimersAsync();
       const t = only();
       expect(t).toMatchObject({ status: 'awaiting-gap', gap: { reason: '缺 1 个片段（约 2 秒）', broken: false }, gapRound: 0, fragmentTotals: [10] });
@@ -341,6 +370,7 @@ describe('queue slice', () => {
       const { s, only, insert, platform } = await setup();
       await s().updateSettings({ prefetch: false });
       s().addFromText('https://example.com/v/fragment-gap');
+      await settle();
       await vi.runAllTimersAsync();
       s().acceptGaps(only().id);
       await vi.runAllTimersAsync();
@@ -353,6 +383,7 @@ describe('queue slice', () => {
       const { s, only, run, platform } = await setup();
       await s().updateSettings({ prefetch: false });
       s().addFromText('https://example.com/v/fragment-gap');
+      await settle();
       await vi.runAllTimersAsync();
       const id = only().id;
       const first = (run.mock.calls as unknown as [string, string[]][]).filter(([x]) => x === id)[0][1];
@@ -365,6 +396,8 @@ describe('queue slice', () => {
       expect(again[1]).toEqual(first);
 
       s().addFromText('https://example.com/v/fragment-gap-heal');
+
+      await settle();
       await vi.runAllTimersAsync();
       const healId = s().order[1];
       expect(s().tasks[healId].status).toBe('awaiting-gap');
@@ -378,6 +411,7 @@ describe('queue slice', () => {
       const { s, only, toasts, platform } = await setup();
       await s().updateSettings({ prefetch: false });
       s().addFromText('https://example.com/v/fragment-gap');
+      await settle();
       await vi.runAllTimersAsync();
       platform.files.kept.clear();
       await s().fillGaps(only().id);
@@ -395,6 +429,7 @@ describe('queue slice', () => {
     it('a plain link is not probed', async () => {
       const { s, only } = await setup();
       s().addFromText('https://example.com/v/ok');
+      await settle();
       await vi.runAllTimersAsync();
       expect(only()).toMatchObject({ status: 'done', toolRuns: [] });
     });
@@ -425,6 +460,7 @@ describe('queue slice', () => {
       const { s, only, run } = await setup();
       await s().updateSettings({ prefetch: false, autoSkipFragments: false });
       s().addFromText('https://example.com/v/fragment-gap');
+      await settle();
       await vi.runAllTimersAsync();
       const id = only().id;
       s().acceptGaps(id);
@@ -442,6 +478,7 @@ describe('queue slice', () => {
     it('cancel during the check stops the tool and ends as cancelled', async () => {
       const { s, only, cancel, toasts } = await setup();
       s().addFromText(hls('disguised'));
+      await settle();
       s().nameAllDefault();
       const id = only().id;
       for (let i = 0; i < 3000 && only()?.stage?.kind !== 'verifying'; i++) await vi.advanceTimersByTimeAsync(10);
@@ -461,12 +498,15 @@ describe('queue slice', () => {
       const { s, only, run, platform } = await setup();
       await s().updateSettings({ downloadLimit: 1, prefetch: false });
       s().addFromText(LIVE);
+      await settle();
       const live = only().id;
       await vi.advanceTimersByTimeAsync(5_000);
       expect(only()).toMatchObject({ status: 'running', meta: { isLive: true }, stage: { kind: 'download', stream: 'av' } });
       expect(s().counters).toEqual({ running: 0, prefetching: 0, live: 1 });
 
       s().addFromText('https://example.com/v/slow');
+
+      await settle();
       expect(s().counters).toEqual({ running: 1, prefetching: 0, live: 1 });
 
       const stop = vi.spyOn(platform.runner, 'stop');
@@ -484,6 +524,7 @@ describe('queue slice', () => {
       const { s, only, store } = await setup();
       await s().updateSettings({ prefetch: false });
       s().addFromText(LIVE);
+      await settle();
       await vi.advanceTimersByTimeAsync(4_500);
       store.progress.sink.flush();
       expect(store.progress.store.getState().byId[only().id]).toMatchObject({ elapsed: expect.any(Number), downloaded: expect.any(Number), percent: null });
@@ -493,6 +534,7 @@ describe('queue slice', () => {
       const { s, platform } = await setup();
       const stop = vi.spyOn(platform.runner, 'stop');
       s().addFromText('https://example.com/v/slow');
+      await settle();
       await s().stopLive(s().order[0]);
       expect(stop).not.toHaveBeenCalled();
     });
@@ -506,6 +548,7 @@ describe('queue slice', () => {
     it('a 403 on a signed link resumes with the new link, the same -o and the headers', async () => {
       const { s, only, run } = await setup();
       s().addFromText(OLD);
+      await settle();
       s().nameAllDefault();
       await vi.runAllTimersAsync();
       const id = only().id;
@@ -529,6 +572,7 @@ describe('queue slice', () => {
     it('an empty link keeps the old one and only adds headers; bad links and duplicates are refused', async () => {
       const { s, only } = await setup();
       s().addFromText('https://example.com/v/denied\nhttps://example.com/v/slow');
+      await settle();
       await vi.advanceTimersByTimeAsync(2_000);
       const id = s().order[0];
       expect(s().tasks[id].status).toBe('failed');
@@ -543,9 +587,95 @@ describe('queue slice', () => {
     it('refuses a task that has not failed', async () => {
       const { s } = await setup();
       s().addFromText('https://example.com/v/slow');
+      await settle();
       expect(s().replaceUrl(s().order[0], 'https://example.com/v/x', [])).not.toBeNull();
       s().openRelink(s().order[0]);
       expect(s().relinkId).toBeNull();
+    });
+  });
+
+  describe('seen before (round6 D1)', () => {
+    type Ctx = Awaited<ReturnType<typeof setup>>;
+    const past = async ({ platform, insert }: Ctx, o: { url: string; urlKey: string | null; extractor?: string; videoId?: string }) => {
+      await platform.db.history.insert({
+        kind: 'video', status: 'done', url: o.url, urlKey: o.urlKey, host: 'example.com', title: '上次的', uploader: null, thumbnail: null,
+        extractor: o.extractor ?? null, videoId: o.videoId ?? null, filePath: 'D:\\V\\上次的.mp4', sizeBytes: null, presetId: 'video-best',
+        listId: null, argsJson: '[]', error: null, startedAt: null, finishedAt: 50,
+      });
+      insert.mockClear();
+    };
+
+    it('a link done before waits without starting; the query does not matter; skipping drops it quietly', async () => {
+      const ctx = await setup();
+      const { s, only, ran, toasts, insert } = ctx;
+      await past(ctx, { url: 'https://cdn.example/v/a.mp4?t=old', urlKey: 'cdn.example/v/a.mp4' });
+      await s().updateSettings({ prefetch: false });
+      s().addFromText('https://cdn.example/v/a.mp4?t=new');
+      await settle();
+      expect(only()).toMatchObject({ status: 'awaiting-dup', seen: { past: { title: '上次的', filePath: 'D:\\V\\上次的.mp4', finishedAt: 50 }, then: 'awaiting-name' } });
+      expect(s().seenQueue).toEqual([only().id]);
+      expect(s().naming).toEqual([]);
+      expect(ran()).toEqual([]);
+      s().skipSeen(only().id);
+      await vi.runAllTimersAsync();
+      expect(s().order).toEqual([]);
+      expect(s().seenQueue).toEqual([]);
+      expect(toasts).toEqual([]);
+      expect(insert).not.toHaveBeenCalled();
+    });
+
+    it('downloading again forces overwrites and goes on to naming for a direct link, or starts a plain one', async () => {
+      const ctx = await setup();
+      const { s, run } = ctx;
+      await past(ctx, { url: 'https://cdn.example/v/a.mp4', urlKey: 'cdn.example/v/a.mp4' });
+      await past(ctx, { url: 'https://example.com/v/ok', urlKey: 'example.com/v/ok' });
+      await s().updateSettings({ prefetch: false });
+      s().addFromText('https://cdn.example/v/a.mp4\nhttps://example.com/v/ok');
+      await settle();
+      const [direct, plain] = s().order;
+      expect(s().seenQueue).toEqual([direct, plain]);
+      s().downloadAgain(direct);
+      expect(s().tasks[direct].status).toBe('awaiting-name');
+      expect(s().naming).toEqual([direct]);
+      s().downloadAgain(plain);
+      expect(s().tasks[plain].status).toBe('running');
+      expect((run.mock.calls as unknown as [string, string[]][]).find(([x]) => x === plain)![1]).toContain('--force-overwrites');
+      expect(s().seenQueue).toEqual([]);
+    });
+
+    it('skipAllSeen drops every waiting one', async () => {
+      const ctx = await setup();
+      const { s } = ctx;
+      await past(ctx, { url: 'https://example.com/v/a', urlKey: 'example.com/v/a' });
+      await past(ctx, { url: 'https://example.com/v/b', urlKey: 'example.com/v/b' });
+      s().addFromText('https://example.com/v/a\nhttps://example.com/v/b\nhttps://example.com/v/ok');
+      await settle();
+      s().skipAllSeen();
+      await vi.runAllTimersAsync();
+      expect(s().order.map((id) => s().tasks[id].url)).toEqual(['https://example.com/v/ok']);
+    });
+
+    it('the prefetch id catches another link to the same video before it starts; Generic ids never match', async () => {
+      const ctx = await setup();
+      const { s, ran } = ctx;
+      await past(ctx, { url: 'https://other.example/x', urlKey: 'other.example/x', extractor: 'FakeSite', videoId: 'fake-id' });
+      await past(ctx, { url: 'https://other.example/y', urlKey: 'other.example/y', extractor: 'Generic', videoId: 'fake-id' });
+      await s().updateSettings({ downloadLimit: 1 });
+      s().addFromText('https://example.com/v/slow\nhttps://example.com/v/fakesite\nhttps://example.com/v/ok');
+      await vi.advanceTimersByTimeAsync(3000);
+      const [, site, plain] = s().order;
+      expect(s().tasks[site]).toMatchObject({ status: 'awaiting-dup' });
+      expect(s().tasks[plain].status).not.toBe('awaiting-dup');
+      expect(ran()).not.toContain(site);
+    });
+
+    it('a failed lookup does not block the download', async () => {
+      const { s, only, platform, toasts } = await setup();
+      vi.spyOn(platform.db.history, 'findDone').mockRejectedValue('database is locked');
+      s().addFromText('https://example.com/v/ok');
+      await settle();
+      expect(only().status).toBe('running');
+      expect(toasts).toEqual(['没能查下载历史：database is locked']);
     });
   });
 
@@ -557,6 +687,7 @@ describe('queue slice', () => {
     it('wait for a name without starting; the prefetch still runs', async () => {
       const { s, ran } = await setup();
       s().addFromText(`${M1}\nhttps://example.com/v/ok`);
+      await settle();
       const [direct, normal] = s().order;
       expect(s().naming).toEqual([direct]);
       expect(s().tasks[direct].status).toBe('awaiting-name');
@@ -566,6 +697,7 @@ describe('queue slice', () => {
     it('a typed name becomes -o, sanitized, and the start event records those args', async () => {
       const { s, run } = await setup();
       s().addFromText(M1);
+      await settle();
       const [id] = s().order;
       s().nameTask(id, '  导演访谈: 上 ');
       expect(s().naming).toEqual([]);
@@ -578,6 +710,7 @@ describe('queue slice', () => {
     it('the default keeps title-hash8, so two master.m3u8 get different files', async () => {
       const { s, run } = await setup();
       s().addFromText(`${M1}\n${M2}`);
+      await settle();
       s().nameAllDefault();
       const outs = s().order.map((id) => oArg(run.mock.calls.find(([x]) => x === id)![1]));
       expect(outs[0]).toMatch(/^%\(title\)s-[0-9a-f]{8}\.%\(ext\)s$/);
@@ -588,6 +721,7 @@ describe('queue slice', () => {
     it('a name that sanitizes to nothing falls back to the default', async () => {
       const { s } = await setup();
       s().addFromText(M1);
+      await settle();
       const [id] = s().order;
       s().nameTask(id, ' ... ');
       expect(s().tasks[id].outputName).toBeNull();
@@ -596,6 +730,7 @@ describe('queue slice', () => {
     it('cancel drops a waiting task from the naming line', async () => {
       const { s } = await setup();
       s().addFromText(`${M1}\n${M2}`);
+      await settle();
       const [a, b] = s().order;
       s().cancel(a);
       expect(s().naming).toEqual([b]);
@@ -604,6 +739,7 @@ describe('queue slice', () => {
     it('nameTask ignores a task that is not waiting for a name', async () => {
       const { s, run } = await setup();
       s().addFromText('https://example.com/v/ok');
+      await settle();
       const before = run.mock.calls.length;
       s().nameTask(s().order[0], 'x');
       expect(run.mock.calls.length).toBe(before);
@@ -616,6 +752,7 @@ describe('queue slice', () => {
       const { s, only, run, ran } = await setup();
       await s().updateSettings({ pickFirst: true });
       s().addFromText('https://example.com/v/ok');
+      await settle();
       const id = only().id;
       expect(only()).toMatchObject({ status: 'awaiting-format', meta: { state: 'pending' } });
       expect(ran()).toEqual([prefetchId(id)]);
@@ -632,6 +769,7 @@ describe('queue slice', () => {
       const { s, only, ran } = await setup();
       await s().updateSettings({ pickFirst: true, prefetch: false });
       s().addFromText('https://example.com/v/ok');
+      await settle();
       expect(ran()).toEqual([prefetchId(only().id)]);
     });
 
@@ -639,6 +777,7 @@ describe('queue slice', () => {
       const { s, only, ran, toasts } = await setup();
       await s().updateSettings({ pickFirst: true });
       s().addFromText('https://example.com/v/meta-fail');
+      await settle();
       await vi.runAllTimersAsync();
       expect(toasts).toEqual(['没能读取可选规格，已按预设「视频·车机兼容」下载']);
       expect(only()).toMatchObject({ status: 'done', choice: null, meta: { state: 'ok' } });
@@ -649,6 +788,7 @@ describe('queue slice', () => {
       const { s, only, ran, toasts } = await setup();
       await s().updateSettings({ pickFirst: true });
       s().addFromText('https://example.com/v/slow');
+      await settle();
       const id = only().id;
       await vi.advanceTimersByTimeAsync(0);
       s().cancel(id);

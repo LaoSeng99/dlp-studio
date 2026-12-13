@@ -226,6 +226,14 @@ function Corner({ t }: { t: Task }) {
       </span>
     );
   }
+  if (t.status === 'awaiting-dup') {
+    return (
+      <span className={s.q}>
+        <Icon name="check" />
+        下载过
+      </span>
+    );
+  }
   if (t.status === 'awaiting-gap') {
     return (
       <span className={s.q}>
@@ -399,6 +407,14 @@ function Foot({ t }: { t: Task }) {
             <Icon name="folder" />
             位置
           </Button>
+        </>
+      );
+    case 'awaiting-dup':
+      return (
+        <>
+          <span>等你决定</span>
+          <span className={s.sp} />
+          {x}
         </>
       );
     case 'awaiting-gap': {

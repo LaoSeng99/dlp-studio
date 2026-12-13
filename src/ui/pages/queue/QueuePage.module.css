@@ -45,3 +45,10 @@
 @media (prefers-reduced-motion: reduce) {
   .pills button { transition: none }
 }
+
+.seen { padding: 10px 12px; border-radius: 12px; background: var(--sel) }
+.seen b { font-size: 13.5px; display: block; margin-bottom: 3px }
+.seen span { font-size: 12px; color: var(--ink3) }
+.kv { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 6px 10px; font-size: 12.5px; margin-top: 12px }
+.kv > span:nth-child(odd) { color: var(--ink3) }
+.kv code { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
