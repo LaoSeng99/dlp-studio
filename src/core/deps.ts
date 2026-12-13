@@ -11,7 +11,7 @@ export type TileState =
   | { kind: 'extracting'; tag: string | null }
   | { kind: 'done'; tag: string }
   /** `at` keeps the ring where it stopped, as in the mock. */
-  | { kind: 'error'; message: string; at: number };
+  | { kind: 'error'; tag: string | null; message: string; at: number };
 
 export type TileAction =
   | { type: 'start' }
@@ -36,7 +36,7 @@ export function tileReducer(t: TileState, a: TileAction): TileState {
     case 'installed':
       return { kind: 'done', tag: a.release.tag };
     case 'failed':
-      return { kind: 'error', message: a.error, at: tileProgress(t) };
+      return { kind: 'error', tag: tagOf(t), message: a.error, at: tileProgress(t) };
   }
   const next = fromEvent(t, a);
   return RANK[next.kind] >= RANK[t.kind] && RANK[t.kind] < RANK.done ? next : t;

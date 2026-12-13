@@ -64,18 +64,18 @@ describe('tileReducer', () => {
   it('events after done or error are ignored', () => {
     const done: TileState = { kind: 'done', tag: 'v1' };
     expect(run([{ type: 'extracting' }, { type: 'progress', downloaded: 1, total: 2 }], done)).toBe(done);
-    const err: TileState = { kind: 'error', message: 'x', at: 0.2 };
+    const err: TileState = { kind: 'error', tag: null, message: 'x', at: 0.2 };
     expect(run([{ type: 'progress', downloaded: 1, total: 2 }], err)).toBe(err);
   });
 
   it('failure keeps the progress it reached', () => {
     const t = run([{ type: 'start' }, { type: 'resolved', tag: 'v1', size: 100 }, { type: 'progress', downloaded: 23, total: 100 }, { type: 'failed', error: 'timeout' }]);
-    expect(t).toEqual({ kind: 'error', message: 'timeout', at: 0.23 });
+    expect(t).toEqual({ kind: 'error', tag: 'v1', message: 'timeout', at: 0.23 });
     expect(tileProgress(t)).toBe(0.23);
   });
 
   it('start resets from error and from done (retry and update)', () => {
-    expect(tileReducer({ kind: 'error', message: 'x', at: 0.5 }, { type: 'start' })).toEqual({ kind: 'resolving' });
+    expect(tileReducer({ kind: 'error', tag: null, message: 'x', at: 0.5 }, { type: 'start' })).toEqual({ kind: 'resolving' });
     expect(tileReducer({ kind: 'done', tag: 'v1' }, { type: 'start' })).toEqual({ kind: 'resolving' });
   });
 });
