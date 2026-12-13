@@ -1,3 +1,4 @@
+import { headerArgs } from '../headers';
 import { LIST_TEMPLATE, SCENES } from './presets';
 import type { Job, Paths, Preset, PresetOptions, Segment } from './types';
 
@@ -119,7 +120,13 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
     iso,
     { tag: 'io', args: [...IO_ARGS] },
     { tag: 'scene', args: scene },
-    { tag: 'opts', args: optionArgs(o, job.kind === 'single' && !!job.live, job.kind === 'single' && !!job.singleConn) },
+    {
+      tag: 'opts',
+      args: [
+        ...optionArgs(o, job.kind === 'single' && !!job.live, job.kind === 'single' && !!job.singleConn),
+        ...(job.kind === 'single' ? headerArgs(job.headers ?? []) : []),
+      ],
+    },
     { tag: 'mode', args: mode },
     url,
   ];

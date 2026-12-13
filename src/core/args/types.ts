@@ -50,6 +50,8 @@ export type Job =
       singleConn?: boolean;
       /** "重新下载" of an incomplete file. Implies --no-continue (stage3-io.md #3), so never on an auto-resume. */
       forceOverwrites?: boolean;
+      /** `FIELD:VALUE` pairs from the "换新链接续传" form, each sent as --add-headers. */
+      headers?: string[];
       /** Only live recordings get --hls-use-mpegts; on VOD it would skip FixupM3u8 (disguised-hls.md). */
       live?: boolean;
     }

@@ -9,6 +9,7 @@ import { Enter } from '../../motion/Enter';
 import s from './QueuePage.module.css';
 import { NameModal } from './NameModal';
 import { QueueTop } from './QueueTop';
+import { ReplaceUrlModal } from './ReplaceUrlModal';
 import { TaskCard } from './TaskCard';
 
 // One selector per array: useShallow compares one level deep, so an object of two fresh arrays would never settle.
@@ -42,6 +43,7 @@ export function QueuePage() {
       </Enter>
       {empty ? <EmptyQueue /> : <QueueGrid />}
       <NameModal />
+      <ReplaceUrlModal />
     </>
   );
 }

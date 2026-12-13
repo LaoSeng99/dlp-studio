@@ -105,6 +105,8 @@ export type TaskEvent =
   | { type: 'formats'; requested: RequestedFormat[]; plan: StagePlan }
   /** `fresh` re-downloads a finished task from scratch and forgets earlier fallbacks. */
   | { type: 'requeue'; skipMode?: boolean; singleConn?: boolean; fresh?: boolean }
+  /** A failed task gets a fresh link (an expired signed URL); output name and progress on disk stay. */
+  | { type: 'relink'; url: string }
   | { type: 'verify' }
   | ({ type: 'tool-run' } & ToolRun)
   | { type: 'verified'; result: { ok: true; incomplete: string | null } | { ok: false; message: string }; at: number }
@@ -287,6 +289,8 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
         finishedAt: undefined,
       };
     }
+    case 'relink':
+      return t.status === 'failed' && ev.url !== t.url ? { ...t, url: ev.url, host: hostOf(ev.url) } : t;
     case 'verified':
       if (t.status !== 'running') return t;
       return ev.result.ok

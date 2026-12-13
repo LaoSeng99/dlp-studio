@@ -34,6 +34,7 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
       </div>
       {t.status === 'waiting-retry' && <RetryActs id={t.id} />}
       {t.status === 'done' && t.incomplete && <IncompleteActs id={t.id} />}
+      {t.status === 'failed' && t.error?.code === 'denied' && <DeniedActs id={t.id} />}
     </article>
   );
 });
@@ -49,6 +50,22 @@ function RetryActs({ id }: { id: string }) {
       </Button>
       <Button variant="soft" onClick={() => skipMissing(id)}>
         跳过缺的片段
+      </Button>
+    </div>
+  );
+}
+
+/** mock J1: a refused link is not retried as is; both buttons open the same form. */
+function DeniedActs({ id }: { id: string }) {
+  const { openRelink } = useActions();
+  return (
+    <div className={s.acts}>
+      <Button onClick={() => openRelink(id)}>
+        <Icon name="link" />
+        换新链接续传
+      </Button>
+      <Button variant="soft" onClick={() => openRelink(id)}>
+        加请求头
       </Button>
     </div>
   );
@@ -321,10 +338,12 @@ function Foot({ t }: { t: Task }) {
       return (
         <>
           <span className={s.e}>{t.error?.message}</span>
-          <Button variant="soft" onClick={() => retryTask(t.id)}>
-            <Icon name="retry" />
-            重试
-          </Button>
+          {t.error?.code !== 'denied' && (
+            <Button variant="soft" onClick={() => retryTask(t.id)}>
+              <Icon name="retry" />
+              重试
+            </Button>
+          )}
         </>
       );
     default:

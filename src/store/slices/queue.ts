@@ -7,7 +7,7 @@ import { planStages } from '../../core/stage';
 import { createTask, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
 import { judge, needsVerify, parseProbe, probeArgs, repairArgs, repairTmp } from '../../core/verify';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
-import { extractUrls, findDuplicate, isDirectUrl, sanitizeName, urlHash8 } from '../../core/urls';
+import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, sanitizeName, urlHash8 } from '../../core/urls';
 import { runEffects } from '../effects';
 import { errText, type Slice } from '../types';
 
@@ -47,6 +47,12 @@ export interface QueueSlice {
   skipMissing(id: string): void;
   /** Starts an incomplete file over with --force-overwrites. */
   redownload(id: string): void;
+  /** The failed task whose "换新链接续传" form is open (mock J1). */
+  relinkId: string | null;
+  openRelink(id: string): void;
+  closeRelink(): void;
+  /** Resumes a failed task with a new link and/or headers, keeping its -o. Returns why it refused, or null. */
+  replaceUrl(id: string, url: string, headers: string[]): string | null;
 }
 
 export const prefetchId = (id: string) => `${id}:prefetch`;
@@ -279,6 +285,26 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
 
     skipMissing(id) {
       if (get().tasks[id]?.status === 'waiting-retry') requeueWith(id, { skipMode: true });
+    },
+
+    relinkId: null,
+    openRelink: (id) => set({ relinkId: get().tasks[id]?.status === 'failed' ? id : null }),
+    closeRelink: () => set({ relinkId: null }),
+
+    replaceUrl(id, raw, headers) {
+      const t = get().tasks[id];
+      const c = jobs.get(id);
+      if (t?.status !== 'failed' || !c) return '这个任务现在不能续传';
+      const url = raw.trim() || t.url;
+      if (normalizeUrl(url) === null) return '新链接要以 http:// 或 https:// 开头';
+      const others = Object.values(get().tasks).filter((x) => x.id !== id);
+      if (url !== t.url && findDuplicate(url, others)) return DUPLICATE_TOAST;
+      // The -o was fixed at paste time (hash of the first link or the typed name), so the new link continues the same .part.
+      c.job = { ...c.job, url, headers };
+      dispatch(id, { type: 'relink', url });
+      set({ relinkId: null });
+      requeueWith(id, {});
+      return null;
     },
 
     redownload(id) {

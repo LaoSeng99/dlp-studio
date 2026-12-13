@@ -162,6 +162,34 @@ test('queue · a missing fragment waits to resume (mock I2), skip finishes it', 
   expect(errors).toEqual([]);
 });
 
+test('queue · a refused link resumes with a new link and a Referer (mock J1)', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await page.evaluate(() => {
+    const st = (window as any).__dlp.store.app.getState();
+    st.addFromText('https://cdn.example/hls/01/19101/master.m3u8?t=denied&e=14400');
+    st.nameAllDefault();
+  });
+  const card = page.locator('article[data-status="failed"]');
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByRole('button', { name: '重试' })).toHaveCount(0);
+  await card.getByRole('button', { name: '换新链接续传' }).click();
+
+  const dialog = page.getByRole('dialog', { name: '这个链接被拒绝了' });
+  await expect(dialog.getByText('服务器返回 403。换一个新链接，或者补上请求头再试')).toBeVisible();
+  await dialog.getByLabel('来源页').fill('https://player.example/');
+  await dialog.getByLabel('其他').fill('not a header');
+  await expect(dialog.getByRole('button', { name: '续传' })).toBeDisabled();
+  await dialog.getByLabel('其他').fill('Origin: https://player.example');
+  await expect(dialog.getByText('Referer:https://player.example/')).toBeVisible();
+  await expect(page).toHaveScreenshot('relink-dark.png', { animations: 'disabled' });
+
+  await dialog.getByLabel('新链接').fill('https://cdn.example/hls/01/19101/master.m3u8?t=fresh');
+  await dialog.getByRole('button', { name: '续传' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('article[data-status="done"]')).toBeVisible({ timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
 test('queue · clear finished drops done and failed cards, active ones stay', async ({ page }) => {
   const errors = await openApp(page, 'dark', 'queue', 'queue');
   const failed = page.locator('[data-id="members-only"]');

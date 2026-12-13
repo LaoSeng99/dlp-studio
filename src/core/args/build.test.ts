@@ -124,6 +124,13 @@ describe('direct links and fragments', () => {
     expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--abort-on-unavailable-fragments');
   });
 
+  it('headers go into opts, one --add-headers each; forceOverwrites into mode', () => {
+    expect(seg({ ...single, headers: ['Referer:https://p.example/', 'Origin:https://p.example'] }, preset(), 'opts'))
+      .toEqual(['--add-headers', 'Referer:https://p.example/', '--add-headers', 'Origin:https://p.example']);
+    expect(mode({ forceOverwrites: true })).toContain('--force-overwrites');
+    expect(mode({})).not.toContain('--force-overwrites');
+  });
+
   it('singleConn drops -N', () => {
     const p = preset('video-best', { concurrentFragments: 8 });
     expect(seg(single, p, 'opts')).toEqual(['-N', '8']);

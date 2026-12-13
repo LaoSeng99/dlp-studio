@@ -385,6 +385,57 @@ describe('queue slice', () => {
     });
   });
 
+  describe('new link', () => {
+    const OLD = 'https://cdn.example/hls/01/master.m3u8?t=denied';
+    const NEW = 'https://cdn.example/hls/01/master.m3u8?t=fresh';
+    const oArg = (a: string[]) => a[a.indexOf('-o') + 1];
+
+    it('a 403 on a signed link resumes with the new link, the same -o and the headers', async () => {
+      const { s, only, run } = await setup();
+      s().addFromText(OLD);
+      s().nameAllDefault();
+      await vi.runAllTimersAsync();
+      const id = only().id;
+      expect(only()).toMatchObject({ status: 'failed', error: { code: 'denied' } });
+      s().openRelink(id);
+      expect(s().relinkId).toBe(id);
+
+      expect(s().replaceUrl(id, NEW, ['Referer:https://player.example/'])).toBeNull();
+      expect(s().relinkId).toBeNull();
+      expect(only()).toMatchObject({ url: NEW, status: 'running' });
+      await vi.runAllTimersAsync();
+      expect(only().status).toBe('done');
+
+      const runs = (run.mock.calls as unknown as [string, string[]][]).filter(([x]) => x === id).map(([, a]) => a);
+      expect(oArg(runs[1])).toBe(oArg(runs[0]));
+      expect(runs[1]).toContain('--add-headers');
+      expect(runs[1][runs[1].indexOf('--add-headers') + 1]).toBe('Referer:https://player.example/');
+      expect(runs[1][runs[1].length - 1]).toBe(NEW);
+    });
+
+    it('an empty link keeps the old one and only adds headers; bad links and duplicates are refused', async () => {
+      const { s, only } = await setup();
+      s().addFromText('https://example.com/v/denied\nhttps://example.com/v/slow');
+      await vi.advanceTimersByTimeAsync(2_000);
+      const id = s().order[0];
+      expect(s().tasks[id].status).toBe('failed');
+      expect(s().replaceUrl(id, 'ftp://x', [])).toMatch(/http/);
+      expect(s().replaceUrl(id, 'https://example.com/v/slow', [])).toBe(DUPLICATE_TOAST);
+      expect(s().tasks[id].status).toBe('failed');
+      expect(s().replaceUrl(id, '  ', ['Origin:https://p.example'])).toBeNull();
+      expect(s().tasks[id].url).toBe('https://example.com/v/denied');
+      expect(only).toBeDefined();
+    });
+
+    it('refuses a task that has not failed', async () => {
+      const { s } = await setup();
+      s().addFromText('https://example.com/v/slow');
+      expect(s().replaceUrl(s().order[0], 'https://example.com/v/x', [])).not.toBeNull();
+      s().openRelink(s().order[0]);
+      expect(s().relinkId).toBeNull();
+    });
+  });
+
   describe('direct links', () => {
     const M1 = 'https://cdn.example/hls/01/master.m3u8?t=a';
     const M2 = 'https://cdn.example/hls/02/master.m3u8?t=b';
