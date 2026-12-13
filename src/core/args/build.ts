@@ -78,7 +78,10 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
   const url: Segment = { tag: 'url', args: [job.url] };
 
   if (job.kind === 'prefetch') {
-    return [iso, { tag: 'mode', args: ['-J', '--no-playlist'] }, url];
+    const mode: Segment = { tag: 'mode', args: ['-J', '--no-playlist'] };
+    const f = job.anyFormat ? -1 : SCENES[preset.base].args.indexOf('-f');
+    if (f < 0) return [iso, mode, url];
+    return [iso, { tag: 'scene', args: SCENES[preset.base].args.slice(f, f + 2) }, mode, url];
   }
 
   const o = preset.opts;

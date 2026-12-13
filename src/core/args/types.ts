@@ -40,7 +40,8 @@ export interface Preset {
 export type Job =
   | { kind: 'single'; url: string; formatOverride?: string }
   | { kind: 'list'; url: string; listId: string; redownload: boolean }
-  | { kind: 'prefetch'; url: string };
+  /** anyFormat: skip the preset's `-f`, so the picker still gets formats when the preset's would fail. */
+  | { kind: 'prefetch'; url: string; anyFormat?: boolean };
 
 export type SegmentTag = 'iso' | 'io' | 'scene' | 'opts' | 'mode' | 'url';
 

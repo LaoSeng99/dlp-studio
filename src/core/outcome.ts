@@ -6,6 +6,7 @@ export type ErrorCode =
   | 'part-frag'
   | 'unavailable'
   | 'unsupported'
+  | 'format'
   | 'server'
   | 'network'
   | 'spawn'
@@ -52,10 +53,11 @@ const RULES: Rule[] = [
   { code: 'part-frag', re: /\.part-Frag\d+/, message: () => '并发分片的临时文件找不到了' },
   {
     code: 'unavailable',
-    re: /video unavailable|is unavailable|has been removed|no longer available|private video|HTTP Error 404\b/i,
+    re: /video unavailable|is unavailable|has been removed|no longer available|does not exist|private video|HTTP Error 404\b/i,
     message: () => '视频已不可用',
   },
   { code: 'unsupported', re: /Unsupported URL/, message: () => '不支持这个网址' },
+  { code: 'format', re: /Requested format is not available/, message: () => '这个视频没有预设要的格式，换个预设或手动选规格' },
   { code: 'server', re: /HTTP Error (5\d\d)\b/, message: (m) => `网站暂时出错（${m[1]}），稍后重试` },
   {
     code: 'network',

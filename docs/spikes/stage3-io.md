@@ -14,6 +14,8 @@ yt-dlp 2026.12.12（onedir），ffmpeg N-129923。素材全部用 ffmpeg `testsr
 | 6 | 提取阶段遇到 503 | generic 提取器请求网页时不重试，直接 `ERROR: [generic] clip: Unable to download webpage: HTTP Error 503`，退出码 1 |
 | 7 | generic 点播 HLS 的时长 | `DLPMETA` 里有 `duration`（12），yt-dlp 自己累加了 EXTINF。App 不用再自己算 |
 | 8 | 中止模式 | 和 2026.12.06 一样：单独一行 `ERROR: `，下一行 `Giving up after 1 retries`，再一行 `ERROR: fragment 3 not found, unable to continue`，留下 `.part` 和 `.ytdl` |
+| 9 | `-J --no-playlist` 加 `-f`（2026-12-13，本地 DASH 和单个 MP4） | `-J` 按 `-f` 选格式（#10 证明 `-f` 生效）。合并时输出 `requested_formats`，`format_id` 是 `0+1`，`_type` 是 `video`。单文件时没有 `requested_formats`，`format_id` 是 `mp4`。generic 的 DASH 和 MP4 都没有 `filesize`、`filesize_approx`、`duration` |
+| 10 | `-f` 选不到格式 | `-f best` 用在只有 DASH 的素材上时，`-J` 退出码 1，`ERROR: [generic] manifest: Requested format is not available. Use --list-formats for a list of available formats`。所以预取带预设的 `-f` 时，「先选规格」的预取要去掉 `-f`（`Job.prefetch.anyFormat`），不然选规格的弹层拿不到格式列表 |
 
 ## 直播
 

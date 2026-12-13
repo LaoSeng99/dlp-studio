@@ -52,6 +52,11 @@ describe('humanizeError', () => {
     ['removed', ['ERROR: [site] abc: Video unavailable. This video has been removed by the uploader'], 'unavailable'],
     ['404 page', ['ERROR: [generic] clip: Unable to download webpage: HTTP Error 404: Not Found'], 'unavailable'],
     ['unsupported', ['ERROR: Unsupported URL: https://example.com/page'], 'unsupported'],
+    [
+      'preset format missing (verified on local DASH with -f best)',
+      ['ERROR: [generic] manifest: Requested format is not available. Use --list-formats for a list of available formats'],
+      'format',
+    ],
     ['extraction 503 (stage3-io.md #6)', ['ERROR: [generic] clip: Unable to download webpage: HTTP Error 503'], 'server'],
     [
       'DNS failure',

@@ -45,8 +45,15 @@ describe('isolation', () => {
 });
 
 describe('prefetch', () => {
-  it('is only iso + -J --no-playlist + url', () => {
+  it("carries only the preset's -f, so -J sizes and requested_formats match the download", () => {
     expect(flatten(buildArgs({ kind: 'prefetch', url: URL }, preset('music-best', { embedSubs: true }), paths)))
+      .toEqual([...ISO, '-f', 'bestaudio/best', '-J', '--no-playlist', URL]);
+  });
+
+  it('a preset without -f, or anyFormat, leaves format choice to yt-dlp', () => {
+    expect(flatten(buildArgs({ kind: 'prefetch', url: URL }, preset('video-recode'), paths)))
+      .toEqual([...ISO, '-J', '--no-playlist', URL]);
+    expect(flatten(buildArgs({ kind: 'prefetch', url: URL, anyFormat: true }, preset('video-compat'), paths)))
       .toEqual([...ISO, '-J', '--no-playlist', URL]);
   });
 });
