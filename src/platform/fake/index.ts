@@ -9,6 +9,7 @@ import { createFakeDeps } from './deps';
 import { createFakeFiles, type FakeFiles } from './files';
 import { type FakeDialog, createFakeDialog } from './dialog';
 import { createFakeRunner } from './runner';
+import { createFakeNotify, createFakeShell, type FakeNotify, type FakeShell } from './shell';
 import { type FakeWindow, createFakeWindow } from './window';
 
 const ROOT = 'C:\\Users\\fake\\AppData\\Local\\dlp-studio';
@@ -35,6 +36,8 @@ export interface FakePlatform extends Platform {
   win: FakeWindow;
   dialog: FakeDialog;
   files: FakeFiles;
+  shell: FakeShell;
+  notify: FakeNotify;
 }
 
 export function createFakePlatform(opts: FakeOptions = {}): FakePlatform {
@@ -51,5 +54,7 @@ export function createFakePlatform(opts: FakeOptions = {}): FakePlatform {
     db: createRepos(lazyExecutor(async () => openSqlJsDb(await sqlJs()))),
     win: createFakeWindow(opts.theme),
     dialog: createFakeDialog(),
+    shell: createFakeShell(),
+    notify: createFakeNotify(),
   };
 }

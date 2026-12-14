@@ -1,20 +1,21 @@
-import { buildArgs } from '../../core/args/build';
+import { buildArgs, tempDirOf } from '../../core/args/build';
 import { URL_PLACEHOLDER } from '../../core/args/display';
 import { BUILTIN_PRESETS, DEFAULT_PRESET_ID } from '../../core/args/presets';
 import type { Job, Paths, Preset, Segment } from '../../core/args/types';
 import { fromJson } from '../../core/meta';
 import type { Settled } from '../../core/runner/pool';
 import { planStages } from '../../core/stage';
-import { createTask, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
+import { createTask, isRestorable, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
 import { judge, needsVerify, parseProbe, probeArgs, repairArgs, repairTmp } from '../../core/verify';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
-import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, sanitizeName, urlHash8, urlKey } from '../../core/urls';
-import type { SourceQuery } from '../../platform/sql/repos';
+import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, sanitizeName, tempKey, urlHash8, urlKey } from '../../core/urls';
+import type { QueueRow, SourceQuery } from '../../platform/sql/repos';
 import type { Settings } from '../../core/settings';
 import type { PastDownload } from '../../shared/history';
 import type { AppPaths } from '../../shared/paths';
 import { runEffects } from '../effects';
-import { errText, type Slice } from '../types';
+import { createQueuePersist } from '../persist';
+import { type AppState, errText, type Slice } from '../types';
 
 export const DUPLICATE_TOAST = '这个链接已经在队列里了';
 export const CANCELLED_TOAST = '已取消，相关进程已全部结束';
@@ -44,6 +45,9 @@ export interface QueueSlice {
   /** Runs a failed task again with the same args, so yt-dlp resumes its .part file. */
   retryTask(id: string): void;
   clearFinished(): void;
+  /** On a done task: open its file with the default app, or show it in Explorer. */
+  openFile(id: string): void;
+  revealFile(id: string): void;
   /** Direct links waiting for a name, in paste order; the name window shows the first. */
   naming: string[];
   /** Tasks whose source history already has, in the order found; the window shows the first (round6 D1). */
@@ -73,6 +77,10 @@ export interface QueueSlice {
   closeRelink(): void;
   /** Resumes a failed task with a new link and/or headers, keeping its -o. Returns why it refused, or null. */
   replaceUrl(id: string, url: string, headers: string[]): string | null;
+  /** Once per start, after deps are ready: reads back the unfinished tasks and resumes them. Resolves how many came back. */
+  restoreQueue(): Promise<number>;
+  /** Before the window closes: writes the queue, then ignores the exits of the processes being killed. */
+  prepareClose(): Promise<void>;
 }
 
 export const prefetchId = (id: string) => `${id}:prefetch`;
@@ -107,27 +115,67 @@ function jobCtxFor(url: string, settings: Settings, paths: AppPaths): { ctx: Job
   };
   const direct = isDirectUrl(url);
   // A direct link is held until named; the hash keeps it apart from every other master.m3u8 meanwhile.
-  const job: SingleJob = { kind: 'single', url, skipMissing: autoSkip, ...(direct ? { output: { hash: urlHash8(url) } } : {}) };
+  const job: SingleJob = { kind: 'single', url, skipMissing: autoSkip, temp: tempKey(url), ...(direct ? { output: { hash: urlHash8(url) } } : {}) };
   return { ctx: { job, preset, paths: argPaths, pickFirst, autoSkip }, kind, direct };
 }
 
 const segmentsOf = (c: JobCtx) => buildArgs(c.job, c.preset, c.paths);
 
 const PLACEHOLDER_URL = 'https://example.invalid/';
+export const TEMP_KEY_PLACEHOLDER = '<链接的 hash>';
 
 /** The queue's "命令" sheet: the first link in the URL box, or `<url>` when there is none. Null before boot. */
 export function previewSegments(a: { paths: AppPaths | null; settings: Settings; draftUrl: string }): Segment[] | null {
   if (!a.paths) return null;
   const url = extractUrls(a.draftUrl).urls[0];
   const segments = segmentsOf(jobCtxFor(url ?? PLACEHOLDER_URL, a.settings, a.paths).ctx);
-  return url ? segments : segments.map((s) => (s.tag === 'url' ? { ...s, args: [URL_PLACEHOLDER] } : s));
+  if (url) return segments;
+  // The temp folder is named after the link, so without one its name is a placeholder too.
+  const noKey = (a: string) => (a.startsWith('temp:') ? a.replace(/[0-9a-f]{8}$/, TEMP_KEY_PLACEHOLDER) : a);
+  return segments.map((s) => (s.tag === 'url' ? { ...s, args: [URL_PLACEHOLDER] } : { ...s, args: s.args.map(noKey) }));
 }
 
-export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools, progress }) => {
+export const RESTORED_TOAST = (n: number) => `接着下载上次没完成的 ${n} 个任务`;
+
+export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, pools, progress }) => {
   let seq = 0;
+  // Every change to tasks or order goes through here, so the copy on disk follows (architecture.md §3.2).
+  const set = (p: Partial<AppState>) => {
+    rawSet(p);
+    persist.schedule();
+  };
+  let closing = false;
+  let restored = false;
   /** Task ids whose prefetch is still in the prefetch pool, queued or running. */
   const prefetchLive = new Set<string>();
   const jobs = new Map<string, JobCtx>();
+
+  const snapshot = (): QueueRow[] => {
+    const { tasks, order } = get();
+    return order.flatMap((id, pos) => {
+      const t = tasks[id];
+      const c = jobs.get(id);
+      return t && c && isRestorable(t) ? [{ id, pos, taskJson: JSON.stringify(t), jobJson: JSON.stringify(c) }] : [];
+    });
+  };
+  let persistError = '';
+  const persist = createQueuePersist(platform.db.queue, snapshot, (e) => {
+    // One toast per distinct error: a broken disk would otherwise toast on every change.
+    if (errText(e) === persistError) return;
+    persistError = errText(e);
+    get().showToast(`队列没能保存，重启后可能接不上：${persistError}`);
+  });
+
+  /** What a restored task waits on: the pool, the name or seen window, a format pick, or the user's gap decision. */
+  const resume = (t: Task, c: JobCtx) => {
+    const segments = segmentsOf(c);
+    const planArgs = planArgsOf(segments);
+    if (t.status === 'awaiting-gap') return;
+    enqueueDownload(t.id, segments, planArgs, t.status !== 'queued');
+    if (t.status === 'awaiting-name') set({ naming: [...get().naming, t.id] });
+    if (t.status === 'awaiting-dup') set({ seenQueue: [...get().seenQueue, t.id] });
+    if (t.status === 'awaiting-format') enqueuePrefetch(t.id, t.url, c.preset, c.paths, planArgs, true);
+  };
   /** Every change to the pool's args goes through here, so the card's command sheet shows the same array. */
   const plan = (id: string, segments: Segment[]) => {
     pools.download.update(id, segments);
@@ -136,7 +184,8 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
 
   const dispatch = (id: string, ev: TaskEvent): void => {
     const t = get().tasks[id];
-    if (!t) return;
+    // Closing kills every process; those exits must not cancel tasks or delete their temp folders.
+    if (!t || closing) return;
     const next = reduceTask(t, ev);
     if (next === t) return;
     set({ tasks: { ...get().tasks, [id]: next } });
@@ -144,18 +193,21 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     // A failure with a recovery plan is not final, so it skips history (components.md §5.1).
     const plan = next.status === 'failed' && t.status !== 'failed' ? retryPlan(next) : null;
     if (plan) applyPlan(id, plan);
-    else runEffects(t, next, { platform, toast: (s) => get().showToast(s) });
+    else runEffects(t, next, { platform, toast: (s) => get().showToast(s), notifyOnDone: () => get().settings.notifyOnDone });
     if (next.status === 'cancelled' && t.status !== 'cancelled') finishCancel(id);
-    if (next.skipMode && leavesForGood(t, next)) dropFragments(next);
+    if (leavesForGood(t, next)) dropTemp(id);
   };
 
-  /** Kept fragments are only worth keeping while a refill is still possible. */
+  /** A failed task keeps its temp folder, so 重试 resumes the .part; one past refilling has nothing left to resume. */
   const leavesForGood = (prev: Task, next: Task) =>
     (next.status === 'done' && prev.status !== 'done') || (next.status === 'failed' && prev.status === 'awaiting-gap');
-  const dropFragments = (t: Task) => {
-    const file = t.files[t.files.length - 1];
-    if (!file) return;
-    platform.files.removeFragments(file).catch((e) => get().showToast(`没能删掉留下的片段：${errText(e)}`));
+  const tempOf = (id: string): string | null => {
+    const c = jobs.get(id);
+    return c?.job.temp ? tempDirOf(c.paths.outputDir, c.job.temp) : null;
+  };
+  const dropTemp = (id: string) => {
+    const dir = tempOf(id);
+    if (dir) platform.files.removeTemp(dir).catch((e) => get().showToast(`没能删掉下载的中间文件：${errText(e)}`));
   };
 
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -249,10 +301,17 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     }
   }
 
+  const doneFile = (id: string): string | null => {
+    const t = get().tasks[id];
+    return t?.status === 'done' ? (t.files[t.files.length - 1] ?? null) : null;
+  };
+
   /** The toast promises every process has ended, so it waits for the prefetch too. */
   const finishCancel = (id: string): void => {
     if (get().tasks[id]?.status !== 'cancelled' || prefetchLive.has(id)) return;
     const { [id]: _gone, ...tasks } = get().tasks;
+    // Every process has ended, so nothing still writes there.
+    dropTemp(id);
     jobs.delete(id);
     set({ tasks, order: get().order.filter((x) => x !== id) });
     if (!quiet.delete(id)) get().showToast(CANCELLED_TOAST);
@@ -339,6 +398,9 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
   };
 
   const enqueueDownload = (id: string, segments: Segment[], planArgs: string[], held: boolean) => {
+    // Not awaited: yt-dlp creates the folder itself, and hiding its parent works before or after.
+    const temp = tempOf(id);
+    if (temp) platform.files.prepareTemp(temp).catch(() => {});
     pools.download.enqueue({
       id,
       segments,
@@ -373,6 +435,50 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     order: [],
     draftUrl: '',
     naming: [],
+
+    async restoreQueue() {
+      if (restored) return 0;
+      restored = true;
+      let rows: QueueRow[];
+      try {
+        rows = await platform.db.queue.list();
+      } catch (e) {
+        get().showToast(`没能读取上次的队列：${errText(e)}`);
+        return 0;
+      }
+      let n = 0;
+      for (const r of rows) {
+        let t: Task;
+        let c: JobCtx;
+        try {
+          t = JSON.parse(r.taskJson);
+          c = JSON.parse(r.jobJson);
+          segmentsOf(c);
+        } catch {
+          continue;
+        }
+        if (typeof t?.url !== 'string' || !isRestorable(t) || findDuplicate(t.url, Object.values(get().tasks))) continue;
+        // A fresh id: a paste may already have taken the old one while the rows were being read.
+        const back = { ...reduceTask(t, { type: 'restore' }), id: `t${++seq}` };
+        jobs.set(back.id, c);
+        set({ tasks: { ...get().tasks, [back.id]: back }, order: [...get().order, back.id] });
+        resume(back, c);
+        n++;
+      }
+      // Rows that did not come back are removed by the first write.
+      persist.arm();
+      if (n > 0) get().showToast(RESTORED_TOAST(n));
+      return n;
+    },
+
+    async prepareClose() {
+      // Paused first: killing a running task frees a slot, and the next one must not start.
+      pools.download.pause();
+      pools.prefetch.pause();
+      await persist.flush();
+      persist.disarm();
+      closing = true;
+    },
 
     nameTask(id, raw) {
       const t = get().tasks[id];
@@ -433,9 +539,10 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
     async fillGaps(id) {
       const t = get().tasks[id];
       const file = t?.files[t.files.length - 1];
-      if (t?.status !== 'awaiting-gap' || !file) return;
+      const temp = tempOf(id);
+      if (t?.status !== 'awaiting-gap' || !file || !temp) return;
       try {
-        await platform.files.discardGapOutput(file);
+        await platform.files.discardGapOutput(file, temp);
       } catch (e) {
         get().showToast(`没法只补缺的片段：${errText(e)}`);
         return;
@@ -485,6 +592,16 @@ export const createQueueSlice: Slice<QueueSlice> = (set, get, { platform, pools,
       const { segments } = t;
       dispatch(id, { type: 'requeue' });
       enqueueDownload(id, segments, planArgsOf(segments), false);
+    },
+
+    openFile(id) {
+      const file = doneFile(id);
+      if (file) platform.shell.openPath(file).catch((e) => get().showToast(`没能打开文件：${errText(e)}`));
+    },
+
+    revealFile(id) {
+      const file = doneFile(id);
+      if (file) platform.shell.revealInFolder(file).catch((e) => get().showToast(`没能打开文件所在的文件夹：${errText(e)}`));
     },
 
     clearFinished() {

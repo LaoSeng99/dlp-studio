@@ -118,12 +118,12 @@ function DeniedActs({ id }: { id: string }) {
   );
 }
 
-/** mock I2 "不完整": open it anyway (wired in step 8) or start over. */
+/** mock I2 "不完整": open it anyway or start over. */
 function IncompleteActs({ id }: { id: string }) {
-  const { redownload } = useActions();
+  const { redownload, openFile } = useActions();
   return (
     <div className={s.acts}>
-      <Button disabled>
+      <Button onClick={() => openFile(id)}>
         <Icon name="play" />
         打开
       </Button>
@@ -349,7 +349,7 @@ function Timeline({ t }: { t: Task }) {
 }
 
 function Foot({ t }: { t: Task }) {
-  const { cancel, retryTask } = useActions();
+  const { cancel, retryTask, openFile, revealFile } = useActions();
   const x = (
     <button type="button" className={s.cb} aria-label="取消" title="取消" onClick={() => cancel(t.id)}>
       <Icon name="x" />
@@ -415,14 +415,13 @@ function Foot({ t }: { t: Task }) {
           </>
         );
       }
-      // Wired in step 8, when the platform gets a shell API.
       return (
         <>
-          <Button disabled>
+          <Button onClick={() => openFile(t.id)}>
             <Icon name="play" />
             打开
           </Button>
-          <Button variant="soft" disabled>
+          <Button variant="soft" onClick={() => revealFile(t.id)}>
             <Icon name="folder" />
             位置
           </Button>

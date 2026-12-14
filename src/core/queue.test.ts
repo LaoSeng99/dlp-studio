@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardSubtitle, nodeLabel, pillsOf, presetFromPill, queuePosition, queueSections } from './queue';
+import { badgeCount, cardSubtitle, nodeLabel, pillsOf, presetFromPill, queuePosition, queueSections } from './queue';
 import { planStages } from './stage';
 import { createTask, type Task, type TaskStatus } from './task';
 
@@ -19,6 +19,13 @@ describe('queueSections', () => {
 
   it('skips ids missing from tasks', () => {
     expect(queueSections({}, ['x'])).toEqual({ active: [], finished: [] });
+  });
+});
+
+describe('badgeCount', () => {
+  it('counts tasks on their way, not ones waiting for an answer, finished, or off screen', () => {
+    const tasks = byId(make('a', 'running'), make('b', 'queued'), make('c', 'waiting-retry'), make('d', 'awaiting-dup'), make('e', 'awaiting-gap'), make('f', 'done'), make('g', 'cancelled'), make('h', 'queued'));
+    expect(badgeCount(tasks, ['a', 'b', 'c', 'd', 'e', 'f', 'g'])).toBe(3);
   });
 });
 

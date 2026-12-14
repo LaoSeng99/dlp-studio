@@ -10,10 +10,13 @@ export interface FileFacts {
 
 export interface FakeFiles extends FilesApi {
   facts: Map<string, FileFacts>;
-  /** Finished files with kept fragments (`--keep-fragments`), and the URL that wrote them. */
+  /** Finished files with kept fragments (`--keep-fragments`), as `<temp folder>|<url that wrote them>`. */
   kept: Map<string, string>;
   /** URLs whose gap output was discarded; a `heal` URL then downloads without gaps. */
   refilled: Set<string>;
+  /** Task temp folders that exist; a kept-fragment file's temp must be among them. */
+  temps: Set<string>;
+  tempLog: { op: 'prepare' | 'remove'; dir: string }[];
 }
 
 const CONTAINER: Record<string, string> = { mp4: 'mov,mp4,m4a,3gp,3g2,mj2', m4a: 'mov,mp4,m4a,3gp,3g2,mj2', mov: 'mov,mp4,m4a,3gp,3g2,mj2', mkv: 'matroska,webm', webm: 'matroska,webm', ts: 'mpegts' };
@@ -32,24 +35,34 @@ export function createFakeFiles(): FakeFiles {
   const facts = new Map<string, FileFacts>();
   const kept = new Map<string, string>();
   const refilled = new Set<string>();
+  const temps = new Set<string>();
+  const tempLog: FakeFiles['tempLog'] = [];
   return {
     facts,
     kept,
     refilled,
+    temps,
+    tempLog,
+    async prepareTemp(dir) {
+      temps.add(dir);
+      tempLog.push({ op: 'prepare', dir });
+    },
+    async removeTemp(dir) {
+      temps.delete(dir);
+      tempLog.push({ op: 'remove', dir });
+      for (const [file, url] of kept) if (url.startsWith(`${dir}|`)) kept.delete(file);
+    },
     async replace(tmp, target) {
       const f = facts.get(tmp);
       if (!f || !facts.has(target)) throw `replace ${target}: both files must exist`;
       facts.set(target, f);
       facts.delete(tmp);
     },
-    async discardGapOutput(file) {
-      const url = kept.get(file);
-      if (url === undefined) throw `no kept fragments beside ${file}`;
+    async discardGapOutput(file, temp) {
+      const entry = kept.get(file);
+      if (entry === undefined || !entry.startsWith(`${temp}|`)) throw `no kept fragments in ${temp}`;
       facts.delete(file);
-      refilled.add(url);
-    },
-    async removeFragments(file) {
-      return kept.delete(file) ? 1 : 0;
+      refilled.add(entry.slice(temp.length + 1));
     },
   };
 }

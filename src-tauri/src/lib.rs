@@ -20,6 +20,12 @@ fn migrations() -> Vec<tauri_plugin_sql::Migration> {
             sql: include_str!("../migrations/002_history_url_key.sql"),
             kind: tauri_plugin_sql::MigrationKind::Up,
         },
+        tauri_plugin_sql::Migration {
+            version: 3,
+            description: "queue",
+            sql: include_str!("../migrations/003_queue.sql"),
+            kind: tauri_plugin_sql::MigrationKind::Up,
+        },
     ]
 }
 
@@ -58,6 +64,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_sql::Builder::default()
                 .add_migrations(&paths.db_url, migrations())
@@ -86,7 +93,8 @@ pub fn run() {
             runner::stop_job,
             files::replace_file,
             files::discard_gap_output,
-            files::remove_fragments,
+            files::prepare_temp,
+            files::remove_temp,
             deps::deps_status,
             deps::deps_install,
             deps::deps_latest,

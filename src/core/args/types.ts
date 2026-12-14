@@ -54,6 +54,8 @@ export type Job =
       headers?: string[];
       /** Only live recordings get --hls-use-mpegts; on VOD it would skip FixupM3u8 (disguised-hls.md). */
       live?: boolean;
+      /** 8 hex naming the task's `-P temp:` folder, so the output folder shows only finished files. */
+      temp?: string;
     }
   | { kind: 'list'; url: string; listId: string; redownload: boolean }
   /** anyFormat: skip the preset's `-f`, so the picker still gets formats when the preset's would fail. */

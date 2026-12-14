@@ -43,15 +43,22 @@ export function urlKey(u: string): string | null {
 }
 
 /** FNV-1a over host and path, query left out, so a re-signed link of the same file keeps its name. */
-export function urlHash8(u: string): string {
-  const x = new URL(u.trim());
+const fnv8 = (s: string): string => {
   let h = 0x811c9dc5;
-  for (const c of x.hostname + x.pathname) {
+  for (const c of s) {
     h ^= c.codePointAt(0)!;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   return h.toString(16).padStart(8, '0');
+};
+
+export function urlHash8(u: string): string {
+  const x = new URL(u.trim());
+  return fnv8(x.hostname + x.pathname);
 }
+
+/** Names a task's temp folder. The whole normalized link, query included: two links that may run side by side never share one. */
+export const tempKey = (u: string): string => fnv8(normalizeUrl(u) ?? u.trim());
 
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 

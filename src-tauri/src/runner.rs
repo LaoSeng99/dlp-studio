@@ -212,9 +212,17 @@ pub fn cancel_job(runner: State<'_, Runner>, id: String) -> bool {
     handle.is_some_and(|h| h.cancel())
 }
 
+/// Resolves once the killed jobs have exited (at most 5 s): after a webview reload the restored queue reuses their ids.
 #[tauri::command]
-pub fn cancel_all(runner: State<'_, Runner>) -> usize {
-    runner.cancel_all()
+pub async fn cancel_all(runner: State<'_, Runner>) -> Result<usize, String> {
+    let n = runner.cancel_all();
+    for _ in 0..100 {
+        if runner.jobs.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    Ok(n)
 }
 
 /// Live "stop and save": Ctrl+C from a short-lived copy of this exe, so yt-dlp finishes normally (see ctrlc.rs).

@@ -1,6 +1,7 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flatten } from '../core/args/build';
+import { tempKey } from '../core/urls';
 import { createFakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
 import { CANCELLED_TOAST, DUPLICATE_TOAST, NO_URL_TOAST, prefetchId, previewSegments } from './slices/queue';
@@ -71,6 +72,38 @@ describe('queue slice', () => {
       error: null,
     });
     await expect(insert.mock.results[0].value).resolves.toBe(1);
+  });
+
+  it('a done task notifies once and opens or reveals its file; a running one does neither', async () => {
+    const { platform, s, only } = await setup();
+    s().addFromText('https://example.com/v/ok');
+    await settle();
+    s().openFile(only().id);
+    expect(platform.shell.calls).toEqual([]);
+    await vi.runAllTimersAsync();
+    expect(platform.notify.sent).toEqual([{ title: '下载完成', body: 'Sample Clip' }]);
+    s().openFile(only().id);
+    s().revealFile(only().id);
+    const file = 'C:\\Users\\fake\\Videos\\Sample Clip.mp4';
+    expect(platform.shell.calls).toEqual([{ op: 'open', path: file }, { op: 'reveal', path: file }]);
+  });
+
+  it('notifyOnDone off: no notification', async () => {
+    const { platform, s } = await setup();
+    s().updateSettings({ notifyOnDone: false });
+    s().addFromText('https://example.com/v/ok');
+    await vi.runAllTimersAsync();
+    expect(platform.notify.sent).toEqual([]);
+  });
+
+  it('a file that cannot be opened toasts the reason', async () => {
+    const { platform, s, only, toasts } = await setup();
+    s().addFromText('https://example.com/v/ok');
+    await vi.runAllTimersAsync();
+    vi.spyOn(platform.shell, 'openPath').mockRejectedValue('file not found');
+    s().openFile(only().id);
+    await settle();
+    expect(toasts).toContain('没能打开文件：file not found');
   });
 
   it('meta-fail: the prefetch fails, the download still finishes with metadata from DLPMETA', async () => {
@@ -159,7 +192,39 @@ describe('queue slice', () => {
     s().setDraft('');
     const blank = previewSegments(s())!;
     expect(blank.find((x) => x.tag === 'url')?.args).toEqual(['<url>']);
-    expect(blank.filter((x) => x.tag !== 'url')).toEqual(preview.filter((x) => x.tag !== 'url'));
+    const temp = (segs: typeof blank) => segs.flatMap((x) => x.args).find((a) => a.startsWith('temp:'));
+    expect(temp(preview)).toBe(`temp:C:\\Users\\fake\\Videos\\.dlp-studio\\${tempKey('https://example.com/v/ok')}`);
+    expect(temp(blank)).toBe('temp:C:\\Users\\fake\\Videos\\.dlp-studio\\<链接的 hash>');
+    const noTemp = (segs: typeof blank) => segs.filter((x) => x.tag !== 'url').map((x) => ({ ...x, args: x.args.filter((a) => !a.startsWith('temp:')) }));
+    expect(noTemp(blank)).toEqual(noTemp(preview));
+  });
+
+  it('intermediates live in a temp folder named after the link: prepared before the run, removed once done', async () => {
+    const { platform, s, only } = await setup();
+    s().addFromText('https://example.com/v/ok');
+    await settle();
+    const dir = `C:\\Users\\fake\\Videos\\.dlp-studio\\${tempKey('https://example.com/v/ok')}`;
+    expect(platform.files.tempLog).toEqual([{ op: 'prepare', dir }]);
+    await vi.runAllTimersAsync();
+    expect(only().status).toBe('done');
+    expect(platform.files.tempLog).toEqual([{ op: 'prepare', dir }, { op: 'remove', dir }]);
+  });
+
+  it('cancel removes the temp folder once the process has ended; a failed task keeps it for 重试', async () => {
+    const { platform, s, only } = await setup();
+    s().addFromText('https://example.com/v/slow');
+    await settle();
+    const id = only().id;
+    s().cancel(id);
+    expect(platform.files.tempLog.map((x) => x.op)).toEqual(['prepare']);
+    await vi.runAllTimersAsync();
+    expect(s().tasks[id]).toBeUndefined();
+    expect(platform.files.tempLog.map((x) => x.op)).toEqual(['prepare', 'remove']);
+
+    s().addFromText('https://example.com/v/removed');
+    await vi.runAllTimersAsync();
+    expect(Object.values(s().tasks)[0].status).toBe('failed');
+    expect(platform.files.tempLog.map((x) => x.op)).toEqual(['prepare', 'remove', 'prepare']);
   });
 
   it('a direct link shows its hash name first, then the typed name', async () => {

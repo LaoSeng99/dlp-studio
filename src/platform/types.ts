@@ -16,15 +16,30 @@ export interface Platform {
   win: WindowApi;
   dialog: DialogApi;
   files: FilesApi;
+  shell: ShellApi;
+  notify: NotifyApi;
+}
+
+export interface ShellApi {
+  /** Opens the file with its default app. */
+  openPath(path: string): Promise<void>;
+  /** Opens Explorer on the file's folder with the file selected. */
+  revealInFolder(path: string): Promise<void>;
+}
+
+export interface NotifyApi {
+  notify(title: string, body: string): Promise<void>;
 }
 
 export interface FilesApi {
   /** Moves `<target>.dlp-repair.tmp` over `target`; Rust refuses any other pair. */
   replace(tmp: string, target: string): Promise<void>;
-  /** Deletes a finished file with gaps so a rerun rebuilds it from its kept fragments; Rust refuses when none are left. */
-  discardGapOutput(file: string): Promise<void>;
-  /** Deletes the `.part-Frag` files kept beside a finished file; resolves how many went. */
-  removeFragments(file: string): Promise<number>;
+  /** Deletes a finished file with gaps so a rerun rebuilds it from the fragments kept in `temp`; Rust refuses when none are left. */
+  discardGapOutput(file: string, temp: string): Promise<void>;
+  /** Creates a task's `-P temp:` folder and hides its `.dlp-studio` parent. */
+  prepareTemp(dir: string): Promise<void>;
+  /** Deletes a task's temp folder and everything yt-dlp left in it. */
+  removeTemp(dir: string): Promise<void>;
 }
 
 export interface DialogApi {

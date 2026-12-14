@@ -505,7 +505,151 @@ async function cmd(page) {
   }
 }
 
-const COMMANDS = { setup, update, pick, paste, m3u8, cmd, shot: (page) => shot(page, process.argv[3] || 'shot') };
+/** Separate video and audio renditions, so the preset's bv+ba downloads two streams and merges them. */
+function makeSplitHls(dir, sec) {
+  fs.mkdirSync(dir, { recursive: true });
+  execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', `testsrc2=size=640x360:rate=25:duration=${sec}`, '-f', 'lavfi', '-i', `sine=frequency=440:duration=${sec}`,
+    '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-g', '25', '-c:a', 'aac', '-shortest',
+    '-f', 'hls', '-hls_time', '1', '-hls_playlist_type', 'vod', '-master_pl_name', 'master.m3u8',
+    '-var_stream_map', 'v:0,agroup:aud a:0,agroup:aud,default:yes', '-hls_segment_filename', path.join(dir, 's%v_%03d.ts'), path.join(dir, 's%v.m3u8')]);
+}
+
+/** Static HLS where every segment waits `delay.ms`, so a download can be caught half way. Logs segment paths in `hits`. */
+function serveSlowHls(root, delay, hits) {
+  const http = require('http');
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const file = path.join(root, decodeURIComponent(u.pathname));
+    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end();
+    if (file.endsWith('.ts')) hits.push(u.pathname);
+    setTimeout(() => {
+      res.writeHead(200, { 'Content-Type': file.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp2t', 'Cache-Control': 'no-store' });
+      fs.createReadStream(file).pipe(res);
+    }, file.endsWith('.ts') ? delay.ms : 0);
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+/** Lists a folder with hidden entries marked, recursing into `.dlp-studio`. */
+const listing = (dir) => pwsh(`Get-ChildItem -Force -Recurse -LiteralPath '${dir}' | ForEach-Object { $_.FullName.Substring(${dir.length + 1}) + $(if ($_.Attributes -band [IO.FileAttributes]::Hidden) { ' (hidden)' } else { '' }) }`).trim().split(/\r?\n/).filter(Boolean);
+
+/** Step 8 and the queue across a reload: hidden temp folder, resume after reload, cancel cleanup, open, reveal, nav badge. */
+async function persist(page) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-persist-'));
+  const www = path.join(tmp, 'www');
+  const outDir = path.join(tmp, 'out');
+  fs.mkdirSync(outDir, { recursive: true });
+  makeSplitHls(path.join(www, 'split'), 30);
+  makeHls(path.join(www, 'cancel'), 'smptebars', 20, 1);
+  const delay = { ms: 250 };
+  const hits = [];
+  const server = await serveSlowHls(www, delay, hits);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const nameDialog = page.getByRole('dialog', { name: '给这个文件起个名字' });
+  const byUrl = (u) => st((s, x) => Object.values(s.tasks).find((t) => t.url === x) ?? null, u);
+  const until = async (u, pred, ms = 120000) => {
+    const end = Date.now() + ms;
+    let last = '';
+    while (Date.now() < end) {
+      const t = await byUrl(u).catch(() => null);
+      const now = `${t?.id}/${t?.status}/${t?.stage?.kind ?? '-'}`;
+      if (now !== last) { log(`  ${now}`); last = now; }
+      if (t && pred(t)) return t;
+      await page.waitForTimeout(150);
+    }
+    throw new Error(`timeout on ${u}: ${last}`);
+  };
+  const badge = async () => {
+    const b = page.locator('nav').getByLabel(/个任务进行中/);
+    return (await b.count()) ? b.innerText() : '(none)';
+  };
+  const original = await st((s) => [s.settings.videoDir, s.settings.queuePresetId]);
+  const report = {};
+  try {
+    // ffmpeg's master playlist has no CODECS, so video-compat's avc1 filter would find nothing.
+    await st((s, d) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: d, queuePresetId: 'video-best' }); }, outDir);
+
+    const want = (k) => !process.argv[3] || process.argv[3].split(',').includes(k);
+    if (want('split')) {
+    log('1. split streams: hidden temp while running, reload half way, resume');
+    const url = `${base}/split/master.m3u8`;
+    await st((s, u) => s.addFromText(u), url);
+    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await until(url, (t) => t.status === 'running' && t.stage?.kind === 'download');
+    for (let i = 0; i < 100 && hits.filter((h) => h.includes('/split/')).length < 12; i++) await page.waitForTimeout(200);
+    report.badgeWhileRunning = await badge();
+    report.whileRunning = listing(outDir);
+    log('  out dir while running:', report.whileRunning.join(' | '));
+    await shot(page, 'persist-running');
+    const before = hits.filter((h) => h.includes('/split/')).length;
+    log('  segments fetched before reload:', before);
+    await page.reload();
+    await page.waitForFunction(() => window.__dlp?.store?.app.getState().boot === 'ready', null, { timeout: 60000 });
+    await page.waitForTimeout(1500);
+    report.toastAfterReload = await st((s) => s.toast?.text ?? null);
+    log('  toast after reload:', report.toastAfterReload);
+    await shot(page, 'persist-restored');
+    const from = hits.length;
+    const done = await until(url, (t) => t.status === 'done' || t.status === 'failed', 180000);
+    const after = hits.slice(from).filter((h) => h.includes('/split/'));
+    const total = fs.readdirSync(path.join(www, 'split')).filter((f) => f.endsWith('.ts')).length;
+    const file = done.files[done.files.length - 1];
+    report.split = { status: done.status, error: done.error?.message ?? null, segmentsTotal: total, fetchedBeforeReload: before, fetchedAfterReload: after.length,
+      file: file && path.basename(file), probe: file && fs.existsSync(file) ? probe(file) : null, streams: file ? pwsh(`& '${FFPROBE}' -v error -show_entries stream=codec_type -of csv=p=0 '${file}'`).trim().split(/\r?\n/).join(',') : null };
+    log('RESULT split', JSON.stringify(report.split));
+    for (let i = 0; i < 20 && listing(outDir).some((x) => x.startsWith('.dlp-studio')); i++) await page.waitForTimeout(250);
+    report.afterDone = listing(outDir);
+    log('  out dir after done:', report.afterDone.join(' | '));
+    report.badgeAfterDone = await badge();
+
+    log('2. open and reveal');
+    const procsBefore = new Set(pwsh('(Get-Process | Where-Object MainWindowHandle -ne 0).Id -join ","').trim().split(','));
+    const card = page.locator(`article[data-id="${done.id}"]`);
+    await card.getByRole('button', { name: '打开' }).click();
+    await card.getByRole('button', { name: '位置' }).click();
+    await page.waitForTimeout(3000);
+    report.openToast = await st((s) => s.toast?.text ?? null);
+    const opened = pwsh('Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "$($_.Id)|$($_.ProcessName)|$($_.MainWindowTitle)" }').trim().split(/\r?\n/)
+      .filter((l) => !procsBefore.has(l.split('|')[0]));
+    report.newWindows = opened;
+    log('  new windows:', opened.join(' ; ') || '(none)', '| toast:', report.openToast);
+    const explorer = pwsh(`(New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationURL -and ([uri]$_.LocationURL).LocalPath -eq '${outDir}' } | ForEach-Object { $_.Quit(); 'closed explorer' }`).trim();
+    log('  ', explorer || 'no explorer window on the out dir');
+    for (const l of opened) {
+      const [id, name] = l.split('|');
+      if (name !== 'explorer') pwsh(`Stop-Process -Id ${id} -ErrorAction SilentlyContinue; exit 0`);
+    }
+
+    }
+    if (want('cancel')) {
+    log('3. cancel removes the temp folder');
+    delay.ms = 1000;
+    const curl = `${base}/cancel/master.m3u8`;
+    await st((s, u) => s.addFromText(u), curl);
+    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    const c = await until(curl, (t) => t.status === 'running' && t.stage?.kind === 'download');
+    await page.waitForTimeout(3000);
+    report.cancelBefore = listing(outDir);
+    report.badgeBeforeCancel = await badge();
+    await st((s, id) => s.cancel(id), c.id);
+    for (let i = 0; i < 40 && listing(outDir).some((x) => x.startsWith('.dlp-studio')); i++) await page.waitForTimeout(250);
+    report.cancelAfter = listing(outDir);
+    report.cancelToast = await st((s) => s.toast?.text ?? null);
+    report.badgeAfterCancel = await badge();
+    log('  toast:', report.cancelToast, '| badge before/after:', report.badgeBeforeCancel, report.badgeAfterCancel);
+    log('  before cancel:', report.cancelBefore.join(' | '));
+    log('  after cancel:', report.cancelAfter.join(' | '));
+    }
+  } finally {
+    await st((s, d) => { s.clearFinished(); return s.updateSettings({ videoDir: d[0], queuePresetId: d[1] }); }, original);
+    server.close();
+    log('restored videoDir and preset; files left in', tmp);
+  }
+  fs.writeFileSync(path.join(OUT, 'persist-report.json'), JSON.stringify({ outDir, ...report }, null, 2));
+}
+
+const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];

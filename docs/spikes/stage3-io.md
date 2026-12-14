@@ -38,6 +38,19 @@ yt-dlp 2026.12.12（onedir），ffmpeg N-129923。素材全部用 ffmpeg `testsr
 - runner 的 `read_lines` 把单独的 CR 也当作行结束，CRLF 只算一次。
 - 直播「停止并保存」用 D 的做法。发送方必须先忽略 Ctrl+C，否则会被自己发的信号杀掉。因为 G，发送放在另一个短命进程里做（`dlp-studio.exe --send-ctrl-c <pid>`），App 主进程的控制台状态始终不变。
 
+## -P temp（2026-12-14，yt-dlp 2026.12.12）
+
+本地 ffmpeg 生成的 HLS，参数 `-P <home> -P temp:<home>\.dlp-studio\<key> -o '%(title)s.%(ext)s'`。`-o` 必须是相对路径，否则 `-P` 会被忽略（`--help`）。
+
+| # | 做法 | 结果 |
+| --- | --- | --- |
+| A | 跳过模式加 `--keep-fragments`，seg002 返回 404 | `.part-FragN` 留在 temp 目录，成品移到 home。`after_move:filepath` 打印的是 home 里的路径 |
+| B | 下到一半杀掉进程，再用同一份参数跑 | `.part` 和 `.ytdl` 在 temp 里，第二次续传成功。之后 temp 目录变成空目录留着，yt-dlp 不删 |
+| C | 视频和音频分开的两路流，下到一半杀掉 | 第二次跑时，已下完的 `.f793.mp4` 报 has already been downloaded，音频接着 `.part` 续传，在 temp 里合并后移到 home |
+| D | A 之后删掉成品，恢复 seg002，再跑一次 | 只请求了 seg002，成品时长完整（12.03 秒）。所以补片段在 temp 模式下照样能用 |
+
+由此产生的改动：单个下载都带 `-P temp:`，目录名是整条链接的 hash（`core/urls.ts` 的 `tempKey`）。完成时删掉 temp 目录，取消时也删，失败的任务留着给「重试」续传。补片段改成到 temp 里找片段（`files.rs` 的 `discard_gap_output`）。
+
 ## 没验证
 
 - 加了 `-N` 并发分片后的重试输出。

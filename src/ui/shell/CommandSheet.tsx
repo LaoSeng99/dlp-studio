@@ -152,9 +152,10 @@ function Code({ tool, segments, bin, flash = false }: { tool: ToolName; segments
   );
 }
 
-/** Indexes new since the args last changed. Not the URL: typing in the box would flash on every key. */
+/** Indexes new since the args last changed. Not the URL, nor the temp folder named after it: typing in the box would flash on every key. */
 function useFresh(segments: Segment[], on: boolean): Set<number> {
-  const flat = flatten(segments.map((x) => (x.tag === 'url' ? { ...x, args: x.args.map(() => '') } : x)));
+  const blank = (a: string) => (a.startsWith('temp:') ? 'temp:' : '');
+  const flat = flatten(segments.map((x) => (x.tag === 'url' ? { ...x, args: x.args.map(() => '') } : { ...x, args: x.args.map((a) => blank(a) || a) })));
   const sig = flat.join('\0');
   const [st, setSt] = useState({ sig, flat, fresh: new Set<number>() });
   if (on && st.sig !== sig) setSt({ sig, flat, fresh: freshTokens(st.flat, flat) });

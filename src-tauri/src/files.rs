@@ -40,13 +40,14 @@ fn is_fragment_of(name: &str, stem: &str) -> bool {
     }
 }
 
-fn fragments_of(file: &Path) -> Result<Vec<PathBuf>, String> {
+/// Kept fragments live in the task's `-P temp:` folder, not beside the finished file.
+fn fragments_of(file: &Path, temp: &Path) -> Result<Vec<PathBuf>, String> {
     if !file.is_absolute() {
         return Err("path must be absolute".into());
     }
+    check_temp(temp)?;
     let stem = file.file_stem().and_then(|s| s.to_str()).ok_or("file has no name")?;
-    let dir = file.parent().ok_or("file has no folder")?;
-    let entries = std::fs::read_dir(dir).map_err(|e| format!("read {}: {e}", dir.display()))?;
+    let Ok(entries) = std::fs::read_dir(temp) else { return Ok(vec![]) };
     Ok(entries
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
@@ -57,9 +58,9 @@ fn fragments_of(file: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// Deletes a finished file with gaps so a rerun rebuilds it from the kept fragments. Refused when none are left,
 /// because then the rerun would download everything and the user asked only for the missing pieces.
-pub fn discard_gap_output_inner(file: &Path) -> Result<(), String> {
-    if fragments_of(file)?.is_empty() {
-        return Err(format!("no kept fragments beside {}", file.display()));
+pub fn discard_gap_output_inner(file: &Path, temp: &Path) -> Result<(), String> {
+    if fragments_of(file, temp)?.is_empty() {
+        return Err(format!("no kept fragments in {}", temp.display()));
     }
     if !file.is_file() {
         return Err(format!("{} does not exist", file.display()));
@@ -67,23 +68,64 @@ pub fn discard_gap_output_inner(file: &Path) -> Result<(), String> {
     std::fs::remove_file(file).map_err(|e| format!("delete {}: {e}", file.display()))
 }
 
-pub fn remove_fragments_inner(file: &Path) -> Result<u32, String> {
-    let mut n = 0;
-    for f in fragments_of(file)? {
-        std::fs::remove_file(&f).map_err(|e| format!("delete {}: {e}", f.display()))?;
-        n += 1;
+#[tauri::command]
+pub fn discard_gap_output(file: String, temp: String) -> Result<(), String> {
+    discard_gap_output_inner(Path::new(&file), Path::new(&temp))
+}
+
+pub const TEMP_PARENT: &str = ".dlp-studio";
+
+/// A task's temp folder is `<output dir>\.dlp-studio\<8 hex>`; anything else is refused, so these commands cannot touch other folders.
+fn check_temp(dir: &Path) -> Result<&Path, String> {
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let parent = dir.parent().filter(|p| p.file_name().and_then(|n| n.to_str()) == Some(TEMP_PARENT));
+    match parent {
+        Some(p) if dir.is_absolute() && name.len() == 8 && name.bytes().all(|b| b.is_ascii_hexdigit()) => Ok(p),
+        _ => Err(format!("not a task temp folder: {}", dir.display())),
     }
-    Ok(n)
+}
+
+fn set_hidden(dir: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, INVALID_FILE_ATTRIBUTES};
+    let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: `wide` is a NUL-terminated UTF-16 path that outlives both calls.
+    unsafe {
+        let attrs = GetFileAttributesW(wide.as_ptr());
+        if attrs == INVALID_FILE_ATTRIBUTES || SetFileAttributesW(wide.as_ptr(), attrs | FILE_ATTRIBUTE_HIDDEN) == 0 {
+            return Err(format!("hide {}: {}", dir.display(), std::io::Error::last_os_error()));
+        }
+    }
+    Ok(())
+}
+
+/// Creates the task's temp folder and hides `.dlp-studio`, so the output folder shows only finished files.
+pub fn prepare_temp_inner(dir: &Path) -> Result<(), String> {
+    let parent = check_temp(dir)?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+    set_hidden(parent)
+}
+
+/// Deletes the task's temp folder with whatever yt-dlp left in it, then `.dlp-studio` once it is empty.
+pub fn remove_temp_inner(dir: &Path) -> Result<(), String> {
+    let parent = check_temp(dir)?;
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("delete {}: {e}", dir.display())),
+        _ => {}
+    }
+    // Fails while another task's folder is still in there, which is what we want.
+    let _ = std::fs::remove_dir(parent);
+    Ok(())
 }
 
 #[tauri::command]
-pub fn discard_gap_output(file: String) -> Result<(), String> {
-    discard_gap_output_inner(Path::new(&file))
+pub fn prepare_temp(dir: String) -> Result<(), String> {
+    prepare_temp_inner(Path::new(&dir))
 }
 
 #[tauri::command]
-pub fn remove_fragments(file: String) -> Result<u32, String> {
-    remove_fragments_inner(Path::new(&file))
+pub fn remove_temp(dir: String) -> Result<(), String> {
+    remove_temp_inner(Path::new(&dir))
 }
 
 #[cfg(test)]
@@ -138,29 +180,56 @@ mod tests {
     }
 
     #[test]
-    fn discards_a_gap_output_only_while_fragments_remain() {
+    fn discards_a_gap_output_only_while_fragments_remain_in_temp() {
         let dir = scratch("gap");
+        let temp = dir.join(TEMP_PARENT).join("0a1b2c3d");
         let file = dir.join("v.mp4");
         fs::write(&file, b"gappy").unwrap();
-        assert!(discard_gap_output_inner(&file).is_err());
+        assert!(discard_gap_output_inner(&file, &temp).is_err());
+        fs::create_dir_all(&temp).unwrap();
+        fs::write(dir.join("v.f500.mp4.part-Frag1"), b"beside, not in temp").unwrap();
+        assert!(discard_gap_output_inner(&file, &temp).is_err());
         assert!(file.exists());
-        fs::write(dir.join("v.f500.mp4.part-Frag1"), b"f").unwrap();
-        discard_gap_output_inner(&file).unwrap();
+        fs::write(temp.join("v.f500.mp4.part-Frag1"), b"f").unwrap();
+        assert!(discard_gap_output_inner(&file, &dir.join("other").join("0a1b2c3d")).is_err());
+        discard_gap_output_inner(&file, &temp).unwrap();
         assert!(!file.exists());
-        assert!(discard_gap_output_inner(&file).is_err());
-        assert!(discard_gap_output_inner(Path::new("v.mp4")).is_err());
+        assert!(discard_gap_output_inner(&file, &temp).is_err());
+        assert!(discard_gap_output_inner(Path::new("v.mp4"), &temp).is_err());
+    }
+
+    fn is_hidden(p: &Path) -> bool {
+        use std::os::windows::fs::MetadataExt;
+        fs::metadata(p).unwrap().file_attributes() & 0x2 != 0
     }
 
     #[test]
-    fn removes_only_the_files_fragments() {
-        let dir = scratch("frags");
-        let file = dir.join("v.mp4");
-        for n in ["v.mp4", "v.mp4.part-Frag1", "v.mp4.part-Frag2", "v.f1.m4a.part-Frag1", "v2.mp4.part-Frag1", "v.mp4.part"] {
-            fs::write(dir.join(n), b"x").unwrap();
+    fn prepares_a_hidden_temp_and_removes_it_with_its_parent_once_empty() {
+        let dir = scratch("temp");
+        let a = dir.join(TEMP_PARENT).join("aaaaaaaa");
+        let b = dir.join(TEMP_PARENT).join("bbbbbbbb");
+        prepare_temp_inner(&a).unwrap();
+        prepare_temp_inner(&b).unwrap();
+        prepare_temp_inner(&a).unwrap();
+        assert!(is_hidden(&dir.join(TEMP_PARENT)));
+        fs::write(a.join("v.mp4.part"), b"x").unwrap();
+        fs::write(a.join("v.mp4.ytdl"), b"x").unwrap();
+        remove_temp_inner(&a).unwrap();
+        assert!(!a.exists());
+        assert!(b.exists());
+        remove_temp_inner(&b).unwrap();
+        assert!(!dir.join(TEMP_PARENT).exists());
+        remove_temp_inner(&b).unwrap();
+    }
+
+    #[test]
+    fn refuses_folders_that_are_not_a_task_temp() {
+        let dir = scratch("temp-bad");
+        fs::write(dir.join("keep.mp4"), b"x").unwrap();
+        for p in [dir.clone(), dir.join("aaaaaaaa"), dir.join(TEMP_PARENT), dir.join(TEMP_PARENT).join("xyz"), dir.join(TEMP_PARENT).join("aaaaaaaaa"), PathBuf::from(".dlp-studio\\aaaaaaaa")] {
+            assert!(remove_temp_inner(&p).is_err(), "{}", p.display());
+            assert!(prepare_temp_inner(&p).is_err(), "{}", p.display());
         }
-        assert_eq!(remove_fragments_inner(&file).unwrap(), 3);
-        let mut left: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
-        left.sort();
-        assert_eq!(left, ["v.mp4", "v.mp4.part", "v2.mp4.part-Frag1"]);
+        assert!(dir.join("keep.mp4").exists());
     }
 }

@@ -28,16 +28,25 @@ export function historyRow(t: Task, status: 'done' | 'failed' | 'interrupted', a
   };
 }
 
+const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')) + 1);
+
 /** Runs on a status change. Cancelled tasks are not written (components.md §7.2). */
 export function runEffects(
   prev: Task,
   next: Task,
-  deps: { platform: Platform; toast(text: string): void },
+  deps: { platform: Platform; toast(text: string): void; notifyOnDone(): boolean },
 ): void {
   if (prev.status === next.status) return;
   if (next.status === 'done' || next.status === 'failed') {
     deps.platform.db.history
       .insert(historyRow(next, next.status, Date.now()))
       .catch((e) => deps.toast(`历史没能保存：${errText(e)}`));
+  }
+  if (next.status === 'done' && deps.notifyOnDone()) {
+    const file = next.files[next.files.length - 1];
+    const name = next.meta.title ?? (file ? baseName(file) : next.url);
+    deps.platform.notify
+      .notify(next.incomplete ? '下载完成，但不完整' : '下载完成', name)
+      .catch(() => {});
   }
 }

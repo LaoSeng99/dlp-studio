@@ -4,6 +4,12 @@ import type { Job, Paths, Preset, PresetOptions, Segment } from './types';
 
 const winJoin = (dir: string, name: string) => `${dir.replace(/[\\/]+$/, '')}\\${name}`;
 
+/** Rust's prepare_temp and remove_temp accept only this shape (files.rs `check_temp`). */
+export function tempDirOf(outputDir: string, key: string): string {
+  if (!/^[0-9a-f]{8}$/.test(key)) throw new Error(`invalid temp key: ${key}`);
+  return winJoin(outputDir, `.dlp-studio\\${key}`);
+}
+
 export function isolationArgs(paths: Paths): string[] {
   return [
     '--ignore-config',
@@ -106,6 +112,8 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
     job.kind === 'single'
       ? [
           '-P', paths.outputDir,
+          // .part, .ytdl, kept fragments and unmerged streams stay here until the final file moves out (spike in stage3-io.md "-P temp").
+          ...(job.temp ? ['-P', `temp:${tempDirOf(paths.outputDir, job.temp)}`] : []),
           '-o', outputTemplate(o, job.output),
           '--no-playlist',
           // Without it a missing fragment is skipped and the exit code is still 0 (retry-fragments.md).

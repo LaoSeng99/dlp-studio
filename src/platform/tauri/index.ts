@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { audioDir, videoDir } from '@tauri-apps/api/path';
+import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
+import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import type { AppPaths } from '../../shared/paths';
 import { lazyExecutor } from '../sql/executor';
 import { createRepos } from '../sql/repos';
@@ -23,8 +25,16 @@ export function createTauriPlatform(): Platform {
     dialog: tauriDialog,
     files: {
       replace: (tmp, target) => invoke('replace_file', { tmp, target }),
-      discardGapOutput: (file) => invoke('discard_gap_output', { file }),
-      removeFragments: (file) => invoke('remove_fragments', { file }),
+      discardGapOutput: (file, temp) => invoke('discard_gap_output', { file, temp }),
+      prepareTemp: (dir) => invoke('prepare_temp', { dir }),
+      removeTemp: (dir) => invoke('remove_temp', { dir }),
+    },
+    shell: { openPath: (p) => openPath(p), revealInFolder: (p) => revealItemInDir(p) },
+    notify: {
+      async notify(title, body) {
+        if (!(await isPermissionGranted()) && (await requestPermission()) !== 'granted') return;
+        sendNotification({ title, body });
+      },
     },
   };
 }

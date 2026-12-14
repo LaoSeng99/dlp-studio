@@ -38,7 +38,7 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
       }
 
       const finish = (ev: RunEvent) => {
-        jobs.delete(id);
+        if (jobs.get(id) === job) jobs.delete(id);
         onEvent(ev);
       };
       const url = args[args.length - 1];
@@ -50,7 +50,9 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
         const path = text.slice('DLPFILE|'.length);
         const facts = factsOfDownload(url, path, { skipped: skipped.count > 0, liveSec: url.includes('livestream') ? liveSeconds(args) : undefined });
         if (facts) files.facts.set(path, facts);
-        if (args.includes('--keep-fragments')) files.kept.set(path, url);
+        // Like yt-dlp, kept fragments land in the -P temp: folder (spike "-P temp" in stage3-io.md).
+        const temp = args.find((a) => a.startsWith('temp:'))?.slice('temp:'.length);
+        if (args.includes('--keep-fragments') && temp) files.kept.set(path, `${temp}|${url}`);
       };
       const steps = (ls: ScriptLine[]) =>
         ls.map(({ delay, ev }) => ({
@@ -87,8 +89,11 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
       return true;
     },
 
+    /** Like Rust's, resolves with the ids free again; the cancelled exits still arrive afterwards. */
     async cancelAll() {
-      const results = await Promise.all([...jobs.keys()].map(cancel));
+      const ids = [...jobs.keys()];
+      const results = await Promise.all(ids.map(cancel));
+      for (const id of ids) jobs.delete(id);
       return results.filter(Boolean).length;
     },
   };

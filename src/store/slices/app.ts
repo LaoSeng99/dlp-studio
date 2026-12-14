@@ -59,6 +59,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
         view: setup ? 'setup' : 'queue',
         boot: 'ready',
       });
+      if (!setup) void get().restoreQueue();
       if (setup) void get().installMissing();
       else if (dueForCheck(settings.lastDepsCheck, Date.now())) void get().checkUpdates({ quiet: true });
     } catch (e) {
@@ -80,11 +81,16 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
       });
       return inflight;
     },
-    setView: (view, anchor) => set({ view, anchor: anchor ?? null, sheet: null }),
+    setView(view, anchor) {
+      // The last queue resumes only once yt-dlp is there to run it.
+      if (get().view === 'setup' && view !== 'setup') void get().restoreQueue();
+      set({ view, anchor: anchor ?? null, sheet: null });
+    },
     clearAnchor: () => set({ anchor: null }),
     minimize: () => platform.win.minimize(),
     toggleMaximize: () => platform.win.toggleMaximize(),
     async requestClose() {
+      await get().prepareClose();
       await killLeftovers();
       await platform.win.close();
     },

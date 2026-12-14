@@ -83,7 +83,7 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 - **SubBar** `.subbar`：预设说明 `#pdesc`、Toggle「粘贴后先选规格」（阶段 4 接线）、CmdPill `#cmdbtn`
 - **SyncBar** `.syncbar`：订阅 `aggregateList` 的结果，`fade`
 - **QueueGrid** `.scroll .sec .grid`：两个数组各用一个 `useShallow` selector（`core/queue.ts` 的 `queueSections`）。不能一个 selector 返回 `{active, finished}`，因为 `useShallow` 只比一层，两个新数组每次都不相等，React 会无限重渲染
-- 阶段 3 里还没接线、先做成 disabled 的控件：「粘贴后先选规格」开关（阶段 4）、完成卡片的「打开」「位置」（第 8 步）。「下载」按钮在输入框为空时 disabled
+- 阶段 3 里还没接线、先做成 disabled 的控件：「粘贴后先选规格」开关（阶段 4）。「下载」按钮在输入框为空时 disabled
 - 「命令」按钮显示 `previewSegments`：和 `addFromText` 共用 `jobCtxFor`，输入框里没有链接时 url 段是 `<url>`。卡片底部的 `</>`（round7 C1）显示 `Task.segments` 加 `Task.toolRuns`。排队中的任务也有 segments：池里参数的每次变化都经过 `plan()`，发 `planned` 事件
 - 显示和复制（`core/args/display.ts`）：显示时数据目录缩成 `…\dlp-studio`，链接的查询值和 `--add-headers` 的值缩成 `…`，悬停看全文。复制的是能直接粘进 PowerShell 的 `& '<exe 绝对路径>' …`，exe 路径照抄 `deps.rs` 的目录布局，两边一起改
 - 空状态 `.qempty` 照 hybrid.html 的 E1 做。`?scenario=queue` 由 `src/dev/seed.ts` 摆出 mock 的队列，只在 fake 模式加载
@@ -253,7 +253,7 @@ interface ProgressSnap { percent: number|null; downloaded: number|null; total: n
 ### 3.5 状态机在 core，副作用在 store
 
 - `reduceTask` 是纯函数。非法事件原样返回同一个引用，不抛错。
-- `effects.ts` 比较前后的 status：进入 done 或 failed 时写历史，done 且开了通知时发通知（通知随第 8 步加 NotifyApi）。cancelled 不写历史（§7）。
+- `effects.ts` 比较前后的 status：进入 done 或 failed 时写历史，done 且开了通知时发通知。cancelled 不写历史（§7）。
 - 取消在 UI 上是乐观的：`queue.cancel` 先把 id 移出 `order`，卡片立刻播退出动画，同时取消 `${id}:prefetch` 和下载。预取不等下载 settle 才取消，因为任务取消后它的结果没人用。下载和预取都 settle 之后，才把 Task 从 `tasks` 删掉，并 toast「已取消，相关进程已全部结束」。
 - 更新依赖的顺序：两个池 `pause()` → `await waitIdle()` → `install` → finally 里 `resume()`。
 
@@ -277,7 +277,8 @@ export interface DepsApi {
   install(dep: Dep, onEvent: (ev: DepEvent) => void): Promise<Release>;
   latest(dep: Dep): Promise<Release>;
 }
-export interface Repos { settings: SettingsRepo; presets: PresetsRepo; lists: ListsRepo; history: HistoryRepo }
+export interface Repos { settings: SettingsRepo; presets: PresetsRepo; lists: ListsRepo; history: HistoryRepo; queue: QueueRepo }
+export interface QueueRepo { list(): Promise<QueueRow[]>; upsert(r: QueueRow): Promise<void>; remove(id: string): Promise<void> }  // 没结束的任务，architecture §3.2
 export interface SettingsRepo { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
 export interface PresetsRepo { list(): Promise<PresetRow[]>; upsert(r: PresetRow): Promise<void>; remove(id: string): Promise<void> }
 export interface ListsRepo {
@@ -334,14 +335,14 @@ export interface DialogApi { pickFolder(initial?: string): Promise<string | null
 | 项 | 职责 |
 | --- | --- |
 | `app_paths` | 返回各目录的绝对路径和 `dbUrl` |
-| `cancel_all` | 关闭 Runner 里所有 job，返回数量 |
+| `cancel_all` | 关闭 Runner 里所有 job，等它们退出（最多 5 秒）再返回数量。webview 重载后恢复的任务会复用 id |
 | `trash_paths(paths)` | 移到回收站（`trash` crate）。只收已存在的绝对路径 |
 | `archive_read(list_id)` | 读 archive 的所有行。`list_id` 必须匹配 `^[a-z0-9_-]+$` |
 | `archive_remove(list_id, lines)` | 删掉完全相同的行，写临时文件再改名替换 |
 | `replace_file(tmp, target)` | 重新封装后用 `<target>.dlp-repair.tmp` 覆盖原文件，别的文件对一律拒绝 |
-| `discard_gap_output(file)` | 删掉带缺口的成品，让同参数重跑时只补缺的片段。同目录下没有它的 `.part-FragN` 就拒绝（`docs/spikes/archive-and-gaps.md`） |
-| `remove_fragments(file)` | 删掉成品旁边留下的 `.part-FragN`（含合并格式的 `<stem>.f<id>.<ext>.part-FragN`），返回删了几个 |
-| 迁移注册 | `include_str!` 注册 `migrations/*.sql`，用 `app_paths` 的同一个 `dbUrl`。`002_history_url_key.sql` 给 history 加 `url_key` 和两个索引 |
+| `discard_gap_output(file, temp)` | 删掉带缺口的成品，让同参数重跑时只补缺的片段。temp 目录里没有它的 `.part-FragN` 就拒绝（`docs/spikes/archive-and-gaps.md`、`stage3-io.md` 的「-P temp」） |
+| `prepare_temp(dir)` / `remove_temp(dir)` | 建任务的 temp 目录并给 `.dlp-studio` 设隐藏属性 / 删掉 temp 目录，`.dlp-studio` 空了也删。只收 `<目录>\.dlp-studio\<8 位 hex>` |
+| 迁移注册 | `include_str!` 注册 `migrations/*.sql`，用 `app_paths` 的同一个 `dbUrl`。`002_history_url_key.sql` 给 history 加 `url_key` 和两个索引，`003_queue.sql` 建 `queue_tasks` |
 | 插件 | `tauri-plugin-sql`（sqlite）、`tauri-plugin-notification`、`tauri-plugin-dialog` |
 
 ### 4.4 迁移 001 在 design §6 上补的列
@@ -398,7 +399,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 
 缺片段先问、下载过先问（round6 G1、D1，`docs/spikes/archive-and-gaps.md`）：
 - 参数：`--fragment-retries` 移到 mode 段，单个下载不论中止还是跳过都是 3 次，列表同步 10 次（列表不留片段，没法补）。跳过模式加 `--keep-fragments`（直播不加）。
-- `awaiting-gap`：跳过过片段的非直播任务，verify 判出 incomplete 或 broken 时不结束，`verified` 带 `{ ok: 'gap', reason, broken }`，Task 记 `gap` 和 `gapRound`，不写历史。`queue.fillGaps` 调 `files.discardGapOutput` 后用同一份参数 `requeueWith`，`gapRound + 1`。`queue.acceptGaps` 发 `gap-accepted`：不是 broken 就 done 并带 `incomplete`，是 broken 就 failed。跳过模式的任务进入 done（或从 awaiting-gap 进入 failed）时，store 调 `files.removeFragments` 清掉片段。卡片的片段条来自 `parse.ts` 的 `fragment-total`（`[hlsnative] Total fragments: N`），只有一路分片流时才画。
+- `awaiting-gap`：跳过过片段的非直播任务，verify 判出 incomplete 或 broken 时不结束，`verified` 带 `{ ok: 'gap', reason, broken }`，Task 记 `gap` 和 `gapRound`，不写历史。`queue.fillGaps` 调 `files.discardGapOutput` 后用同一份参数 `requeueWith`，`gapRound + 1`。`queue.acceptGaps` 发 `gap-accepted`：不是 broken 就 done 并带 `incomplete`，是 broken 就 failed。任务进入 done（或从 awaiting-gap 进入 failed）时，store 调 `files.removeTemp` 删掉整个 temp 目录，片段也在里面。卡片的片段条来自 `parse.ts` 的 `fragment-total`（`[hlsnative] Total fragments: N`），只有一路分片流时才画。
 - `awaiting-dup`：粘贴后的任务一律先 held 入池，`history.findDone({ urlKey })` 查完才放行（直链这时才进命名队列）。查到就发 `seen`，Task 记 `seen: { past, then }`，排进 `seenQueue`，由 `SeenModal` 一次问一个，它排在命名窗口前面。预取拿到非 Generic 的 extractor 和 id 时再查一次，这时任务必须还没开始（queued 的先 `pool.hold`）。`skipSeen` 走 cancel 但不弹「已取消」提示。`downloadAgain` 给 job 加 `forceOverwrites`，发 `seen-again` 回到 `then`。查库失败只弹提示，不拦下载。
 - `urlKey(u)` 是 `host + pathname`，保留非默认端口，不含查询参数和 `#`。
 
@@ -525,9 +526,9 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 5. 静态卡片、QueueTop、SubBar、Ctrl+V。F：对照 `queue-dark.png`、`queue-warm.png`。
 6. 动画：一个网格两个分区、退出、补位、卡片两层结构。F：冻结帧对照 `motion-cancel.png`、`motion-done.png`，再加一张 reduce 模式的截图。（已完成，见 §2.3）
 7. CommandSheet 和队列的命令预览。F。（已完成：`e2e/visual/commands.spec.ts`，对照 `docs/ui/round7/shots/C1.png`。T：`node scripts/drive-real.cjs cmd`，复制出来的 yt-dlp 命令加 `--simulate` 在 PowerShell 里跑，打印的文件名和 App 下载的一致）
-8. 完成后的动作：打开、在文件夹中显示、通知、导航徽章。T。
-9. 关窗：没完成的任务写进历史，状态 `interrupted`，然后 cancelAll、destroy。确认框放到阶段 7。V、T。
-10. 端到端 T，只用 CC 素材：两种预设各下一次。下载中取消，用 `Get-Process ffmpeg` 确认没有残留。下到一半关掉 App，再从历史重试，确认是续传。
+8. 完成后的动作：打开、在文件夹中显示、通知、导航徽章。T。（已完成。同时做了队列跨重启和隐藏 temp 目录，见 architecture §3.2。T：`node scripts/drive-real.cjs persist`）
+9. 关窗：（2026-12-14 改）不再写 `interrupted`。拦截系统关窗（Alt+F4、任务栏）也走 `prepareClose`，然后 cancelAll、destroy。标题栏的关闭按钮已经这样做了。确认框放到阶段 7。V、T。
+10. 端到端 T，只用 CC 素材：两种预设各下一次。下载中取消，用 `Get-Process ffmpeg` 确认没有残留。下到一半关掉 App，重启后确认自动续传。
 
 ### 阶段 4：规格选择
 
@@ -594,7 +595,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 | mock 默认规格是「最高规格」 | 以 design 为准，默认车机兼容 |
 | 两个保存位置（视频、音乐） | 照 mock 做 |
 | 默认保存路径 | 用系统的「视频」「音乐」文件夹，不写死 `D:\`。design §7 已同步 |
-| cancelled 和 interrupted 进不进历史 | cancelled 不进。interrupted 进，归到「失败」筛选，文案「App 关闭时中断」 |
+| cancelled 和 interrupted 进不进历史 | cancelled 不进。（2026-12-14 改）没结束的任务跨重启接着下，不再写 interrupted，见 architecture §3.2 |
 | 先选规格，但预取关了或失败了 | 先选规格的任务强制预取。失败就按预设入队并提示 |
 | 命令预览里路径太长 | 只在显示时缩写，悬停看全文，复制时复制全文。参数数组本身不变，所以不违反硬规则 1 |
 | 字幕语言的默认值 | 阶段 6 先跑 `--help` 再定 |

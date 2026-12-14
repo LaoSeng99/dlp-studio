@@ -11,12 +11,16 @@ const HISTORY = `INSERT INTO history (kind, status, url, preset_id, args_json, f
 
 describe('sql.js database', () => {
   it('runs the migration files Rust registers', async () => {
-    expect(migrationFiles()).toEqual(['../../../src-tauri/migrations/001_init.sql', '../../../src-tauri/migrations/002_history_url_key.sql']);
+    expect(migrationFiles()).toEqual([
+      '../../../src-tauri/migrations/001_init.sql',
+      '../../../src-tauri/migrations/002_history_url_key.sql',
+      '../../../src-tauri/migrations/003_queue.sql',
+    ]);
     const db = await open();
     const tables = await db.select<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
     );
-    expect(tables.map((t) => t.name)).toEqual(['history', 'list_items', 'lists', 'presets', 'settings']);
+    expect(tables.map((t) => t.name)).toEqual(['history', 'list_items', 'lists', 'presets', 'queue_tasks', 'settings']);
   });
 
   it('enforces foreign keys like sqlx does', async () => {

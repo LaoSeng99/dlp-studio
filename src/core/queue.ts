@@ -26,6 +26,13 @@ export function queueSections(tasks: Record<string, Task>, order: string[]): Que
   return { active, finished };
 }
 
+const BADGE: ReadonlySet<TaskStatus> = new Set(['running', 'queued', 'awaiting-format', 'waiting-retry']);
+
+/** The nav badge (mock `badges()`): tasks still on their way. Ones waiting for the user's answer are not counted. */
+export function badgeCount(tasks: Record<string, Task>, order: string[]): number {
+  return order.reduce((n, id) => n + (tasks[id] && BADGE.has(tasks[id].status) ? 1 : 0), 0);
+}
+
 /** 1-based place among queued tasks, the order the download pool will start them in. null when not queued. */
 export function queuePosition(tasks: Record<string, Task>, order: string[], id: string): number | null {
   if (tasks[id]?.status !== 'queued') return null;

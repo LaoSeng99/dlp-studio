@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildArgs, flatten, IO_ARGS, isolationArgs } from './build';
+import { buildArgs, flatten, IO_ARGS, isolationArgs, tempDirOf } from './build';
 import { BUILTIN_PRESETS, defaultOptions } from './presets';
 import type { Job, Paths, Preset, PresetOptions, SceneId } from './types';
 
@@ -141,6 +141,14 @@ describe('direct links and fragments', () => {
       .toEqual(['--add-headers', 'Referer:https://p.example/', '--add-headers', 'Origin:https://p.example']);
     expect(mode({ forceOverwrites: true })).toContain('--force-overwrites');
     expect(mode({})).not.toContain('--force-overwrites');
+  });
+
+  it('temp puts intermediates under <output>\\.dlp-studio\\<key>, right after the home -P; a bad key throws', () => {
+    const mode = seg({ ...single, temp: '0a1b2c3d' }, preset(), 'mode')!;
+    expect(mode.slice(0, 4)).toEqual(['-P', 'D:\\Videos', '-P', 'temp:D:\\Videos\\.dlp-studio\\0a1b2c3d']);
+    expect(seg(single, preset(), 'mode')!.some((a) => a.startsWith('temp:'))).toBe(false);
+    expect(() => buildArgs({ ...single, temp: '..\\x' }, preset(), paths)).toThrow(/temp key/);
+    expect(tempDirOf('D:\\Videos\\', 'ffffffff')).toBe('D:\\Videos\\.dlp-studio\\ffffffff');
   });
 
   it('singleConn drops -N', () => {

@@ -127,6 +127,8 @@ export type TaskEvent =
   | { type: 'formats'; requested: RequestedFormat[]; plan: StagePlan }
   /** `fresh` re-downloads a finished task from scratch and forgets earlier fallbacks; `skipMode` then sets the mode afresh. */
   | { type: 'requeue'; skipMode?: boolean; singleConn?: boolean; fresh?: boolean }
+  /** Read back after a restart: a task that was on its way goes back in line; one waiting for the user keeps waiting. */
+  | { type: 'restore' }
   /** A failed task gets a fresh link (an expired signed URL); output name and progress on disk stay. */
   | { type: 'relink'; url: string }
   | { type: 'verify' }
@@ -161,6 +163,10 @@ export function retryPlan(t: Task): RetryPlan | null {
 }
 
 export const STDERR_TAIL = 20;
+
+/** Kept across a restart. A live recording is not: it cannot resume, so a rerun would start a new recording. */
+const RESTORABLE: ReadonlySet<TaskStatus> = new Set(['queued', 'running', 'waiting-retry', 'awaiting-dup', 'awaiting-name', 'awaiting-format', 'awaiting-gap']);
+export const isRestorable = (t: Task): boolean => RESTORABLE.has(t.status) && !t.meta.isLive;
 
 export function createTask(i: {
   id: string;
@@ -300,6 +306,11 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       return t.status === 'failed'
         ? { ...t, status: 'waiting-retry', autoRetry: { round: ev.round, at: ev.at, fragment: ev.fragment } }
         : t;
+    case 'restore':
+      if (t.status === 'running' || t.status === 'queued' || t.status === 'waiting-retry') {
+        return { ...reduceTask({ ...t, status: 'failed' }, { type: 'requeue' }), addedAt: t.addedAt };
+      }
+      return RESTORABLE.has(t.status) ? { ...t, stage: null, retry: null } : t;
     case 'requeue': {
       const from = ev.fresh ? ['done', 'failed'] : ['failed', 'cancelled', 'waiting-retry', 'awaiting-gap'];
       if (!from.includes(t.status)) return t;
