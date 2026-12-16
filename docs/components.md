@@ -527,7 +527,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 7. CommandSheet 和队列的命令预览。F。（已完成：`e2e/visual/commands.spec.ts`，对照 `docs/ui/round7/shots/C1.png`。T：`node scripts/drive-real.cjs cmd`，复制出来的 yt-dlp 命令加 `--simulate` 在 PowerShell 里跑，打印的文件名和 App 下载的一致）
 8. 完成后的动作：打开、在文件夹中显示、通知、导航徽章。T。（已完成。同时做了队列跨重启和隐藏 temp 目录，见 architecture §3.2。T：`node scripts/drive-real.cjs persist`）
 9. 关窗：（2026-12-14 改）不再写 `interrupted`。拦截系统关窗（Alt+F4、任务栏）也走 `prepareClose`，然后 cancelAll、destroy。标题栏的关闭按钮已经这样做了。确认框放到阶段 7。V、T。（已完成。T：`node scripts/drive-real.cjs sysclose`）
-10. 端到端 T，只用 CC 素材：两种预设各下一次。下载中取消，用 `Get-Process ffmpeg` 确认没有残留。下到一半关掉 App，重启后确认自动续传。
+10. 端到端 T，只用 CC 素材：两种预设各下一次。下载中取消，用 `Get-Process ffmpeg` 确认没有残留。下到一半关掉 App，重启后确认自动续传。（已完成：`node scripts/drive-real.cjs cc`。取消放在合并阶段，ffmpeg 真的在跑。）
 
 ### 阶段 4：规格选择
 

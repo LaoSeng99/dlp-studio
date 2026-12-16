@@ -753,7 +753,100 @@ async function sysclose(page) {
   log('report in sysclose-report.json; files left in', tmp);
 }
 
-const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, shot: (page) => shot(page, process.argv[3] || 'shot') };
+// Big Buck Bunny, Blender Foundation, CC-BY (ADR-0004, docs/spikes/m0.md). Sintel (eRsGyueVLvQ) is CC-BY too, for a run without a history row.
+const CC_URL = process.argv[4] || 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
+const ccStep = (k) => !process.argv[3] || process.argv[3].split(',').includes(k);
+const codecs = (file) => pwsh(`& '${FFPROBE}' -v error -show_entries stream=codec_type,codec_name -of csv=p=0 '${file}'`).trim().split(/\r?\n/).join(' ');
+
+/** Stage 3 step 10 on a real platform: cancel during the merge, both presets end to end, close mid-download and resume. */
+async function cc(page) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-cc-'));
+  const outDir = path.join(tmp, 'out');
+  fs.mkdirSync(outDir);
+  const st = (p, fn, arg) => p.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const latest = (p) => st(p, (s, u) => { const ts = Object.values(s.tasks).filter((t) => t.url === u); return ts[ts.length - 1] ?? null; }, CC_URL);
+  const pct = (p, id) => p.evaluate((i) => window.__dlp.store.progress.store.getState().byId[i]?.percent ?? null, id);
+  const watch = async (p, pred, ms) => {
+    const end = Date.now() + ms;
+    let last = '';
+    while (Date.now() < end) {
+      const t = await latest(p);
+      if (t?.status === 'awaiting-dup') await st(p, (s, id) => s.downloadAgain(id), t.id);
+      const now = `${t?.status}/${t?.stage?.kind ?? '-'}/${t?.stage?.stream ?? t?.stage?.name ?? ''}`;
+      if (now !== last) { log(`  ${now} ${(await pct(p, t?.id)) ?? ''}`); last = now; }
+      if (t && (await pred(t))) return t;
+      if (t && ['done', 'failed', 'cancelled'].includes(t.status)) return t;
+      await p.waitForTimeout(100);
+    }
+    throw new Error(`timeout: ${last}`);
+  };
+  const add = async (p, preset) => {
+    await st(p, (s, x) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: x[0], queuePresetId: x[1] }); }, [outDir, preset]);
+    await st(p, (s, u) => s.addFromText(u), CC_URL);
+  };
+  const original = await st(page, (s) => [s.settings.videoDir, s.settings.queuePresetId]);
+  const report = { toolsBefore: tools() };
+  try {
+    if (ccStep('A')) {
+    log('A. video-compat, cancel during the merge');
+    await add(page, 'video-compat');
+    const a = await watch(page, (t) => t.stage?.kind === 'postprocess', 60 * 60000);
+    report.toolsAtCancel = tools();
+    await st(page, (s, id) => s.cancel(id), a.id);
+    await page.waitForTimeout(3000);
+    report.cancel = { stageAtCancel: a.stage, statusBefore: a.status, toolsAfter: tools(), outDir: listing(outDir) };
+    log('  tools at cancel:', report.toolsAtCancel.join(' ') || '(none)', '| after:', report.cancel.toolsAfter.join(' ') || '(none)');
+    log('  out dir:', report.cancel.outDir.join(' | ') || '(empty)');
+    }
+
+    if (ccStep('B')) {
+    log('B. video-compat to the end');
+    await add(page, 'video-compat');
+    const b = await watch(page, () => false, 60 * 60000);
+    const bf = b.files?.[b.files.length - 1];
+    report.compat = { status: b.status, error: b.error?.message ?? null, file: bf && path.basename(bf), codecs: bf && codecs(bf), probe: bf && probe(bf) };
+    log('RESULT compat', JSON.stringify(report.compat));
+    }
+
+    if (ccStep('C')) {
+    log('C. video-best, system close at ~40%, restart, resume');
+    await add(page, 'video-best');
+    const c = await watch(page, async (t) => t.stage?.kind === 'download' && ((await pct(page, t.id)) ?? 0) >= 40, 60 * 60000);
+    report.argsAtClose = await st(page, (s, id) => s.tasks[id]?.segments?.flatMap((x) => x.args).filter((a) => /overwrites|continue/.test(a)), c.id);
+    report.pctAtClose = await pct(page, c.id);
+    report.toolsBeforeClose = tools();
+    const pid = appPid();
+    systemClose(pid, 1);
+    report.exitMs = await waitExit(pid);
+    report.toolsAfterClose = tools();
+    log('  closed at', report.pctAtClose, '% in', report.exitMs, 'ms | tools left:', report.toolsAfterClose.join(' ') || '(none)');
+    page = await relaunch();
+    report.toastAfterRestart = await st(page, (s) => s.toast?.text ?? null);
+    let first = null;
+    for (let i = 0; i < 600 && first === null; i++) {
+      const t = await latest(page);
+      first = t ? await pct(page, t.id) : null;
+      await page.waitForTimeout(100);
+    }
+    report.firstPctAfterRestart = first;
+    log('  toast:', report.toastAfterRestart, '| first percent after restart:', first);
+    const cDone = await watch(page, () => false, 90 * 60000);
+    const cf = cDone.files?.[cDone.files.length - 1];
+    report.best = { status: cDone.status, error: cDone.error?.message ?? null, file: cf && path.basename(cf), codecs: cf && codecs(cf), probe: cf && probe(cf) };
+    log('RESULT best', JSON.stringify(report.best));
+    for (let i = 0; i < 20 && listing(outDir).some((x) => x.startsWith('.dlp-studio')); i++) await page.waitForTimeout(250);
+    report.outEnd = listing(outDir);
+    report.toolsEnd = tools();
+    log('  out dir:', report.outEnd.join(' | '), '| tools:', report.toolsEnd.join(' ') || '(none)');
+    }
+  } finally {
+    await st(page, (s, d) => { s.clearFinished(); return s.updateSettings({ videoDir: d[0], queuePresetId: d[1] }); }, original).catch((e) => log('restore failed:', e.message));
+    fs.writeFileSync(path.join(OUT, 'cc-report.json'), JSON.stringify({ outDir, ...report }, null, 2));
+    log('report in cc-report.json; files left in', tmp);
+  }
+}
+
+const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];
