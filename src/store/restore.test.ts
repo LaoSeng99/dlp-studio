@@ -106,7 +106,7 @@ describe('queue across a restart', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(Object.values(a.s().tasks)[0].status).toBe('running');
     expect(platform.files.tempLog.map((x) => x.op)).toEqual(['prepare']);
-    expect(platform.win.calls).toContain('close');
+    expect(platform.win.calls).toContain('destroy');
   });
 
   it('an unreadable row is skipped and removed', async () => {

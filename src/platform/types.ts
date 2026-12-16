@@ -53,10 +53,13 @@ export interface WindowApi {
   minimize(): Promise<void>;
   toggleMaximize(): Promise<void>;
   show(): Promise<void>;
-  close(): Promise<void>;
+  /** Closes without raising close-requested again. */
+  destroy(): Promise<void>;
   theme(): Promise<Theme>;
   /** Returns an unsubscribe function. */
   onThemeChange(h: (t: Theme) => void): () => void;
+  /** Alt+F4, the taskbar and the like. The window stays open; `h` must destroy it. Returns an unsubscribe function. */
+  onCloseRequested(h: () => void): () => void;
 }
 
 /** Rejections carry a string, as Tauri's invoke does. */

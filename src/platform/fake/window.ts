@@ -3,6 +3,8 @@ import type { Theme, WindowApi } from '../types';
 export interface FakeWindow extends WindowApi {
   readonly calls: string[];
   setTheme(t: Theme): void;
+  /** What Alt+F4 does in the real window. */
+  requestSystemClose(): void;
 }
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -21,20 +23,26 @@ export function createFakeWindow(fixed?: Theme): FakeWindow {
   };
   mq?.addEventListener('change', (e) => setTheme(e.matches ? 'dark' : 'light'));
 
+  const closeHandlers = new Set<() => void>();
   const record = (name: string) => async () => {
     calls.push(name);
   };
   return {
     calls,
     setTheme,
+    requestSystemClose: () => closeHandlers.forEach((h) => h()),
     minimize: record('minimize'),
     toggleMaximize: record('toggleMaximize'),
     show: record('show'),
-    close: record('close'),
+    destroy: record('destroy'),
     theme: async () => current,
     onThemeChange(h) {
       handlers.add(h);
       return () => handlers.delete(h);
+    },
+    onCloseRequested(h) {
+      closeHandlers.add(h);
+      return () => closeHandlers.delete(h);
     },
   };
 }

@@ -7,19 +7,28 @@ export function tauriWindow(): WindowApi {
     minimize: () => w.minimize(),
     toggleMaximize: () => w.toggleMaximize(),
     show: () => w.show(),
-    close: () => w.close(),
+    destroy: () => w.destroy(),
     theme: async () => ((await w.theme()) === 'dark' ? 'dark' : 'light'),
-    onThemeChange(h) {
-      let off: (() => void) | null = null;
-      let dropped = false;
-      w.onThemeChanged(({ payload }) => h(payload === 'dark' ? 'dark' : 'light')).then((un) => {
-        if (dropped) un();
-        else off = un;
-      });
-      return () => {
-        dropped = true;
-        off?.();
-      };
-    },
+    onThemeChange: (h) => unlistenLater(w.onThemeChanged(({ payload }) => h(payload === 'dark' ? 'dark' : 'light'))),
+    onCloseRequested: (h) =>
+      unlistenLater(
+        w.onCloseRequested((e) => {
+          e.preventDefault();
+          h();
+        }),
+      ),
+  };
+}
+
+function unlistenLater(pending: Promise<() => void>): () => void {
+  let off: (() => void) | null = null;
+  let dropped = false;
+  pending.then((un) => {
+    if (dropped) un();
+    else off = un;
+  });
+  return () => {
+    dropped = true;
+    off?.();
   };
 }

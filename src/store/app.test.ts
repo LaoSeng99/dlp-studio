@@ -95,6 +95,26 @@ describe('window actions', () => {
     const cancelAll = vi.spyOn(platform.runner, 'cancelAll');
     await store.app.getState().requestClose();
     expect(cancelAll).toHaveBeenCalled();
-    expect(platform.win.calls).toEqual(['close']);
+    expect(platform.win.calls).toEqual(['destroy']);
+  });
+
+  it('a system close runs the same shutdown, once however often it fires', async () => {
+    const { platform, store } = setup();
+    const prepare = vi.spyOn(store.app.getState(), 'prepareClose');
+    platform.win.requestSystemClose();
+    platform.win.requestSystemClose();
+    await store.app.getState().requestClose();
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(platform.win.calls).toEqual(['destroy']);
+  });
+
+  it('the window still closes when saving the queue fails', async () => {
+    const { platform, store } = setup();
+    store.app.setState({ prepareClose: () => Promise.reject(new Error('disk full')) });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cancelAll = vi.spyOn(platform.runner, 'cancelAll');
+    await store.app.getState().requestClose();
+    expect(cancelAll).toHaveBeenCalled();
+    expect(platform.win.calls).toEqual(['destroy']);
   });
 });

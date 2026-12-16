@@ -649,7 +649,111 @@ async function persist(page) {
   fs.writeFileSync(path.join(OUT, 'persist-report.json'), JSON.stringify({ outDir, ...report }, null, 2));
 }
 
-const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, shot: (page) => shot(page, process.argv[3] || 'shot') };
+const BIN = path.join(process.env.LOCALAPPDATA, 'dlp-studio', 'bin');
+const tools = () => pwsh(`Get-Process yt-dlp,ffmpeg,deno -ErrorAction SilentlyContinue | Where-Object Path -like '${BIN}\\*' | ForEach-Object { "$($_.Id)|$($_.ProcessName)" }; exit 0`)
+  .trim().split(/\r?\n/).filter(Boolean);
+const appPid = () => Number(pwsh(`(Get-Process dlp-studio -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*\\target\\debug\\*' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id`).trim()) || null;
+const alive = (pid) => pwsh(`[bool](Get-Process -Id ${pid} -ErrorAction SilentlyContinue)`).trim() === 'True';
+
+/** WM_SYSCOMMAND SC_CLOSE: what Alt+F4 and the taskbar's close send, so it bypasses the title bar button. */
+function systemClose(pid, times) {
+  pwsh(`Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+$h = (Get-Process -Id ${pid}).MainWindowHandle
+1..${times} | ForEach-Object { [W.U]::PostMessage($h, 0x0112, [IntPtr]0xF060, [IntPtr]::Zero) | Out-Null }`);
+}
+
+async function waitExit(pid, ms = 20000) {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    if (!alive(pid)) return Date.now() - start;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return null;
+}
+
+/** tauri dev exits with the app; a new one is started detached with CDP so it outlives this script. */
+async function relaunch() {
+  for (let i = 0; i < 100 && pwsh('[bool](Get-NetTCPConnection -LocalPort 1420 -State Listen -ErrorAction SilentlyContinue)').trim() === 'True'; i++) await new Promise((r) => setTimeout(r, 200));
+  const out = fs.openSync(path.join(OUT, 'sysclose-dev.log'), 'a');
+  const child = require('child_process').spawn('cmd.exe', ['/d', '/s', '/c', 'npm run tauri dev'], {
+    cwd: path.join(__dirname, '..'), detached: true, windowsHide: true, stdio: ['ignore', out, out],
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' },
+  });
+  child.unref();
+  log('  relaunched tauri dev, pid', child.pid);
+  const page = await connect();
+  await page.waitForFunction(() => window.__dlp.store.app.getState().boot === 'ready', null, { timeout: 120000 });
+  return page;
+}
+
+/** System close mid-download: no tool process left, the task resumes after a restart; then the title bar close still works. */
+async function sysclose(page) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-sysclose-'));
+  const www = path.join(tmp, 'www');
+  const outDir = path.join(tmp, 'out');
+  fs.mkdirSync(outDir, { recursive: true });
+  makeSplitHls(path.join(www, 'split'), 30);
+  const hits = [];
+  const server = await serveSlowHls(www, { ms: 250 }, hits);
+  const url = `http://127.0.0.1:${server.address().port}/split/master.m3u8`;
+  const st = (p, fn, arg) => p.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const task = (p) => st(p, (s, u) => Object.values(s.tasks).find((t) => t.url === u) ?? null, url);
+  const original = await st(page, (s) => [s.settings.videoDir, s.settings.queuePresetId]);
+  const report = { toolsBefore: tools() };
+  try {
+    await st(page, (s, d) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: d, queuePresetId: 'video-best' }); }, outDir);
+    await st(page, (s, u) => s.addFromText(u), url);
+    await page.getByRole('dialog', { name: '给这个文件起个名字' }).getByRole('button', { name: '用默认名' }).click();
+    for (let i = 0; i < 600; i++) {
+      const t = await task(page);
+      if (t?.status === 'running' && t.stage?.kind === 'download' && hits.filter((h) => h.endsWith('.ts')).length >= 8) break;
+      await page.waitForTimeout(200);
+    }
+    report.toolsRunning = tools();
+    log('1. running, tools:', report.toolsRunning.join(' '));
+    const pid = appPid();
+    systemClose(pid, 2);
+    report.exitMs = await waitExit(pid);
+    report.toolsAfterClose = tools();
+    report.outAfterClose = listing(outDir);
+    report.fetchedBeforeClose = hits.filter((h) => h.endsWith('.ts')).length;
+    log('  system close x2: exit in', report.exitMs, 'ms | tools left:', report.toolsAfterClose.join(' ') || '(none)');
+    log('  out dir:', report.outAfterClose.join(' | '));
+
+    log('2. restart, the task resumes');
+    const from = hits.length;
+    page = await relaunch();
+    await page.waitForTimeout(1500);
+    report.toastAfterRestart = await st(page, (s) => s.toast?.text ?? null);
+    log('  toast:', report.toastAfterRestart);
+    let t = null;
+    for (let i = 0; i < 900 && !['done', 'failed'].includes(t?.status); i++) {
+      t = await task(page);
+      await page.waitForTimeout(200);
+    }
+    const file = t?.files?.[t.files.length - 1];
+    report.resumed = { status: t?.status ?? null, error: t?.error?.message ?? null, fetchedAfterRestart: hits.slice(from).filter((h) => h.endsWith('.ts')).length,
+      file: file && path.basename(file), probe: file && fs.existsSync(file) ? probe(file) : null };
+    log('RESULT resumed', JSON.stringify(report.resumed));
+    for (let i = 0; i < 20 && listing(outDir).some((x) => x.startsWith('.dlp-studio')); i++) await page.waitForTimeout(250);
+    report.outAfterDone = listing(outDir);
+  } finally {
+    await st(page, (s, d) => { s.clearFinished(); return s.updateSettings({ videoDir: d[0], queuePresetId: d[1] }); }, original).catch((e) => log('restore failed:', e.message));
+    server.close();
+  }
+
+  log('3. title bar close');
+  const pid = appPid();
+  await page.locator('button[title="关闭"]').click();
+  report.titleBarExitMs = await waitExit(pid);
+  log('  exit in', report.titleBarExitMs, 'ms');
+  await relaunch();
+  report.toolsEnd = tools();
+  fs.writeFileSync(path.join(OUT, 'sysclose-report.json'), JSON.stringify({ outDir, ...report }, null, 2));
+  log('report in sysclose-report.json; files left in', tmp);
+}
+
+const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];

@@ -67,6 +67,7 @@ node scripts/drive-real.cjs pick        # 用系统对话框改视频目录，�
 node scripts/drive-real.cjs m3u8 [masters,named,gap,disguised,token,live]   # 本地生成的直链 HLS 场景，结果写 out/real/m3u8-report.json，全跑约 7 分钟
 node scripts/drive-real.cjs paste       # ffmpeg 生成测试片、本地限速服务，系统剪贴板 + 真 Ctrl+V 下载到临时目录，再恢复剪贴板和视频目录
 node scripts/drive-real.cjs persist [split,cancel]   # 隐藏 temp 目录、下到一半 reload 后续传、打开和位置、取消后删掉 temp，结果写 out/real/persist-report.json
+node scripts/drive-real.cjs sysclose    # 下载中发系统关窗（同 Alt+F4），查工具进程残留，自己重启 tauri dev 看续传，再试标题栏关闭。结果写 out/real/sysclose-report.json，结束后 App 留在后台
 node scripts/drive-real.cjs shot <名字>  # 截一张图
 ```
 

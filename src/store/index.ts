@@ -58,5 +58,6 @@ export function createAppStore(platform: Platform): AppStore {
     ...createQueueSlice(set, get, ctx),
   }));
   platform.win.onThemeChange((t) => app.setState((s) => ({ systemTheme: t, resolvedSkin: resolveSkin(s.settings.skin, t) })));
+  platform.win.onCloseRequested(() => void app.getState().requestClose());
   return { app, progress, pools, waitIdle };
 }

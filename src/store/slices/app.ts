@@ -21,6 +21,7 @@ export interface AppSlice {
   clearAnchor(): void;
   minimize(): Promise<void>;
   toggleMaximize(): Promise<void>;
+  /** The title bar and system close both land here. Later calls get the same promise; the window closes even if saving fails. */
   requestClose(): Promise<void>;
   /** Shows the hidden window once; later calls do nothing. */
   reveal(): void;
@@ -28,6 +29,7 @@ export interface AppSlice {
 
 export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) => {
   let inflight: Promise<void> | null = null;
+  let closing: Promise<void> | null = null;
   let revealed = false;
 
   const killLeftovers = () =>
@@ -89,10 +91,17 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
     clearAnchor: () => set({ anchor: null }),
     minimize: () => platform.win.minimize(),
     toggleMaximize: () => platform.win.toggleMaximize(),
-    async requestClose() {
-      await get().prepareClose();
-      await killLeftovers();
-      await platform.win.close();
+    requestClose() {
+      closing ??= (async () => {
+        try {
+          await get().prepareClose();
+        } catch (e) {
+          console.warn('prepareClose failed:', e);
+        }
+        await killLeftovers();
+        await platform.win.destroy();
+      })();
+      return closing;
     },
     reveal() {
       if (revealed) return;
