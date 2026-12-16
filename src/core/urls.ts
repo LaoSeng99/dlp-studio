@@ -32,11 +32,12 @@ export function isDirectUrl(u: string): boolean {
   }
 }
 
-/** Host (with a non-default port) and path, query and fragment left out: how a pasted link is matched to a past download (round6 D1). */
+/** How a pasted link is matched to a past download (round6 D1): host (with a non-default port) and path, fragment dropped.
+ * A direct link drops the query too, so a re-signed link still matches; a page keeps it, since `watch?v=` is the video. */
 export function urlKey(u: string): string | null {
   try {
     const x = new URL(u.trim());
-    return x.host + x.pathname;
+    return x.host + x.pathname + (DIRECT_EXT.test(x.pathname) ? '' : x.search);
   } catch {
     return null;
   }

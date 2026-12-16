@@ -103,11 +103,20 @@ describe('isDirectUrl', () => {
 });
 
 describe('urlKey', () => {
-  it('keeps host, a non-default port and path; drops query, fragment and the default port', () => {
-    expect(urlKey('https://CDN.example/v/a.mp4?t=1#x')).toBe('cdn.example/v/a.mp4');
+  it('keeps host, a non-default port and path; drops fragment and the default port', () => {
     expect(urlKey('http://127.0.0.1:8080/a/master.m3u8')).toBe('127.0.0.1:8080/a/master.m3u8');
-    expect(urlKey('https://example.com:443/v')).toBe('example.com/v');
+    expect(urlKey('https://example.com:443/v#x')).toBe('example.com/v');
     expect(urlKey('not a link')).toBeNull();
+  });
+
+  it('a direct link drops the query, so a re-signed link matches', () => {
+    expect(urlKey('https://CDN.example/v/a.mp4?t=1#x')).toBe('cdn.example/v/a.mp4');
+    expect(urlKey('https://cdn.example/a/master.m3u8?t=2')).toBe(urlKey('https://cdn.example/a/master.m3u8?t=1'));
+  });
+
+  it('a page keeps the query, so two videos on one watch path differ', () => {
+    expect(urlKey('https://www.example.com/watch?v=abc#t=5')).toBe('www.example.com/watch?v=abc');
+    expect(urlKey('https://www.example.com/watch?v=abc')).not.toBe(urlKey('https://www.example.com/watch?v=xyz'));
   });
 });
 
