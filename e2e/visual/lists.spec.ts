@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { openApp } from './app';
+import { openApp, SKINS } from './app';
 
 const st = (page: Page) =>
   page.evaluate(() => {
@@ -14,6 +14,42 @@ const create = (page: Page, name: string, urls: string[]) =>
   );
 
 const card = (page: Page, name: string) => page.locator('article[data-phase]').filter({ hasText: name });
+
+for (const skin of SKINS) {
+  test(`lists · ${skin}`, async ({ page }) => {
+    const errors = await openApp(page, skin, 'lists', 'lists');
+    await expect(page.locator('[data-id="c3"]')).toBeVisible();
+    await expect(page).toHaveScreenshot(`lists-${skin}.png`, { animations: 'disabled' });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('lists · syncing, and its bar on the queue page', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'lists', 'lists-sync');
+  await expect(page.locator('[data-id="c1"][data-phase="dl"]')).toBeVisible();
+  await expect(page).toHaveScreenshot('lists-sync-dark.png', { animations: 'disabled' });
+  await page.evaluate(() => (window as any).__dlp.store.app.getState().setView('queue'));
+  await expect(page.locator('[data-syncbar]')).toBeVisible();
+  await expect(page).toHaveScreenshot('syncbar-dark.png', { animations: 'disabled' });
+  expect(errors).toEqual([]);
+});
+
+test('lists · new-list window', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'lists', 'lists');
+  await page.getByRole('button', { name: '新建列表' }).click();
+  await page.getByLabel('频道', { exact: true }).fill('https://example.com/@open-movie-studio\nnot a link\nhttps://example.com/@open-film-archive');
+  await page.getByLabel('名字').fill('开放电影');
+  await expect(page).toHaveScreenshot('newlist-dark.png', { animations: 'disabled' });
+  expect(errors).toEqual([]);
+});
+
+test('lists · command sheet', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'lists', 'lists');
+  await page.getByRole('button', { name: '命令' }).click();
+  await expect(page.getByRole('region', { name: '命令' })).toBeVisible();
+  await expect(page).toHaveScreenshot('list-command-dark.png', { animations: 'disabled' });
+  expect(errors).toEqual([]);
+});
 
 test('lists · add a channel, sync it, sync again finds nothing', async ({ page }) => {
   const errors = await openApp(page, 'dark', 'lists');
