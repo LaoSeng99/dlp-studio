@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>L · 列表页剩下的三小块 · round8</title><link rel="stylesheet" href="../round3/base.css"></head>
+<body><script src="../round3/kit.js"></script><script>
+document.head.insertAdjacentHTML('beforeend', `<style>
+.qempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding-bottom:60px;color:var(--ink3);text-align:center;line-height:1.8}
+.qempty .ic{width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center;background:var(--glass2);border:1px solid var(--edge);color:var(--accent)}
+.qempty .ic .ico{width:28px;height:28px}.qempty b{font-size:17px;color:var(--ink)}
+.qempty .pb{margin-top:6px}
+.first{margin:18px 20px 0 8px;border-radius:18px;padding:20px 22px}
+.first h2{font-size:18px;font-weight:750;margin-bottom:2px}.first>small{color:var(--ink3);font-size:12px;display:block;margin-bottom:16px}
+.first .row{display:flex;justify-content:flex-end;margin-top:14px}
+.bigadd{display:flex;align-items:center;gap:10px;width:520px;height:46px;border-radius:23px;padding:0 6px 0 16px}
+.bigadd input{flex:1;border:0;outline:0;background:none;font:inherit;color:var(--ink)}.bigadd input::placeholder{color:var(--ink3)}
+.ren{display:flex;align-items:center;gap:6px}
+.ren input{font:inherit;font-size:20px;font-weight:750;letter-spacing:-.3px;width:190px;height:34px;padding:0 10px;border-radius:10px;border:1.5px solid var(--accent);background:var(--sel);color:var(--ink);outline:0}
+.ren .cb{width:28px;height:28px}
+.hmenu .hd{padding:6px 10px 4px;font-size:11px;color:var(--ink3)}
+.plr{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;cursor:pointer}.plr.on{background:var(--sel)}
+.plr i{width:15px;height:15px;border-radius:50%;border:1.5px solid var(--ink3);box-sizing:border-box;flex-shrink:0}.plr.on i{border:4.5px solid var(--accent)}
+.plr b{font-weight:600;font-size:13px;display:block}.plr small{color:var(--ink3);font-size:11.5px}
+</style>`);
+
+const more = `<button class="pb soft" style="width:28px;padding:0;justify-content:center">${svg(I.more)}</button>`;
+const btns = `<button class="pb soft">${svg(I.code)}命令</button><button class="pb soft">检查更新</button><button class="pb">${svg(I.retry)}同步全部</button>${more}`;
+const H2 = '<h2>开放电影<span class="chip2">视频·最高画质</span></h2>';
+const lists = (o = {}, h2 = H2) => listsPage({ headBtns: btns + (o.menu || ''), tabs: o.tabs }).replace(H2, h2);
+const addTab = `<button class="ltab add">${svg(I.plus)}新建列表</button>`;
+const lv = (main, overlay = '') => frame({ view: 'lists', main, overlay });
+
+const form = `<div class="fm">
+  <label>名字</label><div><input class="fi" placeholder="例如：动画短片"></div>
+  <label>预设</label><div><select class="fi"><option>视频·最高画质</option></select></div>
+  <label>保存到</label><div><div class="frow"><input class="fi" value="视频\\"><button class="pb soft">${svg(I.folder)}选择</button></div></div>
+  <label>频道</label><div><textarea class="fi" style="height:96px" placeholder="每行一个频道或播放列表链接，可以留空，之后再加"></textarea></div></div>`;
+
+const PRE = [['视频·最高画质', '任意编码，MKV 封装，不转码', 1], ['视频·车机兼容', 'H.264 + AAC，最高 1080p，MP4'], ['视频·强制转码', '慢，兼容性最好'], ['音乐·车机兼容', '转成 MP3，有原生 MP3 就不转码'], ['音乐·最高音质', '保留原始编码（通常是 Opus）']];
+const presetMenu = (style) => menu(PRE.map(([t, s, on]) => ({ t, s, on })), style).replace('<button', '<div class="hd">只影响之后下载的视频，下过的不会重下</div><button');
+
+page('L · 列表页剩下的三小块', '菜单（B1）、新建列表、频道卡片都已经定了。还缺三处：一个列表都没有时的画面（L），「重命名…」点开后的样子（R），「改预设…」点开后的样子（P）。看完回复每组选哪个，例如「L1 R1 P1」。', [
+  { id: 'L1', title: '没有列表：和下载页的空状态一致', rec: true,
+    desc: '居中一个图标、一句说明、一个「新建列表」按钮，点了打开已经定好的新建弹层。不用多做一套界面，两页的空状态也长得一样。',
+    html: lv(`<div class="qempty"><div class="ic">${svg(I.list)}</div><b>还没有列表</b><div>一个列表记录一组频道或播放列表<br>同步时只下载还没下过的视频</div><button class="pb">${svg(I.plus)}新建列表</button></div>`) },
+  { id: 'L2', title: '没有列表：表单直接铺在页面上',
+    desc: '第一次进来就能填，少点一次按钮。代价是同样的表单有两个样子（页面里一份，弹层里一份）。',
+    html: lv(`<div class="first glass"><h2>新建第一个列表</h2><small>一个列表记录一组频道，同步时只下载还没下过的视频</small>${form}<div class="row"><button class="pb">创建</button></div></div>`) },
+  { id: 'L3', title: '没有列表：先贴链接，列表自动建',
+    desc: '只有一个输入框。贴了频道链接就自动建一个「我的列表」，用默认的预设和位置，之后在「⋯」里改。最快，但预设和保存位置是替你选的。',
+    html: lv(`<div class="qempty"><div class="ic">${svg(I.list)}</div><b>贴一个频道或播放列表</b><div class="bigadd glass">${svg(I.link)}<input placeholder="https://…"><button class="pb">添加</button></div><div>会放进「我的列表」，用「视频·最高画质」下载到视频文件夹</div></div>`) },
+
+  { id: 'R1', title: '重命名：标题原地变成输入框', rec: true,
+    desc: '点「重命名…」后，列表头的名字直接变成输入框并选中全文。回车或 ✓ 保存，Esc 或 ✕ 放弃。重名时框下面出红字，不关闭。',
+    html: lv(lists({}, `<h2><span class="ren"><input value="开放电影"><button class="cb" title="保存">${svg(I.check)}</button><button class="cb" title="放弃">${svg(I.x)}</button></span><span class="chip2">视频·最高画质</span></h2>`)) },
+  { id: 'R2', title: '重命名：小弹层',
+    desc: '和直链的命名窗口同一个样子。地方大，能顺便说明「保存位置不跟着变」，但改个名字要盖住整页。',
+    html: lv(lists(), modal({ title: '重命名列表', sub: '保存位置不会跟着变，已下载的文件不动', width: 420, body: '<input class="fi" value="开放电影" style="margin-top:4px">',
+      foot: '<div style="flex:1"></div><button class="pb soft">取消</button><button class="pb">保存</button>' })) },
+  { id: 'R3', title: '重命名：在标签上改',
+    desc: '输入框出现在顶部的标签里。离「⋯」菜单比较远，眼睛要从右上角跳到左上角。',
+    html: lv(lists({ tabs: `<button class="ltab on"><input value="开放电影"></button><button class="ltab">CC 音乐<small>5</small></button>${addTab}` })) },
+
+  { id: 'P1', title: '改预设：在「⋯」的位置换成预设菜单', rec: true,
+    desc: '点「改预设…」后，同一个位置的菜单换成预设列表，和下载页的预设下拉（A3）同一个样子。点一下就生效。',
+    html: lv(lists({ menu: presetMenu('right:0;top:36px;width:270px') })) },
+  { id: 'P2', title: '改预设：小弹层',
+    desc: '单选列表，要点「保存」才生效。不容易点错，但多一步。',
+    html: lv(lists(), modal({ title: '改预设', sub: '只影响之后下载的视频，下过的不会重下', width: 440,
+      body: PRE.map(([t, s, on]) => `<div class="plr ${on ? 'on' : ''}"><i></i><div><b>${t}</b><small>${s}</small></div></div>`).join(''),
+      foot: '<div style="flex:1"></div><button class="pb soft">取消</button><button class="pb">保存</button>' })) },
+  { id: 'P3', title: '改预设：标题旁的预设标签就是下拉按钮',
+    desc: '名字旁边的「视频·最高画质」变成按钮，点开就是预设菜单，「⋯」里不再放「改预设…」。最直接，但会改动已经定好的 B1 菜单。',
+    html: lv(lists({}, `<h2>开放电影<span style="position:relative;font-size:12.5px;letter-spacing:0"><button class="ddbtn">视频·最高画质${svg(I.down)}</button>${presetMenu('left:0;right:auto;top:32px;width:270px')}</span></h2>`)) },
+]);
+</script></body></html>
