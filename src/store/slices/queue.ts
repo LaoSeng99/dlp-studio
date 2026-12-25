@@ -2,7 +2,9 @@ import { buildArgs, tempDirOf } from '../../core/args/build';
 import { URL_PLACEHOLDER } from '../../core/args/display';
 import { BUILTIN_PRESETS, DEFAULT_PRESET_ID } from '../../core/args/presets';
 import type { Job, Paths, Preset, Segment } from '../../core/args/types';
+import { estimateSize, findAudio, findVideo, type FormatChoice, isPickable, kindOfChoice, requestedOf } from '../../core/formats';
 import { fromJson } from '../../core/meta';
+import { type Kind, kindOfPreset } from '../../core/queue';
 import type { Settled } from '../../core/runner/pool';
 import { planStages } from '../../core/stage';
 import { createTask, isRestorable, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
@@ -60,6 +62,8 @@ export interface QueueSlice {
   /** Empty or unusable text means the title-hash8 default. Starts the task unless it waits for a format pick. */
   nameTask(id: string, raw: string): void;
   nameAllDefault(): void;
+  /** Rebuilds a waiting task's args from the user's pick. False when it is too late. The picker slice holds and releases it. */
+  chooseFormat(id: string, choice: FormatChoice): boolean;
   /** On a task waiting to auto-resume: resume now, or give up on the missing fragments and skip them. */
   retryNow(id: string): void;
   skipMissing(id: string): void;
@@ -102,15 +106,17 @@ interface JobCtx {
   autoSkip: boolean;
 }
 
+const dirFor = (kind: Kind, s: Settings) => (kind === 'music' ? s.musicDir : s.videoDir);
+
 /** What a paste of `url` builds; the command preview calls it too, so both show the same args. */
-function jobCtxFor(url: string, settings: Settings, paths: AppPaths): { ctx: JobCtx; kind: 'video' | 'music'; direct: boolean } {
+function jobCtxFor(url: string, settings: Settings, paths: AppPaths): { ctx: JobCtx; kind: Kind; direct: boolean } {
   const preset = presetFor(settings.queuePresetId);
   const { pickFirst, autoSkipFragments: autoSkip } = settings;
-  const kind = preset.base.startsWith('music') ? 'music' : 'video';
+  const kind = kindOfPreset(preset.base);
   const argPaths: Paths = {
     bin: paths.bin,
     cache: paths.cache,
-    outputDir: kind === 'music' ? settings.musicDir : settings.videoDir,
+    outputDir: dirFor(kind, settings),
     archivesDir: paths.archives,
   };
   const direct = isDirectUrl(url);
@@ -171,10 +177,11 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     const segments = segmentsOf(c);
     const planArgs = planArgsOf(segments);
     if (t.status === 'awaiting-gap') return;
-    enqueueDownload(t.id, segments, planArgs, t.status !== 'queued');
+    enqueueDownload(t.id, segments, t.status !== 'queued');
     if (t.status === 'awaiting-name') set({ naming: [...get().naming, t.id] });
     if (t.status === 'awaiting-dup') set({ seenQueue: [...get().seenQueue, t.id] });
-    if (t.status === 'awaiting-format') enqueuePrefetch(t.id, t.url, c.preset, c.paths, planArgs, true);
+    // Without a new prefetch, one named or answered later would wait for its formats forever.
+    if (c.pickFirst && t.status !== 'queued' && !t.streams) enqueuePrefetch(t.id, t.url, c.preset, c.paths, planArgs, true);
   };
   /** Every change to the pool's args goes through here, so the card's command sheet shows the same array. */
   const plan = (id: string, segments: Segment[]) => {
@@ -210,6 +217,12 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     if (dir) platform.files.removeTemp(dir).catch((e) => get().showToast(`没能删掉下载的中间文件：${errText(e)}`));
   };
 
+  /** Not awaited: yt-dlp creates the folder itself, and hiding its parent works before or after. */
+  const prepareTemp = (id: string) => {
+    const dir = tempOf(id);
+    if (dir) platform.files.prepareTemp(dir).catch(() => {});
+  };
+
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const clearTimer = (id: string) => {
     clearTimeout(timers.get(id));
@@ -227,7 +240,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     if (flags.singleConn) c.job = { ...c.job, singleConn: true };
     const segments = segmentsOf(c);
     dispatch(id, { type: 'requeue', ...flags, ...(flags.fresh ? { skipMode: c.autoSkip } : {}) });
-    enqueueDownload(id, segments, planArgsOf(segments), false);
+    enqueueDownload(id, segments, false);
   };
 
   function applyPlan(id: string, plan: RetryPlan) {
@@ -320,11 +333,13 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
   /** Skipped as seen before: leaves like a cancel, without the cancel toast. */
   const quiet = new Set<string>();
 
-  /** Where a task goes once nothing holds it back: the name window, or the download pool. */
+  /** Where a task goes once nothing holds it back: the name window, the format pick, or the download pool. */
   const admit = (id: string) => {
     const t = get().tasks[id];
     if (t?.status === 'awaiting-name' && !get().naming.includes(id)) set({ naming: [...get().naming, id] });
-    else if (t?.status === 'queued') pools.download.release(id);
+    else if (t?.status === 'awaiting-format') presetIfNoPick(id);
+    // An open picker still holds it and releases it on close.
+    else if (t?.status === 'queued' && get().picker?.taskId !== id) pools.download.release(id);
   };
 
   /** True when history has the source and the task now waits for the user. A failed lookup never blocks a download. */
@@ -338,6 +353,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     if (!past || !get().order.includes(id)) return false;
     dispatch(id, { type: 'seen', past });
     if (get().tasks[id]?.status !== 'awaiting-dup') return false;
+    if (get().picker?.taskId === id) set({ picker: null });
     if (!get().seenQueue.includes(id)) set({ seenQueue: [...get().seenQueue, id] });
     return true;
   };
@@ -353,13 +369,15 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     if (!seen && queued) admit(id);
   };
 
-  /** The picker cannot open without formats, so the task downloads with its preset instead (components.md §7.2). */
-  const fallBackToPreset = (id: string) => {
+  /** Nothing to pick from, once the prefetch has answered: download with the preset instead (components.md §7.2). */
+  const presetIfNoPick = (id: string) => {
     const t = get().tasks[id];
-    if (t?.status !== 'awaiting-format') return;
+    if (t?.status !== 'awaiting-format' || t.meta.state === 'pending') return;
+    if (t.streams && !t.meta.isLive && isPickable(t.streams, t.kind)) return;
     dispatch(id, { type: 'use-preset' });
     pools.download.release(id);
-    get().showToast(`没能读取可选规格，已按预设「${presetFor(t.presetId).name}」下载`);
+    const why = t.meta.state === 'failed' ? '没能读取可选规格' : '这个链接没有可选的规格';
+    get().showToast(`${why}，已按预设「${presetFor(t.presetId).name}」下载`);
   };
 
   const enqueuePrefetch = (id: string, url: string, preset: Preset, paths: Paths, planArgs: string[], anyFormat: boolean) => {
@@ -378,7 +396,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
           const info = r.kind === 'exit' && r.code === 0 ? fromJson(stdout.join('\n')) : null;
           if (!info) {
             dispatch(id, { type: 'meta-failed' });
-            fallBackToPreset(id);
+            presetIfNoPick(id);
           } else if (anyFormat) {
             // Without the preset's -f, the size and requested formats describe yt-dlp's default pick, not this download.
             const { sizeBytes: _s, sizeApprox: _a, ...meta } = info.meta;
@@ -390,21 +408,27 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
               dispatch(id, { type: 'formats', requested: info.requested, plan: planStages(planArgs, info.requested) });
             }
           }
-          if (info) void checkSource(id, info.meta.extractor, info.meta.videoId);
+          if (info) {
+            dispatch(id, { type: 'streams', streams: info.streams });
+            void checkSource(id, info.meta.extractor, info.meta.videoId).then(() => presetIfNoPick(id));
+          }
         }
         finishCancel(id);
       },
     });
   };
 
-  const enqueueDownload = (id: string, segments: Segment[], planArgs: string[], held: boolean) => {
-    // Not awaited: yt-dlp creates the folder itself, and hiding its parent works before or after.
-    const temp = tempOf(id);
-    if (temp) platform.files.prepareTemp(temp).catch(() => {});
+  const enqueueDownload = (id: string, segments: Segment[], held: boolean) => {
+    let planArgs: string[] = [];
+    prepareTemp(id);
     pools.download.enqueue({
       id,
       segments,
-      onStart: (spawned) => dispatch(id, { type: 'start', segments: spawned, at: Date.now() }),
+      onStart: (spawned) => {
+        // Not the args from enqueue: a format pick may have replaced them since.
+        planArgs = planArgsOf(spawned);
+        dispatch(id, { type: 'start', segments: spawned, at: Date.now() });
+      },
       onEvent: (ev) => {
         if (ev.type !== 'line') return;
         const t = get().tasks[id];
@@ -490,7 +514,27 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       const then = c.pickFirst ? 'awaiting-format' : 'queued';
       set({ naming: get().naming.filter((x) => x !== id) });
       dispatch(id, { type: 'named', name, then });
-      if (then === 'queued') pools.download.release(id);
+      admit(id);
+    },
+
+    chooseFormat(id, choice) {
+      const t = get().tasks[id];
+      const c = jobs.get(id);
+      if (!c || !t?.streams || (t.status !== 'queued' && t.status !== 'awaiting-format')) return false;
+      c.job = { ...c.job, choice };
+      const kind = kindOfChoice(choice);
+      const outputDir = kind === t.kind ? c.paths.outputDir : dirFor(kind, get().settings);
+      if (outputDir !== c.paths.outputDir) {
+        dropTemp(id);
+        c.paths = { ...c.paths, outputDir };
+        prepareTemp(id);
+      }
+      const segments = segmentsOf(c);
+      const requested = requestedOf(choice, t.streams);
+      const sizeBytes = estimateSize(choice, findVideo(t.streams, choice.video), findAudio(t.streams, choice.audio), t.meta.durationSec);
+      plan(id, segments);
+      dispatch(id, { type: 'choose', choice, kind, plan: planStages(planArgsOf(segments), requested), requested, sizeBytes });
+      return true;
     },
 
     retryNow(id) {
@@ -591,7 +635,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       if (t?.status !== 'failed' || !t.segments) return;
       const { segments } = t;
       dispatch(id, { type: 'requeue' });
-      enqueueDownload(id, segments, planArgsOf(segments), false);
+      enqueueDownload(id, segments, false);
     },
 
     openFile(id) {
@@ -651,7 +695,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
         // Picking first forces a prefetch even with prefetch off: the picker needs the format list.
         if (settings.prefetch || pickFirst) enqueuePrefetch(id, url, preset, argPaths, planArgs, pickFirst);
         // Held until history says this source is new; a direct link is named only after that (round6 D1).
-        enqueueDownload(id, segments, planArgs, true);
+        enqueueDownload(id, segments, true);
         void checkHistory(id, { urlKey: urlKey(url) }).then((seen) => seen || admit(id));
         added++;
       }
@@ -666,6 +710,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
         order: get().order.filter((x) => x !== id),
         naming: get().naming.filter((x) => x !== id),
         seenQueue: get().seenQueue.filter((x) => x !== id),
+        ...(get().picker?.taskId === id ? { picker: null } : {}),
       });
       // Prefetch first: if it was only queued, it leaves synchronously and the download's settle can toast right away.
       pools.prefetch.cancel(prefetchId(id));

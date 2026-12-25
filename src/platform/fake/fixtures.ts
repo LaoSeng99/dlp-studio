@@ -43,15 +43,30 @@ export const FORMATS: FakeFormat[] = [
   v('401', 2160, 'av01.0.12M.08', 'mp4', 1100),
 ];
 
-const byId = (id: string) => FORMATS.find((f) => f.format_id === id)!;
+/** A master playlist's variants as yt-dlp lists them: audio included, no codecs, sizes only by `tbr` (stage4-formats.md #9). */
+const MUXED = [[360, 400], [480, 800], [720, 1500]].map(([height, tbr]) => ({
+  format_id: String(tbr), ext: 'mp4', vcodec: null, acodec: null, height, width: Math.round((height * 16) / 9), tbr, filesize: null,
+})) as unknown as FakeFormat[];
+
+/** `muxed` has only formats with their own audio, `muxed-one` a single one. */
+export const formatsFor = (url: string): FakeFormat[] =>
+  url.includes('muxed-one') ? MUXED.slice(0, 1) : url.includes('muxed') ? MUXED : FORMATS;
 
 /** Rough stand-in for yt-dlp's selector. null is "Requested format is not available": no pre-merged format here. */
-export function selectFormats(spec: string | null): { formatId: string; requested: FakeFormat[] } | null {
+export function selectFormats(spec: string | null, url = ''): { formatId: string; requested: FakeFormat[] } | null {
+  const list = formatsFor(url);
+  const byId = (id: string) => list.find((f) => f.format_id === id)!;
+  if (spec && /^\d+(\+\d+)?$/.test(spec)) {
+    const ids = spec.split('+');
+    if (url.includes('stale') || !ids.every(byId)) return null;
+    return { formatId: spec, requested: ids.length > 1 ? ids.map(byId) : [] };
+  }
+  if (list !== FORMATS) return !spec || /\/best(\[ext=mp4\])?$/.test(spec) ? { formatId: list[list.length - 1].format_id, requested: [] } : null;
   const first = spec?.split('/')[0] ?? 'bv*+ba';
   let ids: string[];
   if (first.startsWith('bestaudio[ext=m4a]')) return { formatId: '140', requested: [] };
   if (first.startsWith('bestaudio') || first === 'ba') return { formatId: '251', requested: [] };
-  if (!first.includes('+')) return spec?.includes('/') ? selectFormats(spec.split('/').slice(1).join('/')) : null;
+  if (!first.includes('+')) return spec?.includes('/') ? selectFormats(spec.split('/').slice(1).join('/'), url) : null;
   if (first.includes('vcodec^=avc1')) ids = ['137', '140'];
   else ids = ['401', '251'];
   return { formatId: ids.join('+'), requested: ids.map(byId) };
@@ -73,9 +88,9 @@ export function thumbnail(url: string): string {
 }
 
 export function infoJson(url: string, spec: string | null, live: boolean): Record<string, unknown> | null {
-  const pick = live ? { formatId: 'hls-live', requested: [] } : selectFormats(spec);
+  const pick = live ? { formatId: 'hls-live', requested: [] } : selectFormats(spec, url);
   if (!pick) return null;
-  const top = pick.requested.length ? {} : live ? { vcodec: 'avc1', acodec: 'mp4a.40.2' } : byId(pick.formatId);
+  const top = pick.requested.length ? {} : live ? { vcodec: 'avc1', acodec: 'mp4a.40.2' } : formatsFor(url).find((f) => f.format_id === pick.formatId);
   const info: Record<string, unknown> = {
     _type: 'video',
     id: VIDEO_ID,
@@ -87,7 +102,7 @@ export function infoJson(url: string, spec: string | null, live: boolean): Recor
     thumbnail: thumbnail(url),
     is_live: live,
     ...(live ? {} : { duration: DURATION }),
-    formats: live ? [] : FORMATS,
+    formats: live ? [] : formatsFor(url),
     ...top,
     format_id: pick.formatId,
   };

@@ -181,14 +181,30 @@ describe('meta', () => {
 describe('choose', () => {
   const choice = { video: '137', audio: '140', container: 'mp4' as const, audioOut: 'keep' as const, rec: 0, label: '1080p' };
   const plan: StagePlan = { nodes: ['start', 'av', 'done'], ppLabel: '' };
+  const ev: Extract<TaskEvent, { type: 'choose' }> = { type: 'choose', choice, plan, kind: 'music', requested: [], sizeBytes: 7 };
 
   it('turns awaiting-format into queued with the new plan', () => {
-    expect(reduceTask(make({ pickFirst: true }), { type: 'choose', choice, plan })).toMatchObject({ status: 'queued', choice, plan });
+    expect(reduceTask(make({ pickFirst: true }), ev)).toMatchObject({ status: 'queued', choice, plan });
+  });
+
+  it("replaces the size and streams of the preset's pick, also with an unknown size", () => {
+    const t = run(make(), [{ type: 'meta', meta: { title: 'x', sizeBytes: 99 }, source: 'prefetch' }]);
+    expect(reduceTask(t, ev)).toMatchObject({ kind: 'music', requested: [], meta: { title: 'x', sizeBytes: 7, sizeApprox: true } });
+    expect(reduceTask(t, { ...ev, sizeBytes: null }).meta.sizeBytes).toBeUndefined();
+  });
+
+  it('a pick that is gone at download time says so', () => {
+    const t = run(reduceTask(make(), ev), [
+      { type: 'start', segments: SEGS, at: 1 },
+      { type: 'stderr', line: 'ERROR: [x] y: Requested format is not available. Use --list-formats' },
+      { type: 'settled', settled: { kind: 'exit', code: 1, cancelled: false }, at: 2 },
+    ]);
+    expect(t.error).toMatchObject({ code: 'format', message: expect.stringContaining('选的规格已经没有了') });
   });
 
   it('is ignored once running', () => {
     const t = started();
-    expect(reduceTask(t, { type: 'choose', choice, plan })).toBe(t);
+    expect(reduceTask(t, ev)).toBe(t);
   });
 });
 

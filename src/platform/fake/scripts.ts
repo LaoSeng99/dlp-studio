@@ -174,14 +174,14 @@ export function downloadScript(args: string[], healed = false): ScriptLine[] {
   if (c.url.includes('livestream')) return liveScript(c, head);
 
   const spec = valueAfter(args, '-f');
-  const pick = selectFormats(spec);
+  const pick = selectFormats(spec, c.url);
   const info = infoJson(c.url, spec, false);
   if (!pick || !info) return [head, err(NO_FORMAT, c.tick), exit(1)];
 
   const extract = args.includes('-x');
   const merged = pick.requested.length > 0;
   const ext = extract
-    ? (valueAfter(args, '--audio-format') ?? 'opus')
+    ? (valueAfter(args, '--audio-format') ?? (String(info.acodec).startsWith('mp4a') ? 'm4a' : 'opus'))
     : (valueAfter(args, '--recode-video') ?? valueAfter(args, '--merge-output-format') ?? 'mkv');
   const file = `${c.base}.${ext}`;
   const lines: ScriptLine[] = [head, ...infoLines(info, pick.requested, c.tick)];
@@ -200,7 +200,7 @@ export function downloadScript(args: string[], healed = false): ScriptLine[] {
 
   const parts = merged
     ? pick.requested.map((f) => ({ id: f.format_id, name: `${c.base}.f${f.format_id}.${f.ext}`, total: sizeOf(f) }))
-    : [{ id: pick.formatId, name: `${c.base}.${String(info.ext)}`, total: Number(info.filesize ?? 0) }];
+    : [{ id: pick.formatId, name: `${c.base}.${String(info.ext)}`, total: Number(info.filesize ?? 0) || 8 * 1024 * 1024 }];
   const first = firstStream(c, args, parts[0].id, parts[0].name, parts[0].total, healed);
   lines.push(...first.lines);
   if (first.aborted) return [...lines, exit(1)];

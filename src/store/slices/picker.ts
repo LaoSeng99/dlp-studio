@@ -1,0 +1,50 @@
+import type { FormatChoice } from '../../core/formats';
+import type { Slice } from '../types';
+
+export const PICKED_TOAST = '规格已应用';
+export const STARTED_TOAST = '这个任务已经开始下载，不能再改规格了';
+
+export interface PickerSlice {
+  /** The task whose format picker is open. It cannot start until the picker closes. */
+  picker: { taskId: string } | null;
+  openPicker(id: string): void;
+  applyPicker(choice: FormatChoice): void;
+  /** Without a pick: a queued task goes on as it was, one waiting for a format keeps waiting. */
+  closePicker(): void;
+}
+
+export const createPickerSlice: Slice<PickerSlice> = (set, get, { pools }) => {
+  const leave = (): string | null => {
+    const id = get().picker?.taskId ?? null;
+    if (id !== null) set({ picker: null });
+    return id;
+  };
+  const release = (id: string) => {
+    if (get().tasks[id]?.status === 'queued') pools.download.release(id);
+  };
+
+  return {
+    picker: null,
+
+    openPicker(id) {
+      get().closePicker();
+      const t = get().tasks[id];
+      if (t?.status === 'running') get().showToast(STARTED_TOAST);
+      if (!t?.streams || (t.status !== 'queued' && t.status !== 'awaiting-format')) return;
+      if (!pools.download.hold(id)) return get().showToast(STARTED_TOAST);
+      set({ picker: { taskId: id } });
+    },
+
+    applyPicker(choice) {
+      const id = leave();
+      if (id === null) return;
+      if (get().chooseFormat(id, choice)) get().showToast(PICKED_TOAST);
+      release(id);
+    },
+
+    closePicker() {
+      const id = leave();
+      if (id !== null) release(id);
+    },
+  };
+};

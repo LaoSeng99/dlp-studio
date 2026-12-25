@@ -1,6 +1,7 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flatten } from '../core/args/build';
+import { recommend } from '../core/formats';
 import { createFakePlatform, type FakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
 import { RESTORED_TOAST } from './slices/queue';
@@ -117,5 +118,60 @@ describe('queue across a restart', () => {
     await written();
     expect(await rows(platform)).toEqual([]);
     expect(a.toasts).not.toContain(RESTORED_TOAST(1));
+  });
+
+  it('waiting for a pick: the format list survives, so nothing is fetched again', async () => {
+    const platform = newPlatform();
+    const a = await start(platform);
+    await a.s().updateSettings({ pickFirst: true });
+    a.s().addFromText('https://example.com/v/ok');
+    await vi.runAllTimersAsync();
+    await a.s().requestClose();
+
+    const run = vi.spyOn(platform.runner, 'run');
+    const b = await start(platform);
+    await vi.runAllTimersAsync();
+    const id = b.s().order[0];
+    expect(run).not.toHaveBeenCalled();
+    b.s().openPicker(id);
+    b.s().applyPicker(recommend(b.s().tasks[id].streams!)[3]!);
+    await vi.runAllTimersAsync();
+    expect(b.s().tasks[id]).toMatchObject({ status: 'done', files: ['C:\\Users\\fake\\Music\\Sample Clip.opus'] });
+  });
+
+  it('closed before its formats came, while waiting for a name: they are fetched after the restart', async () => {
+    const platform = newPlatform();
+    const a = await start(platform);
+    await a.s().updateSettings({ pickFirst: true });
+    a.s().addFromText('https://cdn.example.com/slow/master.m3u8');
+    await settle();
+    expect(a.s().tasks[a.s().order[0]]).toMatchObject({ status: 'awaiting-name', streams: null });
+    await a.s().requestClose();
+
+    const b = await start(platform);
+    const id = b.s().order[0];
+    b.s().nameTask(id, 'clip');
+    expect(b.s().tasks[id]).toMatchObject({ status: 'awaiting-format', meta: { state: 'pending' } });
+    await vi.runAllTimersAsync();
+    expect(b.s().tasks[id].streams?.video.length).toBeGreaterThan(0);
+  });
+
+  it('a picked format is kept for the resumed run', async () => {
+    const platform = newPlatform();
+    const a = await start(platform);
+    await a.s().updateSettings({ pickFirst: true });
+    a.s().addFromText('https://example.com/v/slow');
+    await vi.advanceTimersByTimeAsync(2000);
+    const id = a.s().order[0];
+    a.s().openPicker(id);
+    a.s().applyPicker(recommend(a.s().tasks[id].streams!)[2]!);
+    await written();
+    const args = flatten(a.s().tasks[id].segments!);
+    expect(args).toContain('397+250');
+    await a.s().requestClose();
+
+    const run = vi.spyOn(platform.runner, 'run');
+    await start(platform);
+    expect(run.mock.calls[0][1]).toEqual(args);
   });
 });

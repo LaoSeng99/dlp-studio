@@ -1,5 +1,5 @@
 import type { Segment } from './args/types';
-import type { FormatChoice } from './formats';
+import type { FormatChoice, StreamSet } from './formats';
 import { humanizeError, spawnFailed, type TaskError } from './outcome';
 import type { DownloadMeta, RequestedFormat } from './runner/parse';
 import type { Settled } from './runner/pool';
@@ -63,6 +63,10 @@ export interface Task {
   host: string;
   presetId: string;
   choice: FormatChoice | null;
+  /** From the prefetch, for the format picker. Only kept while the task has not started. */
+  streams: StreamSet | null;
+  /** Pasted with 先选规格 on. */
+  pickFirst: boolean;
   kind: 'video' | 'music';
   status: TaskStatus;
   stage: Stage | null;
@@ -119,7 +123,9 @@ export type TaskEvent =
   | { type: 'stderr'; line: string }
   | { type: 'meta'; meta: MetaFields; source: 'prefetch' | 'download' }
   | { type: 'meta-failed' }
-  | { type: 'choose'; choice: FormatChoice; plan: StagePlan }
+  | { type: 'streams'; streams: StreamSet }
+  /** Everything the preset's own pick had set is replaced, so the card never shows its size or streams. */
+  | { type: 'choose'; choice: FormatChoice; kind: Task['kind']; plan: StagePlan; requested: RequestedFormat[]; sizeBytes: number | null }
   /** Gives up picking and downloads with the preset, e.g. when the prefetch failed (components.md §7.2). */
   | { type: 'use-preset' }
   /** A direct link got its name (null: the default). `then` is awaiting-format when the user picks formats first. */
@@ -188,6 +194,8 @@ export function createTask(i: {
     host: hostOf(i.url),
     presetId: i.presetId,
     choice: null,
+    streams: null,
+    pickFirst: i.pickFirst,
     kind: i.kind,
     status: i.direct ? 'awaiting-name' : i.pickFirst ? 'awaiting-format' : 'queued',
     stage: null,
@@ -272,6 +280,7 @@ function settle(t: Task, s: Settled, at: number): Task {
   } else if (s.kind === 'exit') {
     status = 'failed';
     error = humanizeError(t.stderrTail, s.code);
+    if (error.code === 'format' && t.choice) error = { code: 'format', message: '选的规格已经没有了，清除这张卡片后重新粘贴再选' };
   } else {
     status = 'failed';
     error = spawnFailed(s.message);
@@ -294,8 +303,18 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       return t.meta.state === 'pending' ? { ...t, meta: { ...t.meta, state: 'failed' } } : t;
     case 'choose':
       return t.status === 'queued' || t.status === 'awaiting-format'
-        ? { ...t, choice: ev.choice, plan: ev.plan, status: 'queued' }
+        ? {
+            ...t,
+            status: 'queued',
+            choice: ev.choice,
+            kind: ev.kind,
+            plan: ev.plan,
+            requested: ev.requested,
+            meta: { ...t.meta, sizeBytes: ev.sizeBytes ?? undefined, sizeApprox: true },
+          }
         : t;
+    case 'streams':
+      return UNSPAWNED.has(t.status) ? { ...t, streams: ev.streams } : t;
     case 'named':
       return t.status === 'awaiting-name' ? { ...t, status: ev.then, outputName: ev.name } : t;
     case 'use-preset':
@@ -355,10 +374,10 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
     case 'settled':
       return FINISHED.has(t.status) ? t : settle(t, ev.settled, ev.at);
     case 'planned':
-      return UNSPAWNED.has(t.status) ?{ ...t, segments: ev.segments } : t;
+      return UNSPAWNED.has(t.status) ? { ...t, segments: ev.segments } : t;
     case 'start':
       return t.status === 'queued'
-        ? { ...t, status: 'running', stage: { kind: 'starting' }, segments: ev.segments, startedAt: ev.at }
+        ? { ...t, status: 'running', stage: { kind: 'starting' }, segments: ev.segments, streams: null, startedAt: ev.at }
         : t;
   }
 

@@ -4,11 +4,12 @@ import type { Platform } from '../platform/types';
 import type { ProgressSink } from './progress';
 import type { AppSlice } from './slices/app';
 import type { DepsSlice } from './slices/deps';
+import type { PickerSlice } from './slices/picker';
 import type { QueueSlice } from './slices/queue';
 import type { SettingsSlice } from './slices/settings';
 import type { UiSlice } from './slices/ui';
 
-export type AppState = AppSlice & SettingsSlice & DepsSlice & UiSlice & QueueSlice;
+export type AppState = AppSlice & SettingsSlice & DepsSlice & UiSlice & QueueSlice & PickerSlice;
 
 export interface Pools {
   download: Pool;
