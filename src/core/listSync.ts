@@ -99,8 +99,10 @@ export function countAgainstArchive(entries: ListEntry[], archiveLines: string[]
 }
 
 export type ItemOutcome =
-  | { kind: 'added' | 'existing'; meta: DownloadMeta | null; file: string }
-  | { kind: 'archived' | 'filtered' }
+  | { kind: 'added'; meta: DownloadMeta | null; file: string }
+  | { kind: 'existing'; meta: DownloadMeta | null; file: string }
+  | { kind: 'archived' }
+  | { kind: 'filtered' }
   | { kind: 'failed'; meta: DownloadMeta | null; error: TaskError; errorId: string | null };
 
 interface Item {
@@ -203,6 +205,8 @@ export type ChannelEvent =
   | { type: 'wait'; mode: 'check' | 'sync'; redownload: boolean }
   | { type: 'listing' }
   | { type: 'checked' }
+  /** Listed, and back in the pool's queue for the download itself. */
+  | { type: 'listed' }
   | { type: 'syncing'; counts: ChannelCounts }
   | { type: 'current'; title: string }
   | { type: 'item'; outcome: ItemOutcome }
@@ -227,6 +231,8 @@ export function reduceChannel(r: ChannelRun | undefined, ev: ChannelEvent): Chan
       return { ...r, phase: 'list' };
     case 'checked':
       return { ...r, phase: 'checked' };
+    case 'listed':
+      return { ...r, phase: 'wait' };
     case 'syncing': {
       const every = r.redownload || ev.counts.fresh === null;
       return { ...r, phase: 'dl', every, n: every ? ev.counts.total : ev.counts.fresh! };

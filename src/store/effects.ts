@@ -1,5 +1,6 @@
+import type { ItemOutcome, ListEntry } from '../core/listSync';
 import type { Task } from '../core/task';
-import { urlKey } from '../core/urls';
+import { hostOf, urlKey } from '../core/urls';
 import type { NewHistoryRow } from '../platform/sql/repos';
 import type { Platform } from '../platform/types';
 import { errText } from './types';
@@ -25,6 +26,36 @@ export function historyRow(t: Task, status: 'done' | 'failed' | 'interrupted', a
     error: t.error?.message ?? null,
     startedAt: t.startedAt ?? null,
     finishedAt: t.finishedAt ?? at,
+  };
+}
+
+/** One video of a list sync. `entry` is what the listing said about it, for one that failed before yt-dlp printed its metadata. */
+export function listHistoryRow(
+  o: Extract<ItemOutcome, { kind: 'added' | 'existing' | 'failed' }>,
+  c: { listId: string; presetId: string; kind: 'video' | 'music'; channelUrl: string; entry: ListEntry | undefined; argsJson: string },
+): NewHistoryRow {
+  const m = o.meta;
+  const url = m?.webpageUrl ?? c.entry?.url ?? c.channelUrl;
+  const failed = o.kind === 'failed' ? o : null;
+  return {
+    kind: c.kind,
+    status: failed ? 'failed' : 'done',
+    url,
+    urlKey: urlKey(url),
+    host: hostOf(url) || null,
+    title: m?.title ?? c.entry?.title ?? null,
+    uploader: m?.uploader ?? null,
+    thumbnail: m?.thumbnail ?? null,
+    extractor: m?.extractor ?? null,
+    videoId: m?.id ?? failed?.errorId ?? null,
+    filePath: o.kind === 'failed' ? null : o.file,
+    sizeBytes: m?.sizeBytes ?? null,
+    presetId: c.presetId,
+    listId: c.listId,
+    argsJson: c.argsJson,
+    error: failed?.error.message ?? null,
+    startedAt: null,
+    finishedAt: Date.now(),
   };
 }
 

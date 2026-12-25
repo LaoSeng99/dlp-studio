@@ -61,6 +61,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
         view: setup ? 'setup' : 'queue',
         boot: 'ready',
       });
+      void get().loadLists();
       if (!setup) void get().restoreQueue();
       if (setup) void get().installMissing();
       else if (dueForCheck(settings.lastDepsCheck, Date.now())) void get().checkUpdates({ quiet: true });
@@ -95,6 +96,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
       closing ??= (async () => {
         try {
           await get().prepareClose();
+          get().closeLists();
         } catch (e) {
           console.warn('prepareClose failed:', e);
         }
