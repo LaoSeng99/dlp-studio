@@ -60,7 +60,16 @@ export type Job =
       /** 8 hex naming the task's `-P temp:` folder, so the output folder shows only finished files. */
       temp?: string;
     }
-  | { kind: 'list'; url: string; listId: string; redownload: boolean }
+  | {
+      kind: 'list';
+      url: string;
+      listId: string;
+      redownload: boolean;
+      /** Like a single's `temp`, one per channel: a stopped or failed video resumes from it on the next sync. */
+      temp?: string;
+    }
+  /** Lists a channel's videos without opening each one. */
+  | { kind: 'list-check'; url: string }
   /** anyFormat: skip the preset's `-f`, so the picker still gets formats when the preset's would fail. */
   | { kind: 'prefetch'; url: string; anyFormat?: boolean };
 

@@ -35,7 +35,7 @@ const ISO = [
 ];
 
 describe('isolation', () => {
-  it.each<Job>([single, list, { kind: 'prefetch', url: URL }])('comes first for $kind', (job) => {
+  it.each<Job>([single, list, { kind: 'prefetch', url: URL }, { kind: 'list-check', url: URL }])('comes first for $kind', (job) => {
     const segs = buildArgs(job, preset(), paths);
     expect(segs[0]).toEqual({ tag: 'iso', args: ISO });
   });
@@ -121,12 +121,12 @@ describe('direct links and fragments', () => {
     expect(() => mode({ output })).toThrow(/invalid output/);
   });
 
-  it('skipMissing swaps --abort-on-unavailable-fragments for --keep-fragments; list sync does neither', () => {
+  it('skipMissing swaps --abort-on-unavailable-fragments for --keep-fragments; list sync aborts', () => {
     expect(mode({ skipMissing: true })).not.toContain('--abort-on-unavailable-fragments');
     expect(mode({ skipMissing: true })).toContain('--keep-fragments');
     expect(mode({})).not.toContain('--keep-fragments');
     expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--keep-fragments');
-    expect(flatten(buildArgs(list, preset(), paths))).not.toContain('--abort-on-unavailable-fragments');
+    expect(flatten(buildArgs(list, preset(), paths))).toContain('--abort-on-unavailable-fragments');
   });
 
   it('fragment retries: 3 for a single download in either mode, 10 when syncing a list', () => {
@@ -171,9 +171,11 @@ describe('list sync', () => {
   it('uses the fixed template, -i and the list archive', () => {
     expect(seg(list, preset('video-best', { outputTemplate: '%(id)s.%(ext)s' }), 'mode')).toEqual([
       '-P', 'D:\\Videos',
-      '-o', '%(uploader)s/%(title)s.%(ext)s',
+      '-o', '%(uploader)s/%(title)s [%(id)s].%(ext)s',
       '-i',
+      '--abort-on-unavailable-fragments',
       '--fragment-retries', '10',
+      '--match-filters', '!is_live & live_status!=?is_upcoming',
       '--download-archive', 'C:\\Users\\u\\AppData\\Local\\dlp-studio\\archives\\l1.txt',
     ]);
   });
@@ -190,7 +192,15 @@ describe('list sync', () => {
   });
 
   it('trims the title in the fixed template', () => {
-    expect(seg(list, preset('video-best', { trimTitle: true }), 'mode')).toContain('%(uploader)s/%(title).200s.%(ext)s');
+    expect(seg(list, preset('video-best', { trimTitle: true }), 'mode')).toContain('%(uploader)s/%(title).200s [%(id)s].%(ext)s');
+  });
+
+  it('puts intermediates in the channel temp folder', () => {
+    expect(seg({ ...list, temp: '0a1b2c3d' } as Job, preset(), 'mode')!.slice(0, 4)).toEqual(['-P', 'D:\\Videos', '-P', 'temp:D:\\Videos\\.dlp-studio\\0a1b2c3d']);
+  });
+
+  it('list-check only lists, whatever the preset', () => {
+    expect(flatten(buildArgs({ kind: 'list-check', url: URL }, preset('video-best', { embedSubs: true }), paths))).toEqual([...ISO, '-J', '--flat-playlist', URL]);
   });
 });
 

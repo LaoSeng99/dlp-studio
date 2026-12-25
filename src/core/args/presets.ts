@@ -43,7 +43,8 @@ export const SCENES: Record<SceneId, { name: string; short: string; desc: string
 /** design §4: paste-to-download uses this one. */
 export const DEFAULT_PRESET_ID: SceneId = 'video-compat';
 
-export const LIST_TEMPLATE = '%(uploader)s/%(title)s.%(ext)s';
+/** The id keeps two videos with one title apart; without it yt-dlp skips the second and archives it (stage5-lists.md S7). */
+export const LIST_TEMPLATE = '%(uploader)s/%(title)s [%(id)s].%(ext)s';
 
 export const defaultOptions = (): PresetOptions => ({
   embedMetadata: false,

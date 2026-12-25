@@ -29,7 +29,7 @@ export const IO_ARGS: readonly string[] = [
   '--newline',
   '--progress-template', 'download:DLP|%(info.format_id)s|%(progress)j',
   '--progress-template', 'postprocess:DLPPP|%(progress)j',
-  '--print', 'video:DLPMETA|%(.{id,title,duration,filesize,filesize_approx,uploader,thumbnail,extractor_key,is_live,format_id,vcodec,acodec})j',
+  '--print', 'video:DLPMETA|%(.{id,title,duration,filesize,filesize_approx,uploader,thumbnail,extractor_key,webpage_url,is_live,format_id,vcodec,acodec})j',
   '--print', 'video:DLPFMTS|%(requested_formats.:.{format_id,vcodec,acodec,filesize,filesize_approx})j',
   '--print', 'after_move:DLPFILE|%(filepath)s',
   '--no-quiet',
@@ -37,8 +37,11 @@ export const IO_ARGS: readonly string[] = [
   '--retry-sleep', 'fragment:exp=1:4',
 ];
 
-// Single: 3 tries (~7 s each); a missed fragment can be refilled later. List sync keeps no fragments, so it tries 10.
+// Single: 3 tries (~7 s each); a missed fragment can be refilled later. In a list it fails the video, so it tries 10.
 const fragmentRetries = (refillable: boolean) => ['--fragment-retries', refillable ? '3' : '10'];
+
+/** A live stream would hold a download slot until it ends; its replay is picked up by a later sync (stage5-lists.md S11). */
+const SKIP_LIVE = ['--match-filters', '!is_live & live_status!=?is_upcoming'];
 
 const RATE_RE = /^\d+(\.\d+)?[KMG]?$/;
 
@@ -98,14 +101,19 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
     return [iso, { tag: 'scene', args: SCENES[preset.base].args.slice(f, f + 2) }, mode, url];
   }
 
+  if (job.kind === 'list-check') return [iso, { tag: 'mode', args: ['-J', '--flat-playlist'] }, url];
+
   const o = preset.opts;
   const scene = job.kind === 'single' && job.choice ? choiceToSceneArgs(job.choice) : [...SCENES[preset.base].args];
+  const dirs = [
+    '-P', paths.outputDir,
+    // .part, .ytdl, kept fragments and unmerged streams stay here until the final file moves out (spike in stage3-io.md "-P temp").
+    ...(job.temp ? ['-P', `temp:${tempDirOf(paths.outputDir, job.temp)}`] : []),
+  ];
   const mode =
     job.kind === 'single'
       ? [
-          '-P', paths.outputDir,
-          // .part, .ytdl, kept fragments and unmerged streams stay here until the final file moves out (spike in stage3-io.md "-P temp").
-          ...(job.temp ? ['-P', `temp:${tempDirOf(paths.outputDir, job.temp)}`] : []),
+          ...dirs,
           '-o', outputTemplate(o, job.output),
           '--no-playlist',
           // Without it a missing fragment is skipped and the exit code is still 0 (retry-fragments.md).
@@ -115,10 +123,13 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
           ...(job.forceOverwrites ? ['--force-overwrites'] : []),
         ]
       : [
-          '-P', paths.outputDir,
+          ...dirs,
           '-o', trim(LIST_TEMPLATE, o.trimTitle),
           '-i',
+          // Skipping instead would archive a file with gaps, and no later sync would fix it (S9, S10).
+          '--abort-on-unavailable-fragments',
           ...fragmentRetries(false),
+          ...SKIP_LIVE,
           ...(job.redownload ? [] : ['--download-archive', winJoin(paths.archivesDir, `${job.listId}.txt`)]),
         ];
 

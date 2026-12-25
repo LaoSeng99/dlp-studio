@@ -61,6 +61,9 @@ export function urlHash8(u: string): string {
 /** Names a task's temp folder. The whole normalized link, query included: two links that may run side by side never share one. */
 export const tempKey = (u: string): string => fnv8(normalizeUrl(u) ?? u.trim());
 
+/** The same for a list's channel. Its id, not its URL: two lists may hold one channel and share a folder. */
+export const channelTempKey = (channelId: string): string => fnv8(channelId);
+
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
 /** A file name Windows accepts: no reserved characters, no trailing dot or space, no device names. '' if nothing is left. */
