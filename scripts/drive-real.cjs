@@ -1725,7 +1725,79 @@ async function playlist(page) {
   }
 }
 
-const COMMANDS = { exit, playlist, setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, lists, history, presets, platforms, shot: (page) => shot(page, process.argv[3] || 'shot') };
+/** Collections on other sites (round10 P1; default: a media.ccc.de conference, CC BY). A: the download finds out, B: the prefetch does,
+ * then the list it makes, C: everything into one card, cancelled once the first file is coming in. */
+async function album(page) {
+  const url = process.argv[3] || 'https://media.ccc.de/c/30c3';
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-album-'));
+  const before = { settings: JSON.stringify(await st((s) => s.settings)), n: (await sql(page, 'select', 'SELECT count(*) AS n FROM history'))[0].n, cards: await st((s) => s.order.length) };
+  const old = JSON.parse(before.settings);
+  const report = {};
+  let listId = null;
+  const find = () => st((s, u) => { const t = Object.values(s.tasks).find((x) => x.url === u); return t ? { id: t.id, status: t.status, title: t.meta.title, collection: t.collection, files: t.files.length, stage: t.stage } : null; }, url);
+  const until = async (ok, ms = 60000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const t = await find();
+      if (ok(t)) return t;
+      if (Date.now() > end) throw new Error(`the card did not get there: ${JSON.stringify(t)}`);
+      await page.waitForTimeout(50);
+    }
+  };
+  const add = async (settings) => {
+    await st((s, o) => { s.setView('queue'); return s.updateSettings(o); }, { queuePresetId: 'music-compat', musicDir: tmp, ...settings });
+    const t0 = Date.now();
+    await st((s, u) => s.addFromText(u), url);
+    const t = await until((x) => x?.status === 'awaiting-collection');
+    return { ms: Date.now() - t0, ...t, tools: tools(), disk: listing(tmp) };
+  };
+  const drop = async () => { await st((s, u) => { for (const t of Object.values(s.tasks)) if (t.url === u) s.cancel(t.id); }, url); await until((t) => t === null); };
+  try {
+    report.A = await add({ pickFirst: false, prefetch: false });
+    log('A. the download found out:', JSON.stringify(report.A));
+    await shot(page, 'album-asks');
+    await drop();
+
+    report.B = await add({ pickFirst: true, prefetch: true });
+    log('B. the prefetch found out:', JSON.stringify(report.B));
+    const card = page.locator('article[data-status="awaiting-collection"]');
+    await card.getByRole('button', { name: '建成列表' }).click();
+    const d = page.getByRole('dialog', { name: '新建列表' });
+    report.draft = { name: await d.getByLabel('名字').inputValue(), preset: await d.getByLabel('预设').inputValue(), urls: await d.getByLabel('频道', { exact: true }).inputValue() };
+    await shot(page, 'album-new-list');
+    await d.getByLabel('名字').fill('dlp 合集测试');
+    await d.getByLabel('保存到').fill(path.join(tmp, 'list'));
+    await d.getByRole('button', { name: '创建' }).click();
+    await d.waitFor({ state: 'detached' });
+    listId = await st((s) => Object.values(s.lists).find((l) => l.name === 'dlp 合集测试')?.id ?? null);
+    const end = Date.now() + 60000;
+    const run = () => st((s, id) => { const c = s.channelIds[id][0]; return { phase: s.runs[c]?.phase, total: s.channels[c].total, fresh: s.channels[c].fresh }; }, listId);
+    while (!['checked', 'error', 'failed'].includes((report.list = await run()).phase) && Date.now() < end) await page.waitForTimeout(100);
+    report.cardLeft = await find();
+    log('   as a list:', JSON.stringify(report.draft), JSON.stringify(report.list), 'card:', JSON.stringify(report.cardLeft));
+
+    await add({ pickFirst: false, prefetch: false });
+    await card.getByRole('button', { name: '全部下到这里' }).click();
+    const t = await until((x) => x?.stage?.kind === 'download' || x?.status !== 'running');
+    report.C = { ...t, tools: tools() };
+    log('C. everything here:', JSON.stringify(report.C));
+    await shot(page, 'album-all-here');
+    await drop();
+  } finally {
+    await st((s) => s.closeNewList()).catch(() => {});
+    await drop().catch((e) => log('card not dropped:', e.message));
+    if (listId) await st((s, id) => s.deleteList(id), listId).catch((e) => log('list not deleted:', e.message));
+    const { queuePresetId, pickFirst, prefetch, musicDir } = old;
+    await st((s, o) => s.updateSettings(o), { queuePresetId, pickFirst, prefetch, musicDir }).catch((e) => log('restore failed:', e.message));
+    await page.waitForTimeout(500);
+    report.left = { rows: (await sql(page, 'select', 'SELECT count(*) AS n FROM history'))[0].n - before.n, lists: await st((s) => Object.keys(s.lists).length), cards: (await st((s) => s.order.length)) - before.cards, tools: tools(), disk: listing(tmp), settingsSame: before.settings === JSON.stringify(await st((s) => s.settings)) };
+    fs.writeFileSync(path.join(OUT, 'album-report.json'), JSON.stringify(report, null, 2));
+    log('left behind:', JSON.stringify(report.left), '| report in album-report.json; files in', tmp);
+  }
+}
+
+const COMMANDS = { album, exit, playlist, setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, lists, history, presets, platforms, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];

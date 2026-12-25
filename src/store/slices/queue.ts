@@ -3,7 +3,8 @@ import { URL_PLACEHOLDER } from '../../core/args/display';
 import { LIST_TEMPLATE } from '../../core/args/presets';
 import type { Job, Paths, Preset, Segment } from '../../core/args/types';
 import { estimateSize, findAudio, findVideo, type FormatChoice, isPickable, kindOfChoice, requestedOf } from '../../core/formats';
-import { archiveKey, parsePlaylistInfo, type PlaylistInfo } from '../../core/listSync';
+import { archiveKey, freeName, parsePlaylistInfo, type PlaylistInfo } from '../../core/listSync';
+import { type Collection, collectionFromJson, collectionWatch } from '../../core/collection';
 import { fromJson } from '../../core/meta';
 import { type Kind, kindOfPreset } from '../../core/queue';
 import type { Settled } from '../../core/runner/pool';
@@ -92,6 +93,10 @@ export interface QueueSlice {
   fillGaps(id: string): Promise<void>;
   /** On a task awaiting-gap: keep the file as it is (done, incomplete) or, if it does not open, fail it. */
   acceptGaps(id: string): void;
+  /** On a task awaiting-collection: opens the new-list window filled in; creating the list drops the card. */
+  collectionToList(id: string): void;
+  /** On a task awaiting-collection: downloads every entry into this one card, with the preset. */
+  downloadCollection(id: string): void;
   /** Live stop-and-save: yt-dlp finishes and saves the recording instead of being killed. */
   stopLive(id: string): Promise<void>;
   /** The failed task whose "换新链接续传" form is open (mock J1). */
@@ -109,7 +114,7 @@ export interface QueueSlice {
 export const prefetchId = (id: string) => `${id}:prefetch`;
 export const playlistJobId = (id: string) => `${id}:playlist`;
 
-const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['awaiting-dup', 'awaiting-name', 'queued', 'awaiting-format', 'running', 'waiting-retry']);
+const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['awaiting-dup', 'awaiting-name', 'queued', 'awaiting-format', 'awaiting-collection', 'running', 'waiting-retry']);
 
 type SingleJob = Extract<Job, { kind: 'single' }>;
 /** What a task's args are built from, kept so naming, skip mode and a new link can rebuild them. */
@@ -120,6 +125,8 @@ interface JobCtx {
   pickFirst: boolean;
   /** settings.autoSkipFragments when pasted; a fresh re-download starts in this mode again. */
   autoSkip: boolean;
+  /** The user chose to download the whole collection here, so it is not asked about again. */
+  wholeCollection?: boolean;
   /** One video of this list, retried on its own. The app adds it to the list's archive; yt-dlp would add a file with gaps too. */
   listId?: string;
   /** The failed history row this run's result takes the place of. */
@@ -217,7 +224,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
   const resume = (t: Task, c: JobCtx) => {
     const segments = segmentsOf(c);
     const planArgs = planArgsOf(segments);
-    if (t.status === 'awaiting-gap') return;
+    if (t.status === 'awaiting-gap' || t.status === 'awaiting-collection') return;
     enqueueDownload(t.id, segments, t.status !== 'queued');
     if (t.status === 'awaiting-name') set({ naming: [...get().naming, t.id] });
     if (t.status === 'awaiting-dup') set({ seenQueue: [...get().seenQueue, t.id] });
@@ -453,6 +460,14 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     get().showToast(`${why}，已按预设「${jobs.get(id)?.preset.name}」下载`);
   };
 
+  /** Links found to be collections whose download is being stopped. */
+  const collections = new Map<string, Collection>();
+  /** The card asks only once the process has ended, so either answer can start at once. */
+  const stopForCollection = (id: string, c: Collection) => {
+    collections.set(id, c);
+    pools.download.cancel(id);
+  };
+
   const enqueuePrefetch = (id: string, url: string, preset: Preset, paths: Paths, planArgs: string[], anyFormat: boolean) => {
     const stdout: string[] = [];
     helpers.add(prefetchId(id));
@@ -467,7 +482,12 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
         const cancelled = r.kind === 'removed' || (r.kind === 'exit' && r.cancelled);
         if (!cancelled) {
           const info = r.kind === 'exit' && r.code === 0 ? fromJson(stdout.join('\n')) : null;
-          if (!info) {
+          const found = info || r.kind !== 'exit' || r.code !== 0 || jobs.get(id)?.wholeCollection ? null : collectionFromJson(stdout.join('\n'));
+          const status = get().tasks[id]?.status;
+          // A running download finds out by itself; one waiting on another question does once it runs.
+          if (found && (status === 'queued' || status === 'awaiting-format')) {
+            stopForCollection(id, found);
+          } else if (!info) {
             dispatch(id, { type: 'meta-failed' });
             presetIfNoPick(id);
           } else if (anyFormat) {
@@ -493,6 +513,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
 
   const enqueueDownload = (id: string, segments: Segment[], held: boolean) => {
     let planArgs: string[] = [];
+    let watch: ReturnType<typeof collectionWatch> | null = null;
     prepareTemp(id);
     pools.download.enqueue({
       id,
@@ -500,12 +521,15 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       onStart: (spawned) => {
         // Not the args from enqueue: a format pick may have replaced them since.
         planArgs = planArgsOf(spawned);
+        watch = jobs.get(id)?.wholeCollection ? null : collectionWatch();
         dispatch(id, { type: 'start', segments: spawned, at: Date.now() });
       },
       onEvent: (ev) => {
-        if (ev.type !== 'line') return;
+        if (ev.type !== 'line' || collections.has(id)) return;
         const t = get().tasks[id];
         if (!t) return;
+        const found = ev.stream === 'stdout' ? watch?.(ev.text) : null;
+        if (found) return stopForCollection(id, found);
         const { line, events } = eventsOfLine(ev.text, ev.stream, t, planArgs);
         if (line.kind === 'progress') {
           const { percent, downloadedBytes: downloaded, totalBytes: total, speed, eta } = line;
@@ -517,6 +541,14 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       },
       onSettled: (r) => {
         progress.settle(id);
+        const found = collections.get(id);
+        collections.delete(id);
+        // Not when the user cancelled the card meanwhile, or the run ended by itself first.
+        if (found && (r.kind === 'removed' || (r.kind === 'exit' && r.cancelled)) && get().order.includes(id)) {
+          pools.prefetch.cancel(prefetchId(id));
+          dispatch(id, { type: 'collection', collection: found });
+          return;
+        }
         const t = get().tasks[id];
         const clean = r.kind === 'exit' && r.code === 0 && !r.cancelled;
         if (clean && t?.status === 'running' && t.files.length > 0 && needsVerify(t)) void verify(id);
@@ -697,6 +729,23 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
 
     acceptGaps(id) {
       if (get().tasks[id]?.status === 'awaiting-gap') dispatch(id, { type: 'gap-accepted', at: Date.now() });
+    },
+
+    collectionToList(id) {
+      const t = get().tasks[id];
+      const c = jobs.get(id);
+      if (t?.status !== 'awaiting-collection' || !c || get().newList) return;
+      const title = t.collection?.title;
+      const name = title ? { name: freeName(title, Object.values(get().lists).map((l) => l.name)) } : {};
+      get().openNewList({ draft: { ...name, presetId: presetFor(get(), c.preset.id).id, urls: t.url }, replaces: id });
+    },
+
+    downloadCollection(id) {
+      const c = jobs.get(id);
+      if (get().tasks[id]?.status !== 'awaiting-collection' || !c) return;
+      c.wholeCollection = true;
+      dispatch(id, { type: 'requeue' });
+      enqueueDownload(id, segmentsOf(c), false);
     },
 
     seenQueue: [],
@@ -893,8 +942,8 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
         checkCancelled.add(id);
         void platform.runner.cancel(`${id}:check`);
       }
-      // Waiting to resume, it has no pool entry and no process, so nothing else will settle it.
-      if (t.status === 'waiting-retry') {
+      // Without a pool entry or a process, nothing else will settle it.
+      if (t.status === 'waiting-retry' || t.status === 'awaiting-collection') {
         clearTimer(id);
         dispatch(id, { type: 'settled', settled: { kind: 'removed' }, at: Date.now() });
       }

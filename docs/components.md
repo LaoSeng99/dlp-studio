@@ -333,7 +333,7 @@ export interface DialogApi { pickFolder(initial?: string): Promise<string | null
   - 参数里没有 `--ignore-config` 或 `--encoding utf-8` 就 reject，等于在测试里强制执行 ADR-0003。
   - 按参数分流：`-J --flat-playlist` 返回频道 JSON，`-J` 返回合成的视频 JSON（`formats` 照 mock 的 VS/AS，封面是 mock `scene()` 的 SVG 渐变），`--list-extractors` 返回合成的平台名，其余走下载脚本。
   - 下载脚本：有 `-x` 时是音频流 + ExtractAudio。没有时是视频流 + 音频流 + Merger。最后输出 `DLPFILE|`。
-  - URL 里带 `members-only`、`removed`、`denied`、`offline` 时，预取和下载都失败（要求登录、不存在、403、DNS 失败）。`meta-fail` 只让预取失败。`retry` 在第 4 片重试两次后继续。`fragment-gap` 第 4 片 404：带 `--abort-on-unavailable-fragments` 时中止，不带时跳过。`exists` 走「文件已存在」。`livestream` 是直播脚本（stderr 的 ffmpeg 统计行，20 行后自己结束）。`slow` 放慢。
+  - URL 里带 `members-only`、`removed`、`denied`、`offline` 时，预取和下载都失败（要求登录、不存在、403、DNS 失败）。`meta-fail` 只让预取失败。`retry` 在第 4 片重试两次后继续。`fragment-gap` 第 4 片 404：带 `--abort-on-unavailable-fragments` 时中止，不带时跳过。`exists` 走「文件已存在」。`livestream` 是直播脚本（stderr 的 ffmpeg 统计行，20 行后自己结束）。`album` 是四个条目的合集，`multi-post` 是一条帖子里有四个视频。`slow` 放慢。
   - `-J` 的夹具和下载脚本共用 `fixtures.ts` 的格式表和简化的 `-f` 选择，所以预取的 `requested_formats` 和下载时的 DLPFMTS 一致。
   - cancel 时清掉计时器，发 `{type:'exit', code:1, cancelled:true}`。计时用注入的 `clock`，vitest 里用 fake timers。
 - **deps**：`fresh` 场景三个都缺，`setup-error` 场景 deno 在 23% 时报网络超时。
@@ -436,7 +436,7 @@ export function timelineState(plan: StagePlan, stage: Stage|null, status: TaskSt
 - 多个后处理器先后出现：阶段停在 pp，只换标签。
 - 字幕、封面这类第三个文件不新增阶段。
 
-`core/meta.ts` 的 `fromJson(stdout)`：读 `-J --no-playlist` 的输出，返回 `{ meta, requested }`，播放列表或解析失败返回 null。顶层没有大小时，用 `requested_formats` 的大小相加。
+`core/meta.ts` 的 `fromJson(stdout)`：读预取的输出，返回 `{ meta, requested }`，播放列表或解析失败返回 null。顶层没有大小时，用 `requested_formats` 的大小相加。
 
 ### 5.3 `core/urls.ts`
 
@@ -566,6 +566,10 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 ### 历史的批量删除（2026-12-25）
 
 mock 是 `docs/ui/round9/s-history-bulk.html` 的 S1 和 C1。勾选只存 id（`historyPicked`），所以能包括还没加载的行。删完后 `historyEpoch` 加一，列表整块换掉，不逐行播放离场动画。真实端到端是 `drive-real.cjs history E`。
+
+### 其他网站的合集（2026-12-25）
+
+mock 是 `docs/ui/round10/p-collection.html` 的 P1，实测的输出在 `docs/spikes/stage7-errors.md`。`core/collection.ts` 有两个入口：`collectionWatch` 逐行看下载的 stdout，`collectionFromJson` 看预取的 JSON。识别到后 store 先停掉进程，等它退出才进入 `awaiting-collection`，所以两个按钮按下时不会撞上旧进程。选了「全部下到这里」会在 `JobCtx` 记 `wholeCollection`，之后重试、重启都不再问。真实端到端是 `drive-real.cjs album`。
 
 ### 阶段 8：发布
 

@@ -242,6 +242,28 @@ test('queue · a missing fragment waits to resume (mock I2), skip finishes it', 
   expect(errors).toEqual([]);
 });
 
+for (const skin of ['dark', 'neutral'] as const) {
+  test(`queue · an album asks before downloading (round10 P1) · ${skin}`, async ({ page }) => {
+    const errors = await openApp(page, skin);
+    await page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText('https://example.com/album/mixtape'));
+    const card = page.locator('article[data-status="awaiting-collection"]');
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(card.getByText('这是一个合集，有 4 个')).toBeVisible();
+    await expect(page).toHaveScreenshot(`collection-${skin}.png`, { animations: 'disabled' });
+    if (skin !== 'dark') return;
+
+    await card.getByRole('button', { name: '建成列表' }).click();
+    const list = page.getByRole('dialog', { name: '新建列表' });
+    await expect(list.getByLabel('名字')).toHaveValue('CC Mixtape');
+    await expect(list.getByLabel('频道')).toHaveValue('https://example.com/album/mixtape');
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    await card.getByRole('button', { name: '全部下到这里' }).click();
+    await expect(page.locator('article[data-status="done"]')).toContainText('CC Mixtape', { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
+}
+
 test('queue · a refused link resumes with a new link and a Referer (mock J1)', async ({ page }) => {
   const errors = await openApp(page, 'dark');
   await page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText('https://cdn.example/hls/01/19101/master.m3u8?t=denied&e=14400'));

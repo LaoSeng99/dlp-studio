@@ -45,6 +45,7 @@ export function exitState(t: Task, p: { percent: number | null; elapsed?: number
       return '等你选规格';
     case 'awaiting-dup':
     case 'awaiting-gap':
+    case 'awaiting-collection':
       return '等你决定';
     case 'running':
       break;

@@ -46,16 +46,18 @@ describe('isolation', () => {
 });
 
 describe('prefetch', () => {
+  const PREFETCH = ['-J', '--no-playlist', '--flat-playlist', '--playlist-items', '1:2'];
+
   it("carries only the preset's -f, so -J sizes and requested_formats match the download", () => {
     expect(flatten(buildArgs({ kind: 'prefetch', url: URL }, preset('music-best', { embedSubs: true }), paths)))
-      .toEqual([...ISO, '-f', 'bestaudio/best', '-J', '--no-playlist', URL]);
+      .toEqual([...ISO, '-f', 'bestaudio/best', ...PREFETCH, URL]);
   });
 
   it('a preset without -f, or anyFormat, leaves format choice to yt-dlp', () => {
     expect(flatten(buildArgs({ kind: 'prefetch', url: URL }, preset('video-recode'), paths)))
-      .toEqual([...ISO, '-J', '--no-playlist', URL]);
+      .toEqual([...ISO, ...PREFETCH, URL]);
     expect(flatten(buildArgs({ kind: 'prefetch', url: URL, anyFormat: true }, preset('video-compat'), paths)))
-      .toEqual([...ISO, '-J', '--no-playlist', URL]);
+      .toEqual([...ISO, ...PREFETCH, URL]);
   });
 });
 

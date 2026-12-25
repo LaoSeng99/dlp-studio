@@ -20,7 +20,7 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
   const t = live ?? last.current;
   if (!t) return null;
   const warn = t.status === 'waiting-retry' || t.status === 'awaiting-gap' || (t.status === 'done' && !!t.incomplete);
-  const tone = t.status === 'failed' ? c.errc : warn ? c.warnc : '';
+  const tone = t.status === 'failed' ? c.errc : warn ? c.warnc : t.status === 'awaiting-collection' ? c.askc : '';
   return (
     <article className={`glass ${c.card} ${tone}`} data-id={id} data-status={t.status}>
       <Thumb t={t} />
@@ -41,6 +41,7 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
       {t.status === 'waiting-retry' && <RetryActs id={t.id} />}
       {t.status === 'awaiting-gap' && <GapBar t={t} />}
       {t.status === 'awaiting-gap' && <GapActs t={t} />}
+      {t.status === 'awaiting-collection' && <CollectionActs id={t.id} />}
       {t.status === 'done' && t.incomplete && <IncompleteActs id={t.id} />}
       {t.status === 'failed' && t.error?.code === 'denied' && <DeniedActs id={t.id} />}
     </article>
@@ -98,6 +99,22 @@ function GapActs({ t }: { t: Task }) {
       </Button>
       <Button variant={again ? 'pb' : 'soft'} disabled={busy} onClick={() => acceptGaps(t.id)}>
         {t.gap?.broken ? '放弃' : '就这样，完成'}
+      </Button>
+    </div>
+  );
+}
+
+/** round10 P1: nothing has been downloaded yet. */
+function CollectionActs({ id }: { id: string }) {
+  const { collectionToList, downloadCollection } = useActions();
+  return (
+    <div className={s.acts}>
+      <Button onClick={() => collectionToList(id)}>
+        <Icon name="list" />
+        建成列表
+      </Button>
+      <Button variant="soft" onClick={() => downloadCollection(id)}>
+        全部下到这里
       </Button>
     </div>
   );
@@ -184,7 +201,7 @@ function Thumb({ t }: { t: Task }) {
   } else {
     cls.push(s.ph);
     if (t.meta.state === 'pending') cls.push(s.loading);
-    if (!running) {
+    if (!running && t.status !== 'awaiting-collection') {
       img = (
         <div className={s.phic}>
           <Icon name={t.kind === 'music' ? 'music' : 'film'} />
@@ -239,7 +256,7 @@ function Corner({ t }: { t: Task }) {
       </span>
     );
   }
-  if (t.status === 'awaiting-gap') {
+  if (t.status === 'awaiting-gap' || t.status === 'awaiting-collection') {
     return (
       <span className={s.q}>
         <Icon name="warn" />
@@ -276,6 +293,13 @@ function Overlay({ t }: { t: Task }) {
     return (
       <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--warn)' }} role="img" aria-label="不完整">
         <Icon name="warn" />
+      </div>
+    );
+  }
+  if (t.status === 'awaiting-collection') {
+    return (
+      <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--accent)' }} role="img" aria-label="合集">
+        <Icon name="list" />
       </div>
     );
   }
@@ -444,6 +468,17 @@ function Foot({ t }: { t: Task }) {
           {x}
         </>
       );
+    case 'awaiting-collection': {
+      const n = t.collection?.count;
+      return (
+        <>
+          <span>{n ? `这是一个合集，有 ${n} 个` : '这是一个合集'}</span>
+          <span className={c.sp} />
+          {cmd}
+          {x}
+        </>
+      );
+    }
     case 'awaiting-gap': {
       const reason = t.gap?.reason ?? '';
       const text = t.gap?.broken ? reason : t.gapRound > 0 ? `补了 ${t.gapRound} 次还${reason}，可能这段已经没了` : `${reason}，已经重试过 3 次`;

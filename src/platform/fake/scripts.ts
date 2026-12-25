@@ -101,8 +101,37 @@ export function remuxScript(args: string[], facts: Map<string, FileFacts>): Scri
 
 /** `healed`: the gap of a `fragment-gap` URL is gone, as after the user refilled a `heal` link. */
 export function script(args: string[], o: { healed?: boolean } = {}): ScriptLine[] {
-  if (args.includes('--flat-playlist')) return flatScript(args);
+  if (args.includes('--flat-playlist') && !args.includes('--no-playlist')) return flatScript(args);
   return args.includes('-J') ? prefetchScript(args) : downloadScript(args, !!o.healed);
+}
+
+/** URL markers for one link with four videos: `album` lists their pages, `multi-post` holds them itself (stage7-errors.md). */
+const groupOf = (url: string) => (url.includes('album') ? { title: 'CC Mixtape', pages: true } : url.includes('multi-post') ? { title: 'Four clips', pages: false } : null);
+
+function groupScript(c: Ctx, args: string[], head: ScriptLine, group: { title: string; pages: boolean }): ScriptLine[] {
+  const videos = videosOf(c.url);
+  const dir = (valueAfter(args, '-P') ?? DEFAULT_DIR).replace(/[\\/]+$/, '');
+  const ext = args.includes('-x') ? (valueAfter(args, '--audio-format') ?? 'opus') : (valueAfter(args, '--merge-output-format') ?? 'mkv');
+  const items = videos.flatMap((v, i) => {
+    const file = `${dir}\\${v.title}.${ext}`;
+    const info = { ...infoJson(v.url, null, false), id: v.id, title: v.title, webpage_url: v.url };
+    return [
+      out(`[download] Downloading item ${i + 1} of ${videos.length}`),
+      ...(group.pages ? [out(`[generic] Extracting URL: ${v.url}`)] : []),
+      ...infoLines(info, [], c.tick),
+      ...stream(c, '251', file, 8 * 1024 * 1024),
+      ...postprocess('MoveFiles', '', c.tick),
+      out(`DLPFILE|${file}`),
+    ];
+  });
+  return [
+    head,
+    out(`[download] Downloading playlist: ${group.title}`, c.tick),
+    out(`[generic] Playlist ${group.title}: Downloading ${videos.length} items of ${videos.length}`),
+    ...items,
+    out(`[download] Finished downloading playlist: ${group.title}`),
+    exit(0),
+  ];
 }
 
 /** `-J --no-playlist`: one JSON line on stdout. `meta-fail` fails here only, like an extraction 503 (stage3-io.md #6). */
@@ -110,6 +139,11 @@ function prefetchScript(args: string[]): ScriptLine[] {
   const { url, tick } = context(args);
   const fail = failureOf(url) ?? (url.includes('meta-fail') ? 'ERROR: [generic] clip: Unable to download webpage: HTTP Error 503' : null);
   if (fail) return [err(fail, tick), exit(1)];
+  const group = groupOf(url);
+  if (group) {
+    const entries = videosOf(url).slice(0, 2).map((v) => (group.pages ? { _type: 'url', url: v.url, title: v.title } : { id: v.id, title: v.title, formats: [] }));
+    return [out(JSON.stringify({ _type: 'playlist', title: group.title, playlist_count: 4, webpage_url: url, entries }), tick), exit(0)];
+  }
   const info = infoJson(url, valueAfter(args, '-f'), url.includes('livestream'));
   if (!info) return [err(NO_FORMAT, tick), exit(1)];
   return [out(JSON.stringify(info), tick), exit(0)];
@@ -196,6 +230,9 @@ export function downloadScript(args: string[], healed = false): ScriptLine[] {
   if (c.url.includes('livestream')) return liveScript(c, head);
   // The site's home page: a feed that is empty without an account.
   if (c.url.includes('empty-feed')) return [head, out('[download] Downloading playlist: recommended', c.tick), exit(0)];
+
+  const group = groupOf(c.url);
+  if (group) return groupScript(c, args, head, group);
 
   const spec = valueAfter(args, '-f');
   const pick = selectFormats(spec, c.url);

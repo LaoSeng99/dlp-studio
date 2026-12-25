@@ -1,5 +1,6 @@
 import type { SceneId, Segment } from './args/types';
 import type { FormatChoice, StreamSet } from './formats';
+import type { Collection } from './collection';
 import { humanizeError, noFile, spawnFailed, type TaskError } from './outcome';
 import type { DownloadMeta, RequestedFormat } from './runner/parse';
 import type { Settled } from './runner/pool';
@@ -18,6 +19,8 @@ export type TaskStatus =
   | 'waiting-retry'
   /** Done downloading but fragments were skipped; the user refills them or accepts the gaps (round6 G1). Not written to history. */
   | 'awaiting-gap'
+  /** The link is a whole album or channel and nothing has been downloaded; the user makes it a list or takes it all here (round10 P1). */
+  | 'awaiting-collection'
   | 'done'
   | 'failed'
   | 'cancelled';
@@ -100,6 +103,8 @@ export interface Task {
   gapRound: number;
   /** Set while awaiting-dup: the past download, and where the task goes if the user downloads again. */
   seen: { past: PastDownload; then: SeenFrom } | null;
+  /** Set while awaiting-collection. */
+  collection: Collection | null;
   toolRuns: ToolRun[];
   addedAt: number;
   startedAt?: number;
@@ -130,6 +135,8 @@ export type TaskEvent =
   | { type: 'choose'; choice: FormatChoice; kind: Task['kind']; plan: StagePlan; requested: RequestedFormat[]; sizeBytes: number | null }
   /** Gives up picking and downloads with the preset, e.g. when the prefetch failed (components.md §7.2). */
   | { type: 'use-preset' }
+  /** Its process has ended or never ran. */
+  | { type: 'collection'; collection: Collection }
   /** A direct link got its name (null: the default). `then` is awaiting-format when the user picks formats first. */
   | { type: 'named'; name: string | null; then: 'queued' | 'awaiting-format' }
   | { type: 'formats'; requested: RequestedFormat[]; plan: StagePlan }
@@ -176,7 +183,7 @@ export const canRetry = (t: Task | undefined): boolean => t?.status === 'failed'
 export const STDERR_TAIL = 20;
 
 /** Kept across a restart. A live recording is not: it cannot resume, so a rerun would start a new recording. */
-const RESTORABLE: ReadonlySet<TaskStatus> = new Set(['queued', 'running', 'waiting-retry', 'awaiting-dup', 'awaiting-name', 'awaiting-format', 'awaiting-gap']);
+const RESTORABLE: ReadonlySet<TaskStatus> = new Set(['queued', 'running', 'waiting-retry', 'awaiting-dup', 'awaiting-name', 'awaiting-format', 'awaiting-gap', 'awaiting-collection']);
 export const isRestorable = (t: Task): boolean => RESTORABLE.has(t.status) && !t.meta.isLive;
 
 export function createTask(i: {
@@ -224,6 +231,7 @@ export function createTask(i: {
     gap: null,
     gapRound: 0,
     seen: null,
+    collection: null,
     toolRuns: [],
     addedAt: i.now,
   };
@@ -328,6 +336,18 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       return t.status === 'awaiting-name' ? { ...t, status: ev.then, outputName: ev.name } : t;
     case 'use-preset':
       return t.status === 'awaiting-format' ? { ...t, status: 'queued' } : t;
+    case 'collection':
+      return t.status === 'queued' || t.status === 'awaiting-format' || t.status === 'running'
+        ? {
+            ...t,
+            status: 'awaiting-collection',
+            collection: ev.collection,
+            stage: null,
+            streams: null,
+            startedAt: undefined,
+            meta: { ...t.meta, state: 'ok', title: ev.collection.title ?? t.meta.title },
+          }
+        : t;
     case 'formats':
       return FINISHED.has(t.status) ? t : { ...t, requested: ev.requested, plan: ev.plan };
     case 'auto-retry':
@@ -340,7 +360,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
       }
       return RESTORABLE.has(t.status) ? { ...t, stage: null, retry: null } : t;
     case 'requeue': {
-      const from = ev.fresh ? ['done', 'failed'] : ['failed', 'cancelled', 'waiting-retry', 'awaiting-gap'];
+      const from = ev.fresh ? ['done', 'failed'] : ['failed', 'cancelled', 'waiting-retry', 'awaiting-gap', 'awaiting-collection'];
       if (!from.includes(t.status)) return t;
       return {
         ...t,
@@ -350,6 +370,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task {
         singleConn: !ev.fresh && (t.singleConn || !!ev.singleConn),
         incomplete: null,
         gap: null,
+        collection: null,
         gapRound: ev.fresh ? 0 : t.gapRound + (t.status === 'awaiting-gap' ? 1 : 0),
         toolRuns: [],
         stage: null,

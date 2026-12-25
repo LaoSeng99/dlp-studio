@@ -76,6 +76,7 @@ node scripts/drive-real.cjs presets [url]     # 在预设页建一个预设，�
 node scripts/drive-real.cjs platforms         # 平台页的名单和直接跑 --list-extractors 对比
 node scripts/drive-real.cjs exit [A,B]        # 退出确认：A 最小化时关窗，再选继续下载，B 录直播时保存并退出，然后自己重启 tauri dev。结果写 out/real/exit-report.json，B 之后 App 留在后台
 node scripts/drive-real.cjs playlist [url]    # 先粘贴播放列表自己的链接，看「新建列表」自动填好。再用带 list= 的真实链接，从规格弹层建列表，同步一两个视频后停下，再删掉。结果写 out/real/playlist-report.json
+node scripts/drive-real.cjs album [url]       # 真实的合集页：下载和预取各识别一次，建成列表再删掉，「全部下到这里」开始后取消。结果写 out/real/album-report.json
 node scripts/drive-real.cjs shot <名字>  # 截一张图
 ```
 

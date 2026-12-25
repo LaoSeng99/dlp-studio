@@ -48,3 +48,28 @@ yt-dlp 2026.12.12，2026-12-25。「触发」是在本机真的跑出来的，�
 | `/playlist?v=…&list=…` | 只有这一个视频 |
 | 频道页（`/@name`、`/@name/videos`、`/channel/…`） | 列出整个频道，`--no-playlist` 无效 |
 | 网站首页（`youtube.com/`） | 转到推荐页，没登录时 0 个条目，退出码 0 |
+
+## 其他网站的合集页
+
+`-J --no-playlist --flat-playlist --playlist-items 1:3`，用时 1–5 秒。`--no-playlist` 对下表中 `_type: playlist` 的页面都无效。
+
+| 页面 | `_type` | 条目 |
+| --- | --- | --- |
+| Bandcamp 专辑和艺人页、SoundCloud 合集、Vimeo 频道、Dailymotion、TED、Niconico、Mixcloud、media.ccc.de | `playlist` | 指向别的页面的链接（`url` 或 `url_transparent`） |
+| 一条有多个视频的推文 | `playlist` | 内嵌的视频，没有 `_type` |
+| archive.org 上有 23 个音轨的一页 | `playlist` | 内嵌的视频，没有 `_type` |
+| Bilibili 分 P 视频 | `video` | 只有 p01 |
+
+`playlist_count` 不一定有。没有查到结果的：Bilibili 空间页（412）、Twitch 合集（0 个条目）。
+
+不加 `-J` 时（`--simulate --no-quiet`），日志都在 stdout，顺序如下：
+
+```
+[download] Downloading playlist: <名字>
+[<来源>] Playlist <名字>: Downloading 22 items of 22
+[download] Downloading item 1 of 22
+[Bandcamp] Extracting URL: …        ← 条目是链接时才有这一行
+[info] …: Downloading 1 format(s): …
+```
+
+内嵌的条目在 `item 1 of N` 之后直接是 `[info]`。所以 `item` 行后面紧跟 `Extracting URL` 就是合集，这时第 1 个文件还没开始下载。

@@ -10,7 +10,7 @@ export interface PrefetchInfo {
   streams: StreamSet;
 }
 
-function parseInfo(stdout: string): unknown {
+export function parseInfo(stdout: string): unknown {
   for (const text of [stdout, ...stdout.split(/\r?\n/)]) {
     const s = text.trim();
     if (!s.startsWith('{')) continue;

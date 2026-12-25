@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>P · 合集先问 · round10</title><link rel="stylesheet" href="../round3/base.css"></head>
+<body><script src="../round3/kit.js"></script><script>
+document.head.insertAdjacentHTML('beforeend', `<style>
+.acts{display:flex;gap:6px;padding:0 13px 12px}
+.ask{color:var(--ink2);line-height:1.35}
+.pcard{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.stack{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.stack i{position:absolute;width:104px;height:68px;border-radius:9px;background:var(--glass2);border:1px solid var(--edge);box-shadow:0 4px 12px rgba(0,0,0,.14)}
+.stack i:nth-child(1){transform:translateY(-14px) scale(.84);opacity:.55}.stack i:nth-child(2){transform:translateY(-7px) scale(.92);opacity:.8}
+.stack b{position:relative;width:104px;height:68px;border-radius:9px;background:var(--glass2);border:1px solid var(--edge);box-shadow:0 4px 12px rgba(0,0,0,.18);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;line-height:1.05;letter-spacing:-.5px;color:var(--ink)}
+.stack b small{font-size:11px;font-weight:500;letter-spacing:0;color:var(--ink3)}
+.wide{grid-column:1/-1;flex-direction:row!important;align-items:center;gap:14px;padding:12px 14px;overflow:hidden}
+.wide .ic{width:38px;height:38px;border-radius:11px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.wide .m{flex:1;min-width:0}.wide .m .t{animation:none}
+</style>`);
+const SKIN = 'neutral';
+const badge = `<div class="badge" style="background:var(--accent);animation:none">${svg(I.list)}</div>`;
+const asks = `<span class="q">${svg(I.warn)}等你决定</span>`;
+const acts = (a, b) => `<div class="acts"><button class="pb">${svg(I.list)}${a}</button><button class="pb soft">${b}</button></div>`;
+const album = { title: 'CC Mixtape vol.1', kind: 'music', chip: '音乐·车机', sub: 'example.com', cardCls: 'pcard', cur: 0 };
+
+const p1 = { ...album, over: badge, corner: asks, thumbCls: 'nophic', foot: `<span class="ask">这是一个合集，有 22 个</span><span class="sp"></span>${X}`, extra: acts('建成列表', '全部下到这里') };
+const p1b = { ...p1, title: 'Open Movie Archive', foot: `<span class="ask">这是一个合集</span><span class="sp"></span>${X}` };
+
+const stack = (n) => `<div class="stack"><i></i><i></i><b>${n ?? svg(I.list)}<small>${n ? '个条目' : '合集'}</small></b></div>`;
+const p2 = { ...album, noTl: true, over: stack(22), corner: '', thumbCls: 'nophic', sub: 'example.com · 合集', foot: `<span class="ask">每个单独下载，还是都下到这里？</span><span class="sp"></span>${X}`, extra: acts('建成列表', '全部下到这里') };
+const p2b = { ...p2, title: 'Open Movie Archive', over: stack(null) };
+
+const wide = (title, n) => ({ __raw: `<div class="card glass wide pcard" style="animation:none"><div class="ic">${svg(I.list)}</div>
+  <div class="m"><div class="t">${title}</div><div class="sub">example.com · 这是一个合集${n ? `，有 ${n} 个` : ''}</div></div>
+  <button class="pb">${svg(I.list)}建成列表</button><button class="pb soft">全部下到这里</button>${X}</div>` });
+
+const show = (a, b) => frame({ skin: SKIN, main: queueTop() + queueBody({ active: [SAMPLE.run1, a, b], finished: [SAMPLE.done1] }), navOpts: { badge: 3 } });
+page('P · 合集先问（新）', '粘贴的链接是专辑、频道这类合集时，yt-dlp 会在第 1 个文件开始之前报告条目数，App 停掉进程，卡片等用户决定。「建成列表」打开填好名字、链接和预设的「新建列表」，建好后这张卡片离开。「全部下到这里」照旧把所有条目下进这张卡片。有的网站不报告数量，第二张合集卡片是这种情况。三种的区别是卡片的样子。', [
+  { id: 'P1', title: '和「缺片段」卡片同一套', rec: true,
+    desc: '沿用现有的卡片：强调色徽章，「等你决定」角标，底部一行说明，下面两个按钮。位置和按钮排法与 round6 G1 一样，不用学新的东西。',
+    html: show(p1, p1b) },
+  { id: 'P2', title: '叠起来的封面',
+    desc: '封面画成一叠卡片，中间写条目数，去掉进度步骤。一眼就能和单个视频分开，但这是新的样式，只有这一种状态会用到。',
+    html: show(p2, p2b) },
+  { id: 'P3', title: '横条',
+    desc: '合集占一整行，标题、数量和按钮排在同一行，不画封面。标题能显示得更长，一次粘贴多个专辑时也容易逐条处理。但是普通卡片识别成合集的那一刻会从方块变成横条，下面的卡片会跟着移动。',
+    html: show(wide('CC Mixtape vol.1', 22), wide('Open Movie Archive')) },
+]);
+document.head.insertAdjacentHTML('beforeend', '<style>.nophic .phic{display:none}</style>');
+</script></body></html>

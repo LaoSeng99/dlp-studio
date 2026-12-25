@@ -110,7 +110,8 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
   const url: Segment = { tag: 'url', args: [job.url] };
 
   if (job.kind === 'prefetch') {
-    const mode: Segment = { tag: 'mode', args: ['-J', '--no-playlist'] };
+    // Changes nothing for a single video; an album answers with two entries instead of opening every page (stage7-errors.md).
+    const mode: Segment = { tag: 'mode', args: ['-J', '--no-playlist', '--flat-playlist', '--playlist-items', '1:2'] };
     const f = job.anyFormat ? -1 : SCENES[preset.base].args.indexOf('-f');
     if (f < 0) return [iso, mode, url];
     return [iso, { tag: 'scene', args: SCENES[preset.base].args.slice(f, f + 2) }, mode, url];

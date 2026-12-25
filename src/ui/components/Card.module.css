@@ -3,6 +3,7 @@
 .card:hover { transform: translateY(-2px) }
 .errc { border-color: color-mix(in srgb, var(--err) 40%, transparent) }
 .warnc { border-color: color-mix(in srgb, var(--warn) 45%, transparent) }
+.askc { border-color: color-mix(in srgb, var(--accent) 45%, transparent) }
 .mini { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; display: inline-block }
 .info { padding: 11px 13px; display: flex; flex-direction: column; gap: 9px; flex: 1; min-width: 0 }
 .t { font-weight: 650; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: fade .5s }
