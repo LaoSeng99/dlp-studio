@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>S · 历史的批量删除和一键清理 · round9</title><link rel="stylesheet" href="../round3/base.css"></head>
+<body><script src="../round3/kit.js"></script><script>
+document.head.insertAdjacentHTML('beforeend', `<style>
+.ck{width:18px;height:18px;border-radius:6px;border:1.5px solid var(--ink3);display:flex;align-items:center;justify-content:center;flex-shrink:0;box-sizing:border-box;color:#fff;background:var(--glass2)}
+.ck .ico{width:12px;height:12px;stroke-width:3;opacity:0}.ck.on{background:var(--accent);border-color:var(--accent)}.ck.on .ico{opacity:1}
+.hr.sel{background:var(--sel)}
+.hth{position:relative}.hth .ck{position:absolute;left:23px;top:9px}
+.hth.pick::after{content:'';position:absolute;inset:0;background:rgba(0,0,0,.42)}.hth.pick .ck{z-index:1;border-color:#fff}.hth.pick .ck.on{border-color:var(--accent)}
+.hbar{position:relative;z-index:6;min-height:34px}.hbar .pb{white-space:nowrap}
+.hbar .lk{color:var(--accent);font-size:12.5px;font-weight:600}
+.pb.bad{background:var(--err);color:#fff}
+.float{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 10px 8px 18px;border-radius:24px;z-index:9;box-shadow:0 12px 36px rgba(0,0,0,.35);white-space:nowrap}
+.win main{position:relative}
+.opt{display:flex;gap:10px;padding:10px 12px;border-radius:12px;align-items:flex-start}.opt.on{background:var(--sel)}
+.opt i{width:15px;height:15px;border-radius:50%;border:1.5px solid var(--ink3);box-sizing:border-box;flex-shrink:0;margin-top:2px}.opt.on i{border:4.5px solid var(--accent)}
+.opt b{display:block;font-size:13px;font-weight:600}.opt small{color:var(--ink3);font-size:11.5px}
+.lbl{font-size:12px;color:var(--ink3);margin:10px 2px 6px}
+</style>`);
+
+const ROWS = [
+  ['Spring', '开放电影工作室 · 手动', '音乐·车机', '7.2 MB', '19:59', 2],
+  ['Sintel', '开放电影工作室 · 列表：开放电影', '视频·最高', '486 MB', '19:55', 1],
+  [null, '需要登录才能观看', '视频·车机', '—', '19:54', 0],
+  ['Tears of Steel', '开放电影工作室 · 手动', '视频·车机', '94 MB', '14:07', 4],
+  [null, '网络不可用', '音乐·车机', '—', '13:20', 0],
+  ['Elephants Dream', '开放电影工作室 · 手动', '视频·车机', '301 MB', '21:40', 5],
+  ['Big Buck Bunny', '开放电影工作室 · 列表：开放电影', '视频·最高', '512 MB', '21:12', 3],
+];
+const ck = (on) => `<span class="ck ${on ? 'on' : ''}">${svg(I.check)}</span>`;
+function row(i, o) {
+  const [t, sub, preset, size, time, g] = ROWS[i], on = (o.on || []).includes(i);
+  const pick = o.thumb && (on || o.hover === i || o.on?.length);
+  return `<div class="hr ${on ? 'sel' : ''}">${o.col ? ck(on) : ''}<div class="hth ${pick ? 'pick' : ''}">${t ? scene(g) : svg(I.alert)}${pick ? ck(on) : ''}</div>
+    <div class="hm"><div class="t ${t ? '' : 'url'}">${t || 'https://example.com/watch?v=…'}</div><div class="sub ${t ? '' : 'e'}">${sub}</div></div>
+    <div class="hmeta"><span class="chip2">${preset}</span><span class="sz">${size}</span><span class="tm">${time}</span></div>
+    <span class="hst" style="color:var(--${t ? 'ok' : 'err'})">${svg(t ? I.check : I.x)}</span>
+    <div class="hact">${o.col || o.on?.length ? '' : `<button class="pb soft">${svg(t ? I.play : I.retry)}${t ? '打开' : '重试'}</button><button class="cb">${svg(I.more)}</button>`}</div></div>`;
+}
+const body = (o = {}) => `<div class="scroll"><div class="sec">今天<small>5</small></div><div class="hlist glass">${[0, 1, 2, 3, 4].map((i) => row(i, o)).join('')}</div>
+  <div class="sec">昨天<small>2</small></div><div class="hlist glass">${[5, 6].map((i) => row(i, o)).join('')}</div></div>`;
+const seg = (a, k) => `<div class="seg2">${a.map((x, i) => `<button class="${i === k ? 'on' : ''}">${x}</button>`).join('')}</div>`;
+const bar = (tail = '', k = 0) => `<div class="hbar"><div class="srch glass">${svg(I.link)}<input placeholder="搜索标题或上传者"></div>${seg(['全部', '完成', '失败'], k)}${seg(['全部来源', '手动', '列表'], 0)}<span class="hcount">${k ? '18 / 124 条' : '共 124 条'}</span>${tail}</div>`;
+const selBar = `<div class="hbar"><button class="cb">${svg(I.x)}</button><b>已选 3 条</b><span class="lk">选中全部 124 条</span><span style="margin-left:auto"></span><button class="pb soft">删除记录</button><button class="pb bad">删除记录和文件</button></div>`;
+const hv = (main, overlay = '') => frame({ view: 'history', main, overlay });
+const clean = '<button class="pb soft">清理…</button>';
+const opts = (a, on) => a.map(([b, s], i) => `<div class="opt ${i === on ? 'on' : ''}"><i></i><div><b>${b}</b><small>${s}</small></div></div>`).join('');
+const FILES = [['只删记录', '下载好的文件不动。没下完的中间文件一起清掉'], ['连文件一起删', '96 个文件移到回收站']];
+
+page('S · 历史的批量删除和一键清理', '两组互不影响，各选一个。S 是勾选几条来删，C 是不勾选、一次清掉一批。看完回复例如「S1 C1」。', [
+  { id: 'S1', title: '勾选：鼠标移到封面上出现勾选框', rec: true,
+    desc: '平时界面不变。勾了第一条以后，每行封面上都显示勾选框，顶栏换成操作栏。Shift + 点击选中一段，Esc 退出。「选中全部」包括还没加载出来的，并且只算当前筛选的结果。',
+    html: hv(selBar + body({ thumb: true, on: [0, 2, 4] })) },
+  { id: 'S2', title: '勾选：先点「选择」进入选择模式',
+    desc: '顶栏多一个「选择」按钮，点了以后每行左边出现一列勾选框，操作栏浮在底部。一眼就能找到，但要多点一次，而且整列内容会右移。',
+    html: hv(bar('<button class="pb">完成</button>') + body({ col: true, on: [0, 2, 4] }) + `<div class="float glass"><b>已选 3 条</b><span class="lk" style="color:var(--accent);font-weight:600">全选</span><button class="pb soft">删除记录</button><button class="pb bad">删除记录和文件</button></div>`) },
+  { id: 'S3', title: '不做勾选：筛选出什么就删什么',
+    desc: '先用搜索和筛选缩小范围，再点「删除这 18 条」。界面最简单，但不能挑不相干的几条。选它的话 C 组可以不做。',
+    html: hv(bar('<button class="pb bad">删除这 18 条…</button>', 2) + `<div class="scroll"><div class="sec">今天<small>2</small></div><div class="hlist glass">${row(2, {})}${row(4, {})}</div></div>`) },
+
+  { id: 'C1', title: '清理：菜单里直接选一批', rec: true,
+    desc: '顶栏右边一个「清理」。每一项写明会删几条，都只删记录，下载好的文件不动。点「清空全部记录」会再确认一次，另外两项直接删。要连文件一起删就用勾选。',
+    html: hv(bar(`<span style="position:relative">${clean}${menu([{ t: '清掉失败的 18 条', s: '没下完的中间文件一起清掉' }, { t: '清掉 30 天以前的 41 条', s: '文件不动' }, '-', { t: '清空全部 124 条记录…', s: '文件不动', danger: true }], 'right:0;top:34px;font-size:12.5px')}</span>`) + body()) },
+  { id: 'C2', title: '清理：一个窗口选范围和要不要删文件',
+    desc: '多一步，但能一次把几十个文件也移到回收站，删之前看得到数量。',
+    html: hv(bar(clean) + body(), modal({ title: '清理历史', sub: '共 124 条记录，其中 106 条完成，18 条失败', width: 440,
+      body: `<div class="lbl">清理哪些</div>${opts([['失败的', '18 条'], ['30 天以前的', '41 条'], ['全部', '124 条']], 2)}<div class="lbl">文件怎么办</div>${opts(FILES, 0)}`,
+      foot: '<div style="flex:1"></div><button class="pb soft">取消</button><button class="pb bad">删除 124 条记录</button>' })) },
+]);
+</script></body></html>

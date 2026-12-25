@@ -44,7 +44,17 @@ export interface HistoryRepo {
   count(f: HistoryFilter): Promise<number>;
   jobOf(id: number): Promise<string | null>;
   remove(id: number): Promise<void>;
+  /** Every matching row's id, newest first. */
+  ids(f: HistoryFilter): Promise<number[]>;
+  /** `job` only for a row that did not finish. */
+  rows(ids: number[]): Promise<(HistoryItem & { job: string | null })[]>;
+  removeMany(ids: number[]): Promise<void>;
 }
+
+/** Bound parameters per statement, well under SQLite's limit. */
+const CHUNK = 500;
+const chunks = (ids: number[]) => Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
+const marks = (ids: number[]) => ids.map(() => '?').join(', ');
 
 const COLUMNS: [string, keyof NewHistoryRow][] = [
   ['kind', 'kind'],
@@ -82,13 +92,18 @@ const ITEM_KEYS = [
   'id', 'kind', 'status', 'url', 'title', 'uploader', 'thumbnail', 'extractor', 'videoId', 'filePath', 'sizeBytes', 'presetId', 'listId', 'error', 'finishedAt',
 ] as const satisfies readonly (keyof HistoryItem)[];
 const columnOf = (k: string) => COLUMNS.find(([, key]) => key === k)?.[0] ?? k;
-const PAGE = `SELECT ${ITEM_KEYS.map((k) => `${columnOf(k)} AS "${k}"`).join(', ')} FROM history`;
+const ITEM = ITEM_KEYS.map((k) => `${columnOf(k)} AS "${k}"`).join(', ');
+const PAGE = `SELECT ${ITEM} FROM history`;
 
 function where(f: HistoryFilter): { sql: string; params: unknown[] } {
   const parts: string[] = [];
   const params: unknown[] = [];
   if (f.status !== 'all') parts.push(f.status === 'ok' ? "status = 'done'" : "status <> 'done'");
   if (f.source !== 'all') parts.push(f.source === 'list' ? 'list_id IS NOT NULL' : 'list_id IS NULL');
+  if (f.before !== undefined) {
+    parts.push('finished_at < ?');
+    params.push(f.before);
+  }
   const q = f.q.trim();
   if (q) {
     const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
@@ -130,6 +145,20 @@ export function historyRepo(db: SqlExecutor): HistoryRepo {
       return (await db.select<{ job: string | null }>('SELECT job_json AS job FROM history WHERE id = ?', [id]))[0]?.job ?? null;
     },
     remove,
+    async ids(f) {
+      const w = where(f);
+      return (await db.select<{ id: number }>(`SELECT id FROM history WHERE ${w.sql} ORDER BY finished_at DESC, id DESC`, w.params)).map((r) => r.id);
+    },
+    async rows(ids) {
+      const out: (HistoryItem & { job: string | null })[] = [];
+      for (const c of chunks(ids)) {
+        out.push(...(await db.select<HistoryItem & { job: string | null }>(`SELECT ${ITEM}, CASE WHEN status <> 'done' THEN job_json END AS job FROM history WHERE id IN (${marks(c)}) ORDER BY finished_at DESC, id DESC`, c)));
+      }
+      return out;
+    },
+    async removeMany(ids) {
+      for (const c of chunks(ids)) await db.execute(`DELETE FROM history WHERE id IN (${marks(c)})`, c);
+    },
     async insertFromList(r) {
       await db.execute(DROP_FAILURE, [r.listId, r.videoId, r.url, r.videoId]);
       return insert(r);

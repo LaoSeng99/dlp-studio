@@ -563,6 +563,10 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 5. 减少动画：`e2e/visual/reduced.spec.ts` 走遍每一页和弹层，不允许有位移和缩放。历史 5000 条见 architecture §7。
 6. 真实端到端：`drive-real.cjs` 的 `exit`、`playlist`。
 
+### 历史的批量删除（2026-12-25）
+
+mock 是 `docs/ui/round9/s-history-bulk.html` 的 S1 和 C1。勾选只存 id（`historyPicked`），所以能包括还没加载的行。删完后 `historyEpoch` 加一，列表整块换掉，不逐行播放离场动画。真实端到端是 `drive-real.cjs history E`。
+
 ### 阶段 8：发布
 
 1. NSIS 安装包、WebView2 引导、体积检查（dist 里没有 fake 代码）。

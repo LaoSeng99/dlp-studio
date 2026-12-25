@@ -29,4 +29,6 @@ export interface HistoryFilter {
   source: 'all' | 'manual' | 'list';
   /** Matches the title or uploader, or the link of a row without a title. */
   q: string;
+  /** Only rows that finished earlier than this. */
+  before?: number;
 }

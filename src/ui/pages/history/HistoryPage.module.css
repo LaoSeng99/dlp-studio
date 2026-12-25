@@ -1,5 +1,8 @@
 /* mock hybrid.html main#v-history */
-.bar { display: flex; align-items: center; gap: 8px; padding: 6px 20px 0 8px; flex-shrink: 0 }
+.bar { display: flex; align-items: center; gap: 8px; padding: 6px 20px 0 8px; flex-shrink: 0; min-height: 40px; box-sizing: border-box }
+.bar > b { font-size: 13px; font-variant-numeric: tabular-nums }
+.all { font-size: 12.5px; font-weight: 600 }
+.end { margin-left: auto }
 .count { margin-left: auto; font-size: 12px; color: var(--ink3); white-space: nowrap }
 .sec.sec { margin: 14px 2px 10px }
 .list { border-radius: 16px; padding: 4px }
@@ -9,6 +12,17 @@
 .row:hover, .row.menu { background: var(--sel) }
 .thumb { width: 64px; height: 36px; border-radius: 7px; overflow: hidden; flex-shrink: 0; background: linear-gradient(135deg, var(--ph1), var(--ph2)); display: flex; align-items: center; justify-content: center; color: var(--ink3) }
 .thumb img { width: 100%; height: 100%; object-fit: cover }
+.pick { position: relative; flex-shrink: 0 }
+.ck { all: unset; position: absolute; inset: 0; border-radius: 7px; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.42); opacity: 0; cursor: pointer; transition: opacity .15s }
+.pick:hover .ck, .ck:focus-visible, .picking .ck { opacity: 1 }
+.ck:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.ck i { width: 18px; height: 18px; box-sizing: border-box; border-radius: 6px; border: 1.5px solid #fff; display: flex; align-items: center; justify-content: center; color: #fff }
+.ck i :global(.ico) { width: 12px; height: 12px; stroke-width: 3; opacity: 0 }
+.ck[aria-checked="true"] i { background: var(--accent); border-color: var(--accent) }
+.ck[aria-checked="true"] i :global(.ico) { opacity: 1 }
+.picking { user-select: none }
+.picking .row { cursor: pointer }
+.picking .act { visibility: hidden }
 .main { flex: 1; min-width: 0 }
 .main > div:first-child { font-size: 13px; animation: none }
 .main > div:last-child { margin-top: 1px }

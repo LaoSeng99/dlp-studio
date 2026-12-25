@@ -333,3 +333,112 @@ describe('deleting', () => {
     expect(await open()).toHaveLength(1);
   });
 });
+
+describe('many at once', () => {
+  async function seeded(n = 6) {
+    const x = await setup();
+    for (let i = 1; i <= n; i++) {
+      const failed = i % 3 === 0;
+      const filePath = failed ? null : `C:\\v\\${i}.mp4`;
+      if (filePath) x.platform.files.facts.set(filePath, { formatName: 'mov,mp4', durationSec: 1 });
+      await x.platform.db.history.insert(row({ title: `v${i}`, url: `https://example.com/v/${i}`, status: failed ? 'failed' : 'done', filePath, finishedAt: i }));
+    }
+    const rows = await x.open();
+    const id = (title: string) => rows.find((h) => h.title === title)!.id;
+    const titles = () => x.s().history!.map((h) => h.title);
+    const picked = () => x.s().history!.filter((h) => x.s().historyPicked.has(h.id)).map((h) => h.title);
+    return { ...x, id, titles, picked };
+  }
+
+  it('ticking: one, a range from the last one, and off again', async () => {
+    const { s, id, picked } = await seeded();
+    s().pickHistory(id('v5'));
+    s().pickHistory(id('v2'), true);
+    expect(picked()).toEqual(['v5', 'v4', 'v3', 'v2']);
+    s().pickHistory(id('v4'));
+    expect(picked()).toEqual(['v5', 'v3', 'v2']);
+    s().pickHistory(id('v6'), true);
+    expect(picked()).toEqual(['v6', 'v5', 'v4', 'v3', 'v2']);
+    s().clearHistoryPicks();
+    // Nothing to range from any more: it is a plain tick.
+    s().pickHistory(id('v1'), true);
+    expect(picked()).toEqual(['v1']);
+    await s().openHistory();
+    expect(picked()).toEqual([]);
+  });
+
+  it('all of a filter reaches rows not loaded yet; only they go, and files stay', async () => {
+    const { s, platform, toasts } = await seeded(HISTORY_PAGE * 3 + 30);
+    await s().setHistoryFilter({ status: 'ok' });
+    s().pickHistory(s().history![0].id);
+    await s().pickAllHistory();
+    expect(s().historyPicked.size).toBe(220);
+    await s().removePicked('record');
+    expect(s().historyCounts).toEqual({ all: 110, matched: 0 });
+    expect(s().historyPicked.size).toBe(0);
+    expect(platform.shell.calls).toEqual([]);
+    expect(toasts.pop()).toBe('已删除 220 条记录，下载好的文件没有动');
+  });
+
+  it('with files: one in use keeps its row, ticked; the rest go', async () => {
+    const { s, id, platform, toasts, titles, picked } = await seeded();
+    platform.shell.inUse.add('C:\\v\\4.mp4');
+    s().pickHistory(id('v5'));
+    s().pickHistory(id('v2'), true);
+    await s().removePicked('file');
+    expect(titles()).toEqual(['v6', 'v4', 'v1']);
+    expect(picked()).toEqual(['v4']);
+    expect([...platform.files.facts.keys()]).toEqual(['C:\\v\\1.mp4', 'C:\\v\\4.mp4']);
+    expect(toasts.pop()).toBe('已删除 3 条记录，2 个文件移到了回收站。还有 1 条没删：文件没有删除，可能正被别的程序使用');
+  });
+
+  it('stopping finishes the file in hand and keeps the rest ticked', async () => {
+    const { s, platform, toasts, titles, picked } = await seeded();
+    const trash = platform.shell.trash;
+    const seen: unknown[] = [];
+    platform.shell.trash = async (p) => {
+      seen.push(s().historyRemoving);
+      if (seen.length === 2) s().stopRemoving();
+      // Neither ticks nor single deletes get in between.
+      s().pickHistory(s().history![0].id);
+      await s().removeHistory(s().history![0].id, 'record');
+      return trash(p);
+    };
+    s().pickHistory(s().history![0].id);
+    await s().pickAllHistory();
+    await s().removePicked('file');
+    expect(seen).toEqual([{ done: 2, total: 6 }, { done: 3, total: 6 }]);
+    expect(titles()).toEqual(['v2', 'v1']);
+    expect(picked()).toEqual(['v2', 'v1']);
+    expect(s().historyRemoving).toBeNull();
+    expect(toasts.pop()).toBe('已删除 4 条记录，2 个文件移到了回收站。已停止，还有 2 条没删');
+  });
+
+  it('the cleanup menu: failed, older than 30 days, all, whatever the filter', async () => {
+    const { s, platform, titles, toasts } = await seeded();
+    await platform.db.history.insert(row({ title: 'today', finishedAt: Date.now() }));
+    await platform.db.history.insert(row({ title: 'failed today', status: 'failed', finishedAt: Date.now() }));
+    await s().setHistoryFilter({ q: 'nothing like it' });
+    expect(await s().countCleanup()).toEqual({ failed: 3, old: 6, all: 8 });
+    await s().cleanHistory('failed');
+    await s().setHistoryFilter({ q: '' });
+    expect(titles()).toEqual(['today', 'v5', 'v4', 'v2', 'v1']);
+    await s().cleanHistory('old');
+    expect(titles()).toEqual(['today']);
+    await s().cleanHistory('all');
+    expect(s().historyCounts).toEqual({ all: 0, matched: 0 });
+    expect(platform.shell.calls).toEqual([]);
+    expect(toasts).toEqual(['已删除 3 条记录，下载好的文件没有动', '已删除 4 条记录，下载好的文件没有动', '已删除 1 条记录，下载好的文件没有动']);
+  });
+
+  it('a failed download takes its .part along', async () => {
+    const { s, open, platform } = await setup();
+    s().addFromText('https://example.com/v/removed');
+    await all();
+    s().clearFinished();
+    await open();
+    expect(platform.files.temps.size).toBe(1);
+    await s().cleanHistory('failed');
+    expect(platform.files.temps.size).toBe(0);
+  });
+});

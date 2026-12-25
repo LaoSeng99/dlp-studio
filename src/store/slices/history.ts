@@ -11,6 +11,14 @@ export const CHANNEL_ONLY_TOAST = '这条记录没有单个视频的链接，重
 /** `file` also moves the file to the Recycle Bin; `resync` on top of that forgets the video in the list's archive. */
 export type HistoryRemoval = 'record' | 'file' | 'resync';
 
+const OLD_DAYS = 30;
+/** What the cleanup menu offers, with how many rows each covers. The page's filter does not apply. */
+export interface HistoryCleanup {
+  failed: number;
+  old: number;
+  all: number;
+}
+
 export interface HistorySlice {
   historyFilter: HistoryFilter;
   /** The filter `history` was read with; `historyFilter` may already be ahead of it. */
@@ -20,13 +28,30 @@ export interface HistorySlice {
   /** Older rows match the filter but are not loaded yet. */
   historyMore: boolean;
   historyCounts: { all: number; matched: number };
-  openHistory(): Promise<void>;
+  /** Ticked rows, which may include ones not loaded yet (round9 S1). */
+  historyPicked: ReadonlySet<number>;
+  /** While files are being moved one by one. */
+  historyRemoving: { done: number; total: number } | null;
+  /** Goes up when many rows leave at once, so the page replaces them instead of sliding each one out. */
+  historyEpoch: number;  openHistory(): Promise<void>;
   setHistoryFilter(p: Partial<HistoryFilter>): Promise<void>;
   loadMoreHistory(): Promise<void>;
   /** Something wrote to the table: reads again if the page is open. */
   historyChanged(): void;
   /** File, then archive line, then row, so a failure half way keeps the row and can be tried again. */
   removeHistory(id: number, how: HistoryRemoval): Promise<void>;
+  /** Ticks or unticks a row. `range` ticks everything from the last one clicked. */
+  pickHistory(id: number, range?: boolean): void;
+  /** Every row the filter matches, loaded or not. */
+  pickAllHistory(): Promise<void>;
+  clearHistoryPicks(): void;
+  /** Rows whose file could not be moved stay, still ticked. */
+  removePicked(how: 'record' | 'file'): Promise<void>;
+  /** After the file in hand; what is left stays ticked. */
+  stopRemoving(): void;
+  countCleanup(): Promise<HistoryCleanup | null>;
+  /** Records only; files stay. */
+  cleanHistory(what: keyof HistoryCleanup): Promise<void>;
   retryHistory(id: number): Promise<void>;
   openHistoryFile(id: number): void;
   revealHistoryFile(id: number): void;
@@ -41,6 +66,8 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
   let turn = 0;
   let loadingMore = false;
   const removing = new Set<number>();
+  let lastPicked: number | null = null;
+  let stopping = false;
 
   const read = async (limit: number) => {
     const mine = ++turn;
@@ -82,14 +109,115 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
     return file;
   };
 
+  const cleanupFilter = (what: keyof HistoryCleanup): HistoryFilter =>
+    what === 'failed' ? { ...ALL, status: 'err' } : what === 'old' ? { ...ALL, before: Date.now() - OLD_DAYS * 86_400_000 } : ALL;
+
+  const removeRows = async (ids: number[], how: 'record' | 'file') => {
+    if (get().historyRemoving || ids.length === 0) return;
+    stopping = false;
+    set({ historyRemoving: { done: 0, total: ids.length } });
+    let removed = 0;
+    let trashed = 0;
+    let problem: string | null = null;
+    let left: number[] = [];
+    try {
+      const rows = await db.rows(ids);
+      const withFile = how === 'file' ? rows.filter((h) => h.status === 'done' && h.filePath) : [];
+      const plain = rows.filter((h) => !withFile.includes(h));
+      left = withFile.map((h) => h.id);
+      await db.removeMany(plain.map((h) => h.id));
+      removed = plain.length;
+      for (const h of plain) get().dropJobTemp(h.job);
+      for (const [i, h] of withFile.entries()) {
+        if (stopping) break;
+        set({ historyRemoving: { done: plain.length + i, total: rows.length } });
+        try {
+          // The row goes right after its file, so quitting half way leaves no row without one.
+          if (await platform.shell.trash(h.filePath!)) trashed++;
+          await db.remove(h.id);
+          removed++;
+          left = left.filter((id) => id !== h.id);
+        } catch (e) {
+          problem ??= errText(e);
+        }
+      }
+    } catch (e) {
+      problem = errText(e);
+      if (removed === 0) left = ids;
+    }
+    lastPicked = null;
+    set({ historyRemoving: null, historyPicked: new Set(left), historyEpoch: get().historyEpoch + (removed > 0 ? 1 : 0) });
+    const files = how === 'record' ? '下载好的文件没有动' : `${trashed} 个文件移到了回收站`;
+    const rest = left.length === 0 ? '' : problem ? `。还有 ${left.length} 条没删：${problem}` : `。已停止，还有 ${left.length} 条没删`;
+    toast(removed > 0 ? `已删除 ${removed} 条记录，${files}${rest}` : `没能删除：${problem ?? '记录已经不在了'}`);
+    await read(Math.max(HISTORY_PAGE, get().history?.length ?? 0));
+  };
+
   return {
+    historyPicked: new Set<number>(),
+    historyRemoving: null,
+    historyEpoch: 0,
     historyFilter: ALL,
     historyShown: ALL,
     history: null,
     historyMore: false,
     historyCounts: { all: 0, matched: 0 },
 
-    openHistory: () => read(HISTORY_PAGE),
+    openHistory() {
+      if (!get().historyRemoving) get().clearHistoryPicks();
+      return read(HISTORY_PAGE);
+    },
+
+    pickHistory(id, range) {
+      if (get().historyRemoving) return;
+      const next = new Set(get().historyPicked);
+      const rows = get().history ?? [];
+      const from = range ? rows.findIndex((h) => h.id === lastPicked) : -1;
+      const to = rows.findIndex((h) => h.id === id);
+      if (from >= 0 && to >= 0) for (const h of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(h.id);
+      else if (!next.delete(id)) next.add(id);
+      lastPicked = id;
+      set({ historyPicked: next });
+    },
+
+    async pickAllHistory() {
+      try {
+        const ids = await db.ids(get().historyShown);
+        // Left the selection or started deleting while it was read.
+        if (get().historyPicked.size > 0 && !get().historyRemoving) set({ historyPicked: new Set(ids) });
+      } catch (e) {
+        toast(`没能读取历史：${errText(e)}`);
+      }
+    },
+
+    clearHistoryPicks() {
+      lastPicked = null;
+      if (get().historyPicked.size > 0) set({ historyPicked: new Set() });
+    },
+
+    removePicked: (how) => removeRows([...get().historyPicked], how),
+
+    stopRemoving() {
+      stopping = true;
+    },
+
+    async countCleanup() {
+      try {
+        const [failed, old, all] = await Promise.all((['failed', 'old', 'all'] as const).map((w) => db.count(cleanupFilter(w))));
+        return { failed, old, all };
+      } catch (e) {
+        toast(`没能读取历史：${errText(e)}`);
+        return null;
+      }
+    },
+
+    async cleanHistory(what) {
+      try {
+        await removeRows(await db.ids(cleanupFilter(what)), 'record');
+      } catch (e) {
+        toast(`没能读取历史：${errText(e)}`);
+      }
+    },
 
     setHistoryFilter(p) {
       set({ historyFilter: { ...get().historyFilter, ...p } });
@@ -118,7 +246,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
 
     async removeHistory(id, how) {
       const h = find(id);
-      if (!h || removing.has(id)) return;
+      if (!h || removing.has(id) || get().historyRemoving) return;
       const l = listOf(h);
       if (how === 'resync' && l && busy(l)) return toast(`「${l.name}」正在同步，先停下来再删`);
       removing.add(id);

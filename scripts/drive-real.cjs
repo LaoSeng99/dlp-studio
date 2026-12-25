@@ -1366,6 +1366,40 @@ async function history(page) {
       await st((s) => s.clearFinished());
       return cut;
     };
+    if (want('E')) {
+      log('E. four rows ticked at once: files to the real Recycle Bin, the one in use stays');
+      const own = [];
+      for (const n of [1, 2, 3, 4]) {
+        const file = n === 4 ? null : path.join(outDir, `bulk ${n}.mp4`);
+        if (file) fs.copyFileSync(path.join(www, 'one.mp4'), file);
+        await sql(page, 'execute', "INSERT INTO history (kind, status, url, title, file_path, preset_id, args_json, error, finished_at) VALUES ('video', $1, $2, $3, $4, 'video-best', '[]', $5, $6)",
+          [file ? 'done' : 'failed', `${base}/bulk/${n}`, `dlp 批量测试 ${n}`, file, file ? null : 'x', Date.now() + n]);
+      }
+      own.push(...(await rows()).filter((r) => r.url.includes('/bulk/')).map((r) => r.id));
+      await open();
+      const e = { cleanup: await st((s) => s.countCleanup()) };
+      // Only its own rows match, so 选中全部 cannot reach the user's.
+      await page.getByLabel('搜索历史').fill('dlp 批量测试');
+      await page.getByText(/^4 \/ \d+ 条$/).waitFor();
+      await rowEl({ id: own[3] }).getByRole('checkbox').click();
+      await page.getByRole('button', { name: '选中全部 4 条' }).click();
+      await page.getByText('已选 4 条').waitFor();
+      await shot(page, 'history-picked');
+      const picked = await page.evaluate(() => [...window.__dlp.store.app.getState().historyPicked].sort((a, b) => a - b));
+      if (JSON.stringify(picked) !== JSON.stringify(own)) throw new Error(`picked ${picked}, own ${own}`);
+      const lock = require('child_process').spawn('powershell.exe', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${path.join(outDir, 'bulk 2.mp4')}','Open','Read','None'); 'locked'; Start-Sleep 60`]);
+      await new Promise((r) => lock.stdout.once('data', r));
+      const t0 = Date.now();
+      await page.getByRole('button', { name: '删除记录和文件' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click();
+      await page.getByText('已选 1 条').waitFor({ timeout: 30000 });
+      Object.assign(e, { ms: Date.now() - t0, toast: await toast(), recycled: recycled(tmp).map((x) => x.name), files: media(outDir), rows: (await rows()).map((r) => r.title) });
+      lock.kill();
+      await page.keyboard.press('Escape');
+      await page.getByLabel('搜索历史').fill('');
+      report.E = e;
+      log('RESULT E', JSON.stringify(e));
+    }
     if (want('D')) {
       log('D. a manual download cut half way, then its failed row deleted: the .part goes too');
       const cut = await cutHalfWay();

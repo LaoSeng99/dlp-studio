@@ -5,7 +5,9 @@ import { fmtSize } from '../../../core/fmt';
 import { blocksOf, groupByDay, historyActions, presetLabel, timeLabel } from '../../../core/history';
 import type { HistoryFilter, HistoryItem } from '../../../shared/history';
 import { useActions, useApp } from '../../../store/context';
+import type { HistoryCleanup } from '../../../store/slices/history';
 import c from '../../components/Card.module.css';
+import { ConfirmModal } from '../../components/ConfirmModal';
 import { Button, Seg } from '../../components/controls';
 import { Icon } from '../../components/Icon';
 import l from '../../components/layout.module.css';
@@ -39,7 +41,95 @@ export function HistoryPage() {
   );
 }
 
-function Bar() {
+const Bar = () => (useApp((a) => a.historyPicked.size > 0) ? <PickBar /> : <FilterBar />);
+
+/** mock round9 S1: takes the filters' place while rows are ticked. */
+function PickBar() {
+  const n = useApp((a) => a.historyPicked.size);
+  const { all, matched } = useApp((a) => a.historyCounts);
+  const busy = useApp((a) => a.historyRemoving);
+  const { clearHistoryPicks, pickAllHistory, removePicked, stopRemoving } = useActions();
+  const [asking, setAsking] = useState<'record' | 'file' | null>(null);
+  const close = useCallback(() => setAsking(null), []);
+  const idle = !asking && !busy;
+  useEffect(() => {
+    if (!idle) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') clearHistoryPicks();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [idle, clearHistoryPicks]);
+
+  if (busy) {
+    return (
+      <>
+        <i className={c.mini} />
+        <b role="status">正在删除 {busy.done} / {busy.total}</b>
+        <Button variant="soft" className={s.end} onClick={stopRemoving}>
+          停止
+        </Button>
+      </>
+    );
+  }
+  return (
+    <>
+      <button type="button" className={c.cb} aria-label="取消选择" title="取消选择" onClick={clearHistoryPicks}>
+        <Icon name="x" />
+      </button>
+      <b role="status">已选 {n} 条</b>
+      {n < matched && (
+        <button type="button" className={`${l.link} ${s.all}`} onClick={() => void pickAllHistory()}>
+          选中全部 {matched} 条
+        </button>
+      )}
+      <Button variant="soft" className={s.end} onClick={() => (n >= all ? setAsking('record') : void removePicked('record'))}>
+        删除记录
+      </Button>
+      <Button variant="danger" onClick={() => setAsking('file')}>
+        删除记录和文件
+      </Button>
+      {asking === 'record' && <ClearAll n={n} onOk={() => void removePicked('record')} onClose={close} />}
+      {asking === 'file' && (
+        <ConfirmModal title={`删除 ${n} 条记录和它们的文件？`} sub="文件会移到回收站。列表里的视频不会因此重新下载" ok="删除" danger onOk={() => void removePicked('file')} onClose={close} />
+      )}
+    </>
+  );
+}
+
+const ClearAll = ({ n, onOk, onClose }: { n: number; onOk(): void; onClose(): void }) => (
+  <ConfirmModal title={`清空全部 ${n} 条记录？`} sub="下载好的文件不动。清空后再粘贴下载过的链接，不会再提示「下载过」" ok="清空" danger onOk={onOk} onClose={onClose} />
+);
+
+/** mock round9 C1. */
+function Cleanup() {
+  const { countCleanup, cleanHistory } = useActions();
+  const [open, setOpen] = useState<{ at: HTMLElement; n: HistoryCleanup } | null>(null);
+  const [asking, setAsking] = useState<number | null>(null);
+  const close = useCallback(() => setOpen(null), []);
+  const toggle = async (at: HTMLElement) => {
+    if (open) return close();
+    const n = await countCleanup();
+    if (n) setOpen({ at, n });
+  };
+  const entries = ({ failed, old, all }: HistoryCleanup): MenuEntry[] => [
+    ...(failed > 0 ? [{ label: `清掉失败的 ${failed} 条`, sub: '没下完的文件一起清掉', onSelect: () => void cleanHistory('failed') }] : []),
+    ...(old > 0 ? [{ label: `清掉 30 天以前的 ${old} 条`, sub: '下载好的文件不动', onSelect: () => void cleanHistory('old') }] : []),
+    ...(failed + old > 0 ? ['sep' as const] : []),
+    { label: `清空全部 ${all} 条记录…`, sub: '下载好的文件不动', danger: true, onSelect: () => setAsking(all) },
+  ];
+  return (
+    <>
+      <Button variant="soft" aria-haspopup="menu" aria-expanded={open !== null} onClick={(e) => void toggle(e.currentTarget)}>
+        清理…
+      </Button>
+      {open && <Menu label="清理历史" anchor={open.at} entries={entries(open.n)} onClose={close} />}
+      {asking !== null && <ClearAll n={asking} onOk={() => void cleanHistory('all')} onClose={() => setAsking(null)} />}
+    </>
+  );
+}
+
+function FilterBar() {
   const f = useApp((a) => a.historyFilter);
   const { all, matched } = useApp((a) => a.historyCounts);
   const { setHistoryFilter } = useActions();
@@ -49,6 +139,7 @@ function Bar() {
       <Seg label="结果" value={f.status} options={STATUS} onChange={(status) => void setHistoryFilter({ status })} />
       <Seg label="来源" value={f.source} options={SOURCE} onChange={(source) => void setHistoryFilter({ source })} />
       <span className={s.count}>{matched === all ? `共 ${all} 条` : `${matched} / ${all} 条`}</span>
+      <Cleanup />
     </>
   );
 }
@@ -72,14 +163,26 @@ function Rows() {
   const items = useApp((a) => a.history)!;
   const more = useApp((a) => a.historyMore);
   const shown = useApp((a) => a.historyShown);
+  const epoch = useApp((a) => a.historyEpoch);
+  const picking = useApp((a) => a.historyPicked.size > 0);
+  const { pickHistory } = useActions();
   const box = useRef<HTMLDivElement>(null);
   // Midnight, not the current time: it is a prop of every memoized row.
   const now = new Date().setHours(0, 0, 0, 0);
   const groups = groupByDay(items, now, more);
   return (
-    <div ref={box} className={l.scroll}>
-      {/* Keyed: another filter's rows replace these at once instead of sliding out one by one. */}
-      <Enter i={1} key={JSON.stringify(shown)}>
+    <div
+      ref={box}
+      className={picking ? `${l.scroll} ${s.picking}` : l.scroll}
+      onClick={(e) => {
+        const at = e.target as HTMLElement;
+        const row = at.closest<HTMLElement>('[data-history]');
+        // Once one is ticked, a click anywhere on a row ticks it.
+        if (row && (picking || at.closest('[role="checkbox"]'))) pickHistory(Number(row.dataset.history), e.shiftKey);
+      }}
+    >
+      {/* Keyed: another filter's rows, or what a bulk delete left, replace these at once instead of sliding one by one. */}
+      <Enter i={1} key={`${epoch}:${JSON.stringify(shown)}`}>
         {items.length === 0 && !more && <div className={s.none}>{unfiltered(shown) ? '还没有下载记录' : '没有匹配的记录'}</div>}
         <AnimatePresence initial={false}>
           {groups.map((g) => (
@@ -157,6 +260,7 @@ function LoadMore({ root, after }: { root: { current: HTMLDivElement | null }; a
 function Row({ h, now }: { h: HistoryItem; now: number }) {
   const listName = useApp((a) => (h.listId === null ? null : (a.lists[h.listId]?.name ?? null)));
   const label = useApp((a) => presetLabel(h, a.myPresets));
+  const picked = useApp((a) => a.historyPicked.has(h.id));
   const { openHistoryFile, retryHistory } = useActions();
   const [at, setAt] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAt(null), []);
@@ -165,8 +269,16 @@ function Row({ h, now }: { h: HistoryItem; now: number }) {
   const source = h.listId === null ? '手动' : listName === null ? '已删除的列表' : `列表：${listName}`;
   const sub = ok ? [h.uploader, source].filter(Boolean).join(' · ') : (h.error ?? '没有下载完');
   return (
-    <div className={at ? `${s.row} ${s.menu}` : s.row} data-history={h.id} data-status={h.status}>
-      <Thumb h={h} />
+    <div className={at || picked ? `${s.row} ${s.menu}` : s.row} data-history={h.id} data-status={h.status}>
+      <div className={s.pick}>
+        <Thumb h={h} />
+        {/* Its click is handled in Rows. */}
+        <button type="button" role="checkbox" aria-checked={picked} aria-label={`选择 ${h.title ?? h.url}`} className={s.ck}>
+          <i>
+            <Icon name="check" />
+          </i>
+        </button>
+      </div>
       <div className={s.main}>
         {h.title ? (
           <div className={c.t} title={h.title}>{h.title}</div>
