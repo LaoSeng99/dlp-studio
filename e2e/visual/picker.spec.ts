@@ -12,6 +12,16 @@ const argsOf = (page: Page, n = 0) =>
   }, n);
 const pickFirst = (page: Page) => page.getByRole('switch', { name: '粘贴后先选规格' }).click();
 
+for (const skin of ['dark', 'warm'] as const) {
+  for (const scenario of ['picker-rec', 'picker-diy']) {
+    test(`${scenario} · ${skin}`, async ({ page }) => {
+      await openApp(page, skin, 'queue', scenario);
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expect(page).toHaveScreenshot(`${scenario}-${skin}.png`, { animations: 'disabled' });
+    });
+  }
+}
+
 test('picker · toggle, paste, combine by hand, download what the footer showed', async ({ page }) => {
   const errors = await openApp(page, 'dark');
   await pickFirst(page);
