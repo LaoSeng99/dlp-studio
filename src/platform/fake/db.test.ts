@@ -16,6 +16,7 @@ describe('sql.js database', () => {
       '../../../src-tauri/migrations/002_history_url_key.sql',
       '../../../src-tauri/migrations/003_queue.sql',
       '../../../src-tauri/migrations/004_list_items_banner.sql',
+      '../../../src-tauri/migrations/005_history_job.sql',
     ]);
     const db = await open();
     const tables = await db.select<{ name: string }>(
@@ -79,14 +80,14 @@ describe('history repo', () => {
     const row: NewHistoryRow = {
       kind: 'video', status: 'failed', url: 'https://example.com/v', urlKey: 'example.com/v', host: 'example.com', title: 'T', uploader: null,
       thumbnail: null, extractor: 'Generic', videoId: 'v', filePath: null, sizeBytes: 12, presetId: 'video-best',
-      listId: null, argsJson: '[]', error: 'boom', startedAt: 5, finishedAt: 9,
+      listId: null, argsJson: '[]', jobJson: null, error: 'boom', startedAt: 5, finishedAt: 9,
     };
     expect(await repo.insert(row)).toBe(1);
     expect(await repo.insert({ ...row, status: 'done' })).toBe(2);
     expect((await db.select('SELECT * FROM history WHERE id = 1'))[0]).toEqual({
       id: 1, kind: 'video', status: 'failed', url: 'https://example.com/v', host: 'example.com', title: 'T', uploader: null,
       thumbnail: null, extractor: 'Generic', video_id: 'v', file_path: null, size_bytes: 12, preset_id: 'video-best',
-      list_id: null, args_json: '[]', error: 'boom', started_at: 5, finished_at: 9, url_key: 'example.com/v',
+      list_id: null, args_json: '[]', job_json: null, error: 'boom', started_at: 5, finished_at: 9, url_key: 'example.com/v',
     });
   });
 
@@ -95,7 +96,7 @@ describe('history repo', () => {
     const base: NewHistoryRow = {
       kind: 'video', status: 'done', url: 'https://example.com/a?t=1', urlKey: 'example.com/a', host: 'example.com', title: 'A', uploader: null,
       thumbnail: null, extractor: 'Site', videoId: 'a1', filePath: 'D:\\V\\A.mp4', sizeBytes: null, presetId: 'video-best',
-      listId: null, argsJson: '[]', error: null, startedAt: null, finishedAt: 10,
+      listId: null, argsJson: '[]', jobJson: null, error: null, startedAt: null, finishedAt: 10,
     };
     await repo.insert(base);
     await repo.insert({ ...base, title: 'A again', finishedAt: 20 });

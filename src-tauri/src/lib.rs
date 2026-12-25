@@ -4,6 +4,7 @@ mod deps;
 mod files;
 mod paths;
 mod runner;
+mod trash;
 
 use tauri::Manager;
 
@@ -31,6 +32,12 @@ fn migrations() -> Vec<tauri_plugin_sql::Migration> {
             version: 4,
             description: "list_items_banner",
             sql: include_str!("../migrations/004_list_items_banner.sql"),
+            kind: tauri_plugin_sql::MigrationKind::Up,
+        },
+        tauri_plugin_sql::Migration {
+            version: 5,
+            description: "history_job",
+            sql: include_str!("../migrations/005_history_job.sql"),
             kind: tauri_plugin_sql::MigrationKind::Up,
         },
     ]
@@ -107,6 +114,8 @@ pub fn run() {
             archive::archive_read,
             archive::archive_add,
             archive::archive_delete,
+            archive::archive_remove,
+            trash::trash_file,
             deps::deps_status,
             deps::deps_install,
             deps::deps_latest,

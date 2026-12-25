@@ -3,7 +3,7 @@ import type { RunnerApi } from '../types';
 import { createFakeArchive, type FakeArchive, listIdOf } from './archive';
 import { type Clock, play, realClock } from './clock';
 import { createFakeFiles, type FakeFiles, factsOfDownload } from './files';
-import { listScript, liveSeconds, liveStopTail, missingIsolation, probeScript, remuxScript, type ScriptLine, script, unscriptedMode } from './scripts';
+import { extractorsScript, listScript, liveSeconds, liveStopTail, missingIsolation, probeScript, remuxScript, type ScriptLine, script } from './scripts';
 
 interface Job {
   stop: () => void;
@@ -34,11 +34,10 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
       else {
         const missing = missingIsolation(args);
         if (missing) throw `fake runner: args lack ${missing} (ADR-0003)`;
-        const mode = unscriptedMode(args);
-        if (mode) throw `fake runner: ${mode} is not scripted yet`;
         const url = args[args.length - 1] ?? '';
-        // Only list syncs pass -i.
-        if (args.includes('-i')) lines = listScript(args, { archived: archive.lines.get(listId ?? '') ?? [], onDisk: (p) => files.facts.has(p) });
+        if (args.includes('--list-extractors')) lines = extractorsScript();
+        // Only list syncs skip live streams.
+        else if (args.includes('--match-filters')) lines = listScript(args, { archived: archive.lines.get(listId ?? '') ?? [], onDisk: (p) => files.facts.has(p) });
         else lines = script(args, { healed: url.includes('heal') && files.refilled.has(url) });
       }
 

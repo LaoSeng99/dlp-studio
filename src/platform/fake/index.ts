@@ -58,7 +58,7 @@ export function createFakePlatform(opts: FakeOptions = {}): FakePlatform {
     db: createRepos(lazyExecutor(async () => openSqlJsDb(await sqlJs()))),
     win: createFakeWindow(opts.theme),
     dialog: createFakeDialog(),
-    shell: createFakeShell(),
+    shell: createFakeShell(files),
     notify: createFakeNotify(),
   };
 }

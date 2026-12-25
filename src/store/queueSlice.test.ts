@@ -703,7 +703,7 @@ describe('queue slice', () => {
       await platform.db.history.insert({
         kind: 'video', status: 'done', url: o.url, urlKey: o.urlKey, host: 'example.com', title: '上次的', uploader: null, thumbnail: null,
         extractor: o.extractor ?? null, videoId: o.videoId ?? null, filePath: 'D:\\V\\上次的.mp4', sizeBytes: null, presetId: 'video-best',
-        listId: null, argsJson: '[]', error: null, startedAt: null, finishedAt: 50,
+        listId: null, argsJson: '[]', jobJson: null, error: null, startedAt: null, finishedAt: 50,
       });
       insert.mockClear();
     };

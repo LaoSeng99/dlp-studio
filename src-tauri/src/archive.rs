@@ -35,6 +35,23 @@ fn add(dir: &Path, list_id: &str, lines: &[String]) -> Result<(), String> {
     f.write_all(new.as_bytes()).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
+/// Drops these lines and keeps the rest byte for byte. Written beside and renamed, so a crash leaves the old file.
+/// Never while the list syncs: a line yt-dlp appends in between would be lost.
+fn remove(dir: &Path, list_id: &str, lines: &[String]) -> Result<(), String> {
+    let path = archive_path(dir, list_id)?;
+    let old = match std::fs::read_to_string(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        r => r.map_err(|e| format!("read {}: {e}", path.display()))?,
+    };
+    let new: String = old.split_inclusive('\n').filter(|l| !lines.iter().any(|x| x == l.trim_end())).collect();
+    if new == old {
+        return Ok(());
+    }
+    let tmp = path.with_extension("txt.tmp");
+    std::fs::write(&tmp, new).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("replace {}: {e}", path.display()))
+}
+
 fn delete(dir: &Path, list_id: &str) -> Result<(), String> {
     let path = archive_path(dir, list_id)?;
     match std::fs::remove_file(&path) {
@@ -62,6 +79,11 @@ pub fn archive_delete(list_id: String) -> Result<(), String> {
     delete(&dir()?, &list_id)
 }
 
+#[tauri::command]
+pub fn archive_remove(list_id: String, lines: Vec<String>) -> Result<(), String> {
+    remove(&dir()?, &list_id, &lines)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +108,18 @@ mod tests {
     }
 
     #[test]
+    fn removes_exact_lines_only() {
+        let dir = scratch("remove");
+        let file = dir.join("l-1.txt");
+        fs::write(&file, "youtube a\r\nyoutube ab\r\ngeneric a\r\nyoutube a").unwrap();
+        remove(&dir, "l-1", &["youtube a".into(), "youtube z".into()]).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"youtube ab\r\ngeneric a\r\n");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        remove(&dir, "l-2", &["youtube a".into()]).unwrap();
+        assert!(!dir.join("l-2.txt").exists());
+    }
+
+    #[test]
     fn a_missing_archive_reads_empty_and_deletes_quietly() {
         let dir = scratch("missing");
         assert!(read(&dir, "l-2").unwrap().is_empty());
@@ -102,6 +136,7 @@ mod tests {
             assert!(read(&dir, id).is_err(), "{id}");
             assert!(add(&dir, id, &["youtube a".into()]).is_err(), "{id}");
             assert!(delete(&dir, id).is_err(), "{id}");
+            assert!(remove(&dir, id, &["youtube a".into()]).is_err(), "{id}");
         }
     }
 }

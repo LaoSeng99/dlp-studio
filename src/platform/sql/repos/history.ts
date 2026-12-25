@@ -1,4 +1,4 @@
-import type { PastDownload } from '../../../shared/history';
+import type { HistoryFilter, HistoryItem, PastDownload } from '../../../shared/history';
 import type { SqlExecutor } from '../executor';
 
 export interface NewHistoryRow {
@@ -18,6 +18,8 @@ export interface NewHistoryRow {
   presetId: string;
   listId: string | null;
   argsJson: string;
+  /** What a retry rebuilds the task from; null for a list's own videos, which are rebuilt from the list. */
+  jobJson: string | null;
   error: string | null;
   startedAt: number | null;
   finishedAt: number;
@@ -31,11 +33,17 @@ export interface SourceQuery {
 }
 
 export interface HistoryRepo {
-  insert(r: NewHistoryRow): Promise<number>;
+  /** `replaces` is the failure this one retried. It goes only once the new row is in. */
+  insert(r: NewHistoryRow, replaces?: number): Promise<number>;
   /** For a list's video: also drops its earlier failure in the same list, or every sync would add one more. */
   insertFromList(r: NewHistoryRow): Promise<number>;
   /** The latest done row with the same url_key, or the same extractor and video id. */
   findDone(q: SourceQuery): Promise<PastDownload | null>;
+  /** Newest first, starting after `before` (the last row of the previous page). */
+  page(f: HistoryFilter, before: Pick<HistoryItem, 'id' | 'finishedAt'> | null, limit: number): Promise<HistoryItem[]>;
+  count(f: HistoryFilter): Promise<number>;
+  jobOf(id: number): Promise<string | null>;
+  remove(id: number): Promise<void>;
 }
 
 const COLUMNS: [string, keyof NewHistoryRow][] = [
@@ -54,6 +62,7 @@ const COLUMNS: [string, keyof NewHistoryRow][] = [
   ['preset_id', 'presetId'],
   ['list_id', 'listId'],
   ['args_json', 'argsJson'],
+  ['job_json', 'jobJson'],
   ['error', 'error'],
   ['started_at', 'startedAt'],
   ['finished_at', 'finishedAt'],
@@ -69,14 +78,58 @@ const FIND_DONE = `SELECT title, file_path, finished_at FROM history
 const DROP_FAILURE =
   "DELETE FROM history WHERE status = 'failed' AND list_id = ? AND CASE WHEN video_id IS NULL OR ? IS NULL THEN url = ? ELSE video_id = ? END";
 
+const ITEM_KEYS = [
+  'id', 'kind', 'status', 'url', 'title', 'uploader', 'thumbnail', 'extractor', 'videoId', 'filePath', 'sizeBytes', 'presetId', 'listId', 'error', 'finishedAt',
+] as const satisfies readonly (keyof HistoryItem)[];
+const columnOf = (k: string) => COLUMNS.find(([, key]) => key === k)?.[0] ?? k;
+const PAGE = `SELECT ${ITEM_KEYS.map((k) => `${columnOf(k)} AS "${k}"`).join(', ')} FROM history`;
+
+function where(f: HistoryFilter): { sql: string; params: unknown[] } {
+  const parts: string[] = [];
+  const params: unknown[] = [];
+  if (f.status !== 'all') parts.push(f.status === 'ok' ? "status = 'done'" : "status <> 'done'");
+  if (f.source !== 'all') parts.push(f.source === 'list' ? 'list_id IS NOT NULL' : 'list_id IS NULL');
+  const q = f.q.trim();
+  if (q) {
+    const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+    parts.push("(COALESCE(title, url) LIKE ? ESCAPE '\\' OR uploader LIKE ? ESCAPE '\\')");
+    params.push(like, like);
+  }
+  return { sql: parts.length > 0 ? parts.join(' AND ') : '1', params };
+}
+
 export function historyRepo(db: SqlExecutor): HistoryRepo {
+  const remove = async (id: number) => {
+    await db.execute('DELETE FROM history WHERE id = ?', [id]);
+  };
   const insert = async (r: NewHistoryRow) => {
     const { lastInsertId } = await db.execute(INSERT, COLUMNS.map(([, k]) => r[k]));
     if (lastInsertId === null) throw new Error('history insert returned no id');
     return lastInsertId;
   };
   return {
-    insert,
+    async insert(r, replaces) {
+      const id = await insert(r);
+      if (replaces !== undefined) await remove(replaces);
+      return id;
+    },
+    page(f, before, limit) {
+      const w = where(f);
+      const after = before ? ' AND (finished_at < ? OR (finished_at = ? AND id < ?))' : '';
+      return db.select<HistoryItem>(`${PAGE} WHERE ${w.sql}${after} ORDER BY finished_at DESC, id DESC LIMIT ?`, [
+        ...w.params,
+        ...(before ? [before.finishedAt, before.finishedAt, before.id] : []),
+        limit,
+      ]);
+    },
+    async count(f) {
+      const w = where(f);
+      return (await db.select<{ n: number }>(`SELECT COUNT(*) AS n FROM history WHERE ${w.sql}`, w.params))[0].n;
+    },
+    async jobOf(id) {
+      return (await db.select<{ job: string | null }>('SELECT job_json AS job FROM history WHERE id = ?', [id]))[0]?.job ?? null;
+    },
+    remove,
     async insertFromList(r) {
       await db.execute(DROP_FAILURE, [r.listId, r.videoId, r.url, r.videoId]);
       return insert(r);

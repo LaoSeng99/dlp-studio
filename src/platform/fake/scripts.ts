@@ -22,11 +22,8 @@ export function missingIsolation(args: string[]): string | null {
   return null;
 }
 
-/** Modes a later stage will script; until then the fake rejects them loudly. */
-export function unscriptedMode(args: string[]): string | null {
-  if (args.includes('--list-extractors')) return '--list-extractors';
-  return null;
-}
+/** The main `-o`; `chapter:` ones are for --split-chapters. */
+const templateOf = (args: string[]): string | null => args.find((a, i) => args[i - 1] === '-o' && !a.startsWith('chapter:')) ?? null;
 
 const out = (text: string, delay = 0): ScriptLine => ({ delay, ev: { type: 'line', stream: 'stdout', text } });
 const err = (text: string, delay = 0): ScriptLine => ({ delay, ev: { type: 'line', stream: 'stderr', text } });
@@ -65,7 +62,22 @@ function context(args: string[]): Ctx {
   const slow = url.includes('slow');
   const dir = (valueAfter(args, '-P') ?? DEFAULT_DIR).replace(/[\\/]+$/, '');
   const title = url.includes('livestream') ? LIVE_TITLE : TITLE;
-  return { url, tick: slow ? 1500 : 200, speed: slow ? 48_000 : 4_200_000, base: `${dir}\\${stemOf(valueAfter(args, '-o'), title)}` };
+  return { url, tick: slow ? 1500 : 200, speed: slow ? 48_000 : 4_200_000, base: `${dir}\\${stemOf(templateOf(args), title)}` };
+}
+
+/** `--list-extractors` with made-up names (ADR-0004), as in the mock, plus the shapes the real list has. */
+export function extractorsScript(): ScriptLine[] {
+  const stems = ['arc', 'bel', 'cor', 'dun', 'eon', 'fen', 'gal', 'hux', 'ivo', 'jor', 'kel', 'lum', 'mor', 'nim', 'orb', 'pel', 'qua', 'riv', 'sol', 'tor', 'ulm', 'vex', 'wyn', 'xel', 'yar', 'zor'];
+  const kinds = ['cast', 'film', 'play', 'reel', 'media', 'vid', 'tv', 'stream', 'clips', 'radio'];
+  const names = new Set(['1film', '24clips', '7reel (CURRENTLY BROKEN)']);
+  stems.forEach((m, i) => {
+    const base = [m, `${m[0]}ova`, `${m[0]}ent`, `${m[0]}ix`];
+    for (let k = 0; k < 4 + ((i * 7) % 5); k++) {
+      const name = base[k % 4] + kinds[(i * 3 + k) % 10] + (k % 3 === 2 ? [':playlist', ':user', ':live'][i % 3] : '');
+      names.add(i % 6 === 1 && k === 0 ? `${name} (CURRENTLY BROKEN)` : name);
+    }
+  });
+  return [...[...names].sort().map((n) => out(n)), exit(0, 300)];
 }
 
 /** Fake ffprobe: reports the facts the fake download or remux recorded for the path. */

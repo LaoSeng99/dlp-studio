@@ -26,6 +26,8 @@ export interface ShellApi {
   openPath(path: string): Promise<void>;
   /** Opens Explorer on the file's folder with the file selected. */
   revealInFolder(path: string): Promise<void>;
+  /** Moves a file to the Recycle Bin. False when it was already gone; rejects when it is still there afterwards. */
+  trash(path: string): Promise<boolean>;
 }
 
 export interface NotifyApi {
@@ -43,11 +45,12 @@ export interface FilesApi {
   removeTemp(dir: string): Promise<void>;
 }
 
-/** A list's --download-archive file, <extractor> <id> per line. yt-dlp owns it; the app adds only after a sync that ran without it. */
+/** A list's --download-archive file, <extractor> <id> per line. yt-dlp owns it; the app touches it only while the list is not syncing. */
 export interface ArchiveApi {
   /** Empty for a list that has never synced. */
   read(listId: string): Promise<string[]>;
   add(listId: string, lines: string[]): Promise<void>;
+  removeLines(listId: string, lines: string[]): Promise<void>;
   remove(listId: string): Promise<void>;
 }
 

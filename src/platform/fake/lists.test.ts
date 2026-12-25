@@ -52,7 +52,7 @@ it("insertFromList replaces that video's earlier failure in the same list only",
   const repo = historyRepo(db);
   const row: NewHistoryRow = {
     kind: 'video', status: 'failed', url: 'https://example.com/watch?v=1', urlKey: null, host: null, title: null, uploader: null, thumbnail: null, extractor: null,
-    videoId: null, filePath: null, sizeBytes: null, presetId: 'video-best', listId: 'l-1', argsJson: '[]', error: 'x', startedAt: null, finishedAt: 1,
+    videoId: null, filePath: null, sizeBytes: null, presetId: 'video-best', listId: 'l-1', argsJson: '[]', jobJson: null, error: 'x', startedAt: null, finishedAt: 1,
   };
   await repo.insertFromList(row);
   await repo.insertFromList({ ...row, listId: 'l-2' });
@@ -70,7 +70,7 @@ it('insertFromList tells failures apart by id when they share the link of their 
   const repo = historyRepo(db);
   const failed: NewHistoryRow = {
     kind: 'video', status: 'failed', url: 'https://example.com/feed.xml', urlKey: null, host: null, title: null, uploader: null, thumbnail: null, extractor: null,
-    videoId: 'a', filePath: null, sizeBytes: null, presetId: 'video-best', listId: 'l-1', argsJson: '[]', error: 'x', startedAt: null, finishedAt: 1,
+    videoId: 'a', filePath: null, sizeBytes: null, presetId: 'video-best', listId: 'l-1', argsJson: '[]', jobJson: null, error: 'x', startedAt: null, finishedAt: 1,
   };
   await repo.insertFromList(failed);
   await repo.insertFromList({ ...failed, videoId: 'b' });
@@ -93,7 +93,7 @@ describe('fake channel', () => {
     return { text: events.flatMap((e) => (e.type === 'line' ? [e.text] : [])), exit: events[events.length - 1] };
   }
   const sync = (url: string, archived = true) =>
-    ['-P', 'D:\\V', '-o', '%(uploader)s/%(title)s [%(id)s].%(ext)s', '-i', ...(archived ? ['--download-archive', 'C:\\a\\l-1.txt'] : []), '--merge-output-format', 'mkv', url];
+    ['-P', 'D:\\V', '-o', '%(uploader)s/%(title)s [%(id)s].%(ext)s', '--match-filters', 'x', '-i', ...(archived ? ['--download-archive', 'C:\\a\\l-1.txt'] : []), '--merge-output-format', 'mkv', url];
 
   it('lists, then syncs once, then has nothing left; the archive is what yt-dlp would write', async () => {
     const archive = createFakeArchive();

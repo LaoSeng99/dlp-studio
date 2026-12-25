@@ -32,9 +32,10 @@ export function createTauriPlatform(): Platform {
     archive: {
       read: (listId) => invoke('archive_read', { listId }),
       add: (listId, lines) => invoke('archive_add', { listId, lines }),
+      removeLines: (listId, lines) => invoke('archive_remove', { listId, lines }),
       remove: (listId) => invoke('archive_delete', { listId }),
     },
-    shell: { openPath: (p) => openPath(p), revealInFolder: (p) => revealItemInDir(p) },
+    shell: { openPath: (p) => openPath(p), revealInFolder: (p) => revealItemInDir(p), trash: (path) => invoke('trash_file', { path }) },
     notify: {
       async notify(title, body) {
         if (!(await isPermissionGranted()) && (await requestPermission()) !== 'granted') return;

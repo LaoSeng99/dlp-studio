@@ -13,6 +13,9 @@ export function createFakeArchive(): FakeArchive {
     async add(listId, more) {
       lines.set(listId, [...new Set([...(lines.get(listId) ?? []), ...more])]);
     },
+    async removeLines(listId, gone) {
+      lines.set(listId, (lines.get(listId) ?? []).filter((l) => !gone.includes(l)));
+    },
     async remove(listId) {
       lines.delete(listId);
     },

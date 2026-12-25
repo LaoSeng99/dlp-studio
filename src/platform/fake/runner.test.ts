@@ -25,9 +25,14 @@ describe('fake runner', () => {
     await expect(createFakeRunner().run('a', args, () => {})).rejects.toContain(flag);
   });
 
-  it('rejects modes later stages will script', async () => {
-    const r = createFakeRunner();
-    await expect(r.run('b', [...ISO, '--list-extractors'], () => {})).rejects.toContain('--list-extractors');
+  it('lists made-up extractors, some marked broken', async () => {
+    const { events, on } = collect();
+    await createFakeRunner().run('a', [...ISO, '--list-extractors'], on);
+    await vi.runAllTimersAsync();
+    const lines = events.flatMap((e) => (e.type === 'line' ? [e.text] : []));
+    expect(lines.length).toBeGreaterThan(100);
+    expect(lines).toContain('7reel (CURRENTLY BROKEN)');
+    expect(last(events)).toEqual({ type: 'exit', code: 0, cancelled: false });
   });
 
   it('-J prints one JSON line on stdout and exits 0', async () => {
