@@ -7,6 +7,8 @@
 .code span { padding: 0 6px; border-radius: 6px; background: var(--sel); word-break: break-all }
 .code .iso { color: var(--ink3); background: none; border: 1px dashed var(--line) }
 .code .scene { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent) }
+.code .live { border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); background: none; color: var(--accent) }
+.code .live small { margin-left: 5px; font-family: var(--font-ui); font-size: 10px; color: var(--ink3) }
 .code .url { background: color-mix(in srgb, var(--cmd-url) 18%, transparent); color: var(--cmd-url) }
 .code .list { background: color-mix(in srgb, var(--cmd-list) 16%, transparent); color: var(--cmd-list) }
 .code .chg { animation: flash 1s }

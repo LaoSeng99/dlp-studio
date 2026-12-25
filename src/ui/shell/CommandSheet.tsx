@@ -74,8 +74,8 @@ function QueueCommand() {
   const paths = useApp((a) => a.paths);
   const settings = useApp((a) => a.settings);
   const draftUrl = useApp((a) => a.draftUrl);
-  const myPresets = useApp((a) => a.myPresets);
-  const segments = useMemo(() => previewSegments({ paths, settings, draftUrl, myPresets }), [paths, settings, draftUrl, myPresets]);
+  const preset = useApp((a) => presetFor(a, a.settings.queuePresetId));
+  const segments = useMemo(() => previewSegments({ paths, settings, draftUrl }, preset), [paths, settings, draftUrl, preset]);
   if (!segments || !paths) return null;
   return (
     <>

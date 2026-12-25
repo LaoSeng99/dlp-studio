@@ -1,37 +1,61 @@
-import { useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { flatten } from '../../core/args/build';
-import { dataRootOf, displayTokens, freshTokens, type ToolName } from '../../core/args/display';
+import { dataRootOf, displayTokens, type DisplayToken, freshTokens, psQuote, type ToolName } from '../../core/args/display';
 import type { Segment } from '../../core/args/types';
 import s from './CommandCode.module.css';
 
+const FOLDED: Partial<Record<Segment['tag'], string>> = { iso: '隔离参数', io: '进度参数' };
 const TAG_CLASS: Partial<Record<Segment['tag'], string>> = { iso: s.iso, scene: s.scene, url: s.url };
 
 /** The args as chips, coloured by where they come from (style.md §2). `list` also marks the ones only a list has. */
-export function CommandCode({ tool, segments, bin, flash = false, list = false, className }: {
+export function CommandCode({ tool, segments, bin, flash = false, list = false, preset, className }: {
   tool: ToolName;
   segments: Segment[];
   bin: string;
   flash?: boolean;
   list?: boolean;
+  /** The preset editor's view: fixed args fold into `×N`; `liveOnly` are args only a live stream gets. */
+  preset?: { liveOnly: string[] };
   className?: string;
 }) {
   const tokens = displayTokens(segments, { dataRoot: dataRootOf(bin) });
   const fresh = useFresh(segments, flash);
+  const box = useRef<HTMLDivElement>(null);
+  // The editor shows three lines, so an arg that just changed may flash out of sight.
+  useLayoutEffect(() => {
+    const el = box.current;
+    const chg = preset && fresh.size > 0 && el?.querySelector(`.${s.chg}`);
+    if (el && chg) el.scrollTop += chg.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3;
+  }, [fresh]);
   return (
-    <div className={className ? `${s.code} ${className}` : s.code}>
+    <div ref={box} className={className ? `${s.code} ${className}` : s.code}>
       <span>{tool}</span>
-      {tokens.map((tk, i) => (
-        <span
-          key={`${i}:${tk.text}`}
-          className={[list && tk.tag === 'mode' ? s.list : TAG_CLASS[tk.tag], fresh.has(i) ? s.chg : ''].filter(Boolean).join(' ') || undefined}
-          title={tk.full ?? undefined}
-        >
-          {tk.text}
+      {preset && segments.filter((x) => FOLDED[x.tag]).map((x) => (
+        <span key={x.tag} className={s.iso} title={x.args.map(psQuote).join(' ')}>
+          {FOLDED[x.tag]} ×{x.args.length}
         </span>
       ))}
+      {tokens.map((tk, i) =>
+        preset && FOLDED[tk.tag] ? null : (
+          <Fragment key={`${i}:${tk.text}`}>
+            {preset && tk.tag === 'url' && preset.liveOnly.map((a) => (
+              <span key={a} className={s.live} title="只有直播任务才会加这个参数">
+                {a}
+                <small>仅直播</small>
+              </span>
+            ))}
+            <span className={[classOf(tk, list, !!preset), fresh.has(i) ? s.chg : ''].filter(Boolean).join(' ') || undefined} title={tk.full ?? undefined}>
+              {tk.text}
+            </span>
+          </Fragment>
+        ),
+      )}
     </div>
   );
 }
+
+const classOf = (tk: DisplayToken, list: boolean, preset: boolean) =>
+  list && tk.tag === 'mode' ? s.list : preset && tk.tag === 'opts' ? s.scene : TAG_CLASS[tk.tag];
 
 /** Indexes new since the args last changed. Not the URL, nor the temp folder named after it: typing in the box would flash on every key. */
 function useFresh(segments: Segment[], on: boolean): Set<number> {

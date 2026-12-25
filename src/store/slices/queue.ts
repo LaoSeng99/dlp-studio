@@ -125,11 +125,11 @@ const segmentsOf = (c: JobCtx) => buildArgs(c.job, c.preset, c.paths);
 const PLACEHOLDER_URL = 'https://example.invalid/';
 export const TEMP_KEY_PLACEHOLDER = '<链接的 hash>';
 
-/** The queue's "命令" sheet: the first link in the URL box, or `<url>` when there is none. Null before boot. */
-export function previewSegments(a: Pick<AppState, 'paths' | 'settings' | 'draftUrl' | 'myPresets'>): Segment[] | null {
+/** What a paste would run: the first link in the URL box, or `<url>` when there is none. Null before boot. */
+export function previewSegments(a: Pick<AppState, 'paths' | 'settings' | 'draftUrl'>, preset: Preset): Segment[] | null {
   if (!a.paths) return null;
   const url = extractUrls(a.draftUrl).urls[0];
-  const segments = segmentsOf(jobCtxFor(url ?? PLACEHOLDER_URL, presetFor(a, a.settings.queuePresetId), a.settings, a.paths).ctx);
+  const segments = segmentsOf(jobCtxFor(url ?? PLACEHOLDER_URL, preset, a.settings, a.paths).ctx);
   if (url) return segments;
   // The temp folder is named after the link, so without one its name is a placeholder too.
   const noKey = (a: string) => (a.startsWith('temp:') ? a.replace(/[0-9a-f]{8}$/, TEMP_KEY_PLACEHOLDER) : a);

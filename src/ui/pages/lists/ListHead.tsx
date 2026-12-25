@@ -4,11 +4,11 @@ import { useActions, useApp } from '../../../store/context';
 import type { ListRow } from '../../../store/slices/lists';
 import { presetFor } from '../../../store/slices/presets';
 import { Ago } from '../../components/Ago';
-import c from '../../components/Card.module.css';
 import { Button } from '../../components/controls';
 import { Icon } from '../../components/Icon';
 import { Menu, type MenuEntry } from '../../components/Menu';
 import { presetEntries } from '../../components/presetEntries';
+import { RenameBox } from '../../components/RenameBox';
 import s from './ListsPage.module.css';
 
 /** Videos of this list's channels that its archive holds; null while no channel could be counted. */
@@ -23,7 +23,7 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
   const ids = useApp((a) => a.channelIds[list.id]);
   const busy = useApp((a) => aggregateList(a.channelIds[list.id] ?? [], a.runs).busy);
   const recorded = useRecorded(list.id);
-  const { checkChannels, syncChannels, setRedownload, openSheet } = useActions();
+  const { checkChannels, syncChannels, setRedownload, renameList, openSheet } = useActions();
   const [renaming, setRenaming] = useState(false);
   const idle = busy || ids.length === 0;
   const archive = `archives\\${list.id}.txt`;
@@ -31,7 +31,11 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
   return (
     <div className={`glass ${s.head}`}>
       <div className={s.headL}>
-        {renaming ? <Rename list={list} onDone={() => setRenaming(false)} /> : (
+        {renaming ? (
+          <RenameBox label="列表名字" name={list.name} save={(n) => renameList(list.id, n)} onDone={() => setRenaming(false)}>
+            <PresetChip id={list.presetId} />
+          </RenameBox>
+        ) : (
           <h2>
             <span title={list.name}>{list.name}</span>
             <PresetChip id={list.presetId} />
@@ -73,54 +77,6 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
 }
 
 const PresetChip = ({ id }: { id: string }) => <span className={s.chip}>{useApp((a) => presetFor(a, id).name)}</span>;
-
-/** round8 R1: Enter or ✓ saves, Esc or ✕ gives up; a taken name keeps it open. */
-function Rename({ list, onDone }: { list: ListRow; onDone(): void }) {
-  const { renameList } = useActions();
-  const [name, setName] = useState(list.name);
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = () => {
-    const p = renameList(list.id, name);
-    if (p) setProblem(p);
-    else onDone();
-  };
-  return (
-    <>
-      <h2>
-        <span className={s.ren}>
-          <input
-            aria-label="列表名字"
-            aria-invalid={problem !== null}
-            autoFocus
-            value={name}
-            onFocus={(e) => e.target.select()}
-            onChange={(e) => {
-              setName(e.target.value);
-              setProblem(null);
-            }}
-            onKeyDown={(e) => {
-              // An IME confirms its candidate with Enter too.
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) save();
-              else if (e.key === 'Escape' && !e.nativeEvent.isComposing) onDone();
-            }}
-          />
-          <button type="button" className={c.cb} aria-label="保存" title="保存" onClick={save}>
-            <Icon name="check" />
-          </button>
-          <button type="button" className={c.cb} aria-label="放弃" title="放弃" onClick={onDone}>
-            <Icon name="x" />
-          </button>
-        </span>
-        <PresetChip id={list.presetId} />
-      </h2>
-      {problem && (
-        <div className={s.renErr} role="alert">
-          {problem}
-        </div>
-      )}
-    </>
-  );
-}
 
 /** round3 B1; 「改预设…」 swaps the same menu for the presets (round8 P1). */
 function ListMore({ list, onRename, onDelete }: { list: ListRow; onRename(): void; onDelete(): void }) {

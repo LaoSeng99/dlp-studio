@@ -1,0 +1,49 @@
+/* mock hybrid.html main#v-presets, round3 C1 */
+.pg { display: flex; flex: 1; min-height: 0; gap: 12px; padding: 6px 20px 16px 8px }
+.list { width: 190px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; overflow: auto; scrollbar-width: thin }
+.pli { all: unset; cursor: pointer; padding: 9px 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 2px }
+.pli:hover { background: var(--sel) }
+.pli.on { background: var(--glass2); box-shadow: var(--shadow) }
+.pli b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pli small { font-size: 11px; color: var(--ink3) }
+.pli:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.h { font-size: 11px; color: var(--ink3); margin: 8px 12px 2px; font-weight: 600 }
+.none { font-size: 11.5px; color: var(--ink3); margin: 2px 12px; line-height: 1.5 }
+
+.editor { flex: 1; display: flex; flex-direction: column; min-width: 0; border-radius: 18px; overflow: hidden }
+.head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px }
+.title { flex: 1; min-width: 0 }
+.title h2 { font-size: 18px; font-weight: 750; display: flex; align-items: center; gap: 10px; min-height: 28px }
+.title h2 > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.title h2 input { width: 260px }
+.ro { margin: 0 16px 4px; padding: 8px 12px; border-radius: 10px; background: var(--sel); font-size: 12px; color: var(--ink2); display: flex; align-items: center; gap: 10px }
+.body { flex: 1; overflow: auto; padding: 0 16px 10px; scrollbar-width: thin }
+.fields { border: 0; min-width: 0 }
+.fields:disabled { opacity: .6 }
+.fields:disabled button { cursor: default }
+.grp { margin-top: 12px }
+.grp > h4 { font-size: 12px; color: var(--ink3); font-weight: 650; margin: 0 2px 4px }
+
+.pick { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 12px; background: var(--sel); margin-bottom: 4px }
+.pick[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent) }
+.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.rd { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--ink3); flex-shrink: 0; position: relative }
+.pick[aria-checked="true"] .rd { border-color: var(--accent) }
+.pick[aria-checked="true"] .rd::after { content: ""; position: absolute; inset: 2.5px; border-radius: 50%; background: var(--accent) }
+.ol { flex: 1; min-width: 0 }
+.ol b { font-size: 13px; font-weight: 600; display: block }
+.ol span { font-size: 11.5px; color: var(--ink3) }
+
+.flag { font-family: var(--font-mono); font-size: 11px; color: var(--accent); white-space: nowrap; max-width: 230px; overflow: hidden; text-overflow: ellipsis }
+.dim { color: var(--ink3) }
+.off { color: var(--ink3); text-decoration: line-through }
+.in { font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--glass2); color: var(--ink); width: 150px; outline: 0 }
+.in:focus-visible { border-color: var(--accent) }
+.in[aria-invalid="true"] { border-color: var(--err) }
+.in option { background: var(--bg); color: var(--ink) }
+.err.err { color: var(--err) }
+.later { opacity: .45 }
+.soon { font-size: 11px; color: var(--ink3) }
+
+.cmd.cmd { border-top: 1px solid var(--line); padding: 10px 16px; font-size: 11px; line-height: 1.8; max-height: 96px; gap: 2px 5px; flex-shrink: 0 }
+.cmd.cmd span { padding: 0 5px; border-radius: 5px }

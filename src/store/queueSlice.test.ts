@@ -4,6 +4,7 @@ import { flatten } from '../core/args/build';
 import { tempKey } from '../core/urls';
 import { createFakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
+import { presetFor } from './slices/presets';
 import { CANCELLED_TOAST, DUPLICATE_TOAST, NO_URL_TOAST, prefetchId, previewSegments } from './slices/queue';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
@@ -184,13 +185,13 @@ describe('queue slice', () => {
   it('the queue preview builds the same args a paste of the box would, and <url> when the box has no link', async () => {
     const { s, only } = await setup();
     s().setDraft('https://example.com/v/ok');
-    const preview = previewSegments(s())!;
+    const preview = previewSegments(s(), presetFor(s(), 'video-compat'))!;
     s().submitDraft();
     await settle();
     expect(only().segments).toEqual(preview);
 
     s().setDraft('');
-    const blank = previewSegments(s())!;
+    const blank = previewSegments(s(), presetFor(s(), 'video-compat'))!;
     expect(blank.find((x) => x.tag === 'url')?.args).toEqual(['<url>']);
     const temp = (segs: typeof blank) => segs.flatMap((x) => x.args).find((a) => a.startsWith('temp:'));
     expect(temp(preview)).toBe(`temp:C:\\Users\\fake\\Videos\\.dlp-studio\\${tempKey('https://example.com/v/ok')}`);

@@ -1,4 +1,4 @@
-import { SCENES } from '../core/args/presets';
+import { defaultOptions, SCENES } from '../core/args/presets';
 import type { SceneId } from '../core/args/types';
 import { planStages } from '../core/stage';
 import { createTask, type Task } from '../core/task';
@@ -132,6 +132,15 @@ function seedLists(store: AppStore, sync: boolean) {
   if (sync) store.progress.store.setState({ byId: { [channelProgressId('c1')]: { percent: 45, downloaded: null, total: null, speed: null, eta: null } } });
 }
 
+/** The mock's own preset, open in the editor. */
+function seedPresets(store: AppStore) {
+  const opts = { ...defaultOptions(), embedMetadata: true, embedThumbnail: true, embedChapters: true, embedSubs: true, concurrentFragments: 4, outputTemplate: '%(uploader)s/%(title)s.%(ext)s', trimTitle: true };
+  store.app.setState({
+    myPresets: [{ id: 'my1', name: '我的 · 车机加字幕', builtin: false, base: 'video-compat', opts }],
+    settings: { ...store.app.getState().settings, queuePresetId: 'my1' },
+  });
+}
+
 const SEEDS: Record<string, (store: AppStore) => void> = {
   queue: seedQueue,
   'picker-rec': (s) => seedPicker(s, false),
@@ -139,6 +148,7 @@ const SEEDS: Record<string, (store: AppStore) => void> = {
   'pick-first': seedPickFirst,
   lists: (s) => seedLists(s, false),
   'lists-sync': (s) => seedLists(s, true),
+  presets: seedPresets,
 };
 
 export function seed(store: AppStore, scenario: string | null): void {

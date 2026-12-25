@@ -1,0 +1,4 @@
+.ren { display: flex; align-items: center; gap: 6px }
+.ren input { font: inherit; letter-spacing: -.3px; width: 190px; height: 34px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--accent); background: var(--sel); color: var(--ink); outline: 0 }
+.ren input[aria-invalid="true"] { border-color: var(--err) }
+.err { color: var(--err); font-size: 12px; margin-top: 5px }
