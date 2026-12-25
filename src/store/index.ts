@@ -9,6 +9,7 @@ import { createDepsSlice } from './slices/deps';
 import { createHistorySlice } from './slices/history';
 import { createListsSlice } from './slices/lists';
 import { createPickerSlice } from './slices/picker';
+import { createPlatformsSlice } from './slices/platforms';
 import { createPresetsSlice } from './slices/presets';
 import { createQueueSlice } from './slices/queue';
 import { createSettingsSlice } from './slices/settings';
@@ -64,6 +65,7 @@ export function createAppStore(platform: Platform): AppStore {
     ...createListsSlice(set, get, ctx),
     ...createPresetsSlice(set, get, ctx),
     ...createHistorySlice(set, get, ctx),
+    ...createPlatformsSlice(set, get, ctx),
   }));
   platform.win.onThemeChange((t) => app.setState((s) => ({ systemTheme: t, resolvedSkin: resolveSkin(s.settings.skin, t) })));
   platform.win.onCloseRequested(() => void app.getState().requestClose());

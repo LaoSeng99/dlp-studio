@@ -28,10 +28,10 @@ test('history · what a row offers depends on its result and its list', async ({
   const errors = await openApp(page, 'dark', 'history', 'history');
   await more(page, 'Sintel').click();
   await expect(page.getByRole('menuitem')).toHaveCount(4);
-  await expect(page.getByRole('menuitem', { name: /之后重新下载/ })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: /下次同步重新下载/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await more(page, 'Spring').click();
-  await expect(page.getByRole('menuitem', { name: /下次同步「车机歌单」会重新下载它/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /下次同步重新下载 文件移到回收站，「车机歌单」会再下一次/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await more(page, '需要登录').click();
   await expect(page.getByRole('menuitem')).toHaveText(['复制链接', '删除记录只删这条记录']);
@@ -51,6 +51,19 @@ test('history · deleting takes the row out; a day without rows goes too', async
   await expect(page.getByRole('list')).toHaveCount(0);
   await expect(page.getByText('没有匹配的记录')).toBeVisible();
   await expect(page.getByText('0 / 11 条')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('history · with motion on, the rows below close the gap', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const errors = await openApp(page, 'dark', 'history', 'history');
+  await expect(row(page, 'Sintel')).toBeVisible();
+  const y = async (t: string) => (await row(page, t).boundingBox())!.y;
+  const first = await y('Sintel');
+  await more(page, 'Sintel').click();
+  await page.getByRole('menuitem', { name: '删除记录 文件不动' }).click();
+  await expect(row(page, 'Sintel')).toHaveCount(0);
+  expect(Math.abs((await y('Spring')) - first)).toBeLessThan(1);
   expect(errors).toEqual([]);
 });
 

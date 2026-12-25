@@ -210,7 +210,7 @@ function RowMenu({ h, can, listName, anchor, onClose }: { h: HistoryItem; can: R
     { label: '删除记录', sub: h.status !== 'done' ? '只删这条记录' : listName === null ? '文件不动' : '文件和 archive 都不动', onSelect: () => void removeHistory(h.id, 'record') },
     ...(can.has('remove-file') ? [{ label: '删除记录和文件', sub: '文件移到回收站', danger: true, onSelect: () => void removeHistory(h.id, 'file') }] : []),
     ...(can.has('remove-resync')
-      ? [{ label: '删除记录和文件，之后重新下载', sub: `下次同步「${listName}」会重新下载它`, danger: true, onSelect: () => void removeHistory(h.id, 'resync') }]
+      ? [{ label: '删除记录和文件，下次同步重新下载', sub: `文件移到回收站，「${listName}」会再下一次`, danger: true, onSelect: () => void removeHistory(h.id, 'resync') }]
       : []),
   ];
   return <Menu label="这条记录的操作" anchor={anchor} entries={entries} onClose={onClose} />;

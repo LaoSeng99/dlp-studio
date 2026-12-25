@@ -7,12 +7,13 @@ import type { DepsSlice } from './slices/deps';
 import type { HistorySlice } from './slices/history';
 import type { ListsSlice } from './slices/lists';
 import type { PickerSlice } from './slices/picker';
+import type { PlatformsSlice } from './slices/platforms';
 import type { PresetsSlice } from './slices/presets';
 import type { QueueSlice } from './slices/queue';
 import type { SettingsSlice } from './slices/settings';
 import type { UiSlice } from './slices/ui';
 
-export type AppState = AppSlice & SettingsSlice & DepsSlice & UiSlice & QueueSlice & PickerSlice & ListsSlice & PresetsSlice & HistorySlice;
+export type AppState = AppSlice & SettingsSlice & DepsSlice & UiSlice & QueueSlice & PickerSlice & ListsSlice & PresetsSlice & HistorySlice & PlatformsSlice;
 
 export interface Pools {
   download: Pool;

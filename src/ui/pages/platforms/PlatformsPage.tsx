@@ -21,7 +21,9 @@ export function PlatformsPage() {
   const groups = useMemo(() => groupByInitial(hits), [hits]);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => void loadExtractors(), [loadExtractors]);
-  useEffect(() => box.current?.scrollTo(0, 0), [shown]);
+  useEffect(() => {
+    box.current?.scrollTo(0, 0);
+  }, [shown]);
 
   if (!all) return error === null ? <Loading /> : <Failed error={error} />;
   const jump = (initial: string) => {
