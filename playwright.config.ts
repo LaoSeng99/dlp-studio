@@ -5,6 +5,8 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'e2e/.results',
   fullyParallel: true,
+  // The default, half the cores, starves whatever else runs on this machine.
+  workers: 2,
   reporter: 'list',
   use: {
     channel: 'msedge',
