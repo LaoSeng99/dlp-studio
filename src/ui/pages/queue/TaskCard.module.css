@@ -1,8 +1,4 @@
 /* mock hybrid.html .card / .thumb / .info / .tl / .foot */
-.card { border-radius: var(--r-card); overflow: hidden; display: flex; flex-direction: column; transition: transform .2s }
-.card:hover { transform: translateY(-2px) }
-.errc { border-color: color-mix(in srgb, var(--err) 40%, transparent) }
-.warnc { border-color: color-mix(in srgb, var(--warn) 45%, transparent) }
 .acts { display: flex; gap: 6px; padding: 0 13px 12px; margin-top: -4px }
 .gapbar { display: flex; gap: 2px; padding: 0 13px 10px; margin-top: -4px }
 .gapbar i { flex: 1; height: 8px; border-radius: 2px; background: var(--ok); opacity: .7 }
@@ -27,7 +23,6 @@
 .q :global(.ico) { width: 12px; height: 12px }
 .fetch { position: absolute; bottom: 9px; left: 9px; font-size: 11px; padding: 3px 8px 3px 6px; border-radius: 10px; background: var(--glass2); color: var(--ink2); z-index: 3; display: flex; align-items: center; gap: 6px }
 .q + .fetch { left: auto; right: 9px }
-.mini { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; display: inline-block }
 .dim::before { content: ""; position: absolute; inset: 0; background: rgba(20,12,8,.32); z-index: 1 }
 .ph.dim::before { background: rgba(20,12,8,.12) }
 .gray > .sc { filter: grayscale(.85) brightness(.95) }
@@ -41,11 +36,6 @@
 .lab { position: relative; z-index: 2; color: #fff; font-weight: 600; font-size: 14px; text-shadow: 0 1px 8px rgba(0,0,0,.3) }
 .ph .lab { color: var(--ink); text-shadow: none }
 
-.info { padding: 11px 13px; display: flex; flex-direction: column; gap: 9px; flex: 1; min-width: 0 }
-.t { font-weight: 650; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: fade .5s }
-.t.url { font-family: var(--font-mono); font-weight: 400; font-size: 11.5px; color: var(--ink2); animation: none }
-.sub { color: var(--ink3); font-size: 11.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-
 .tl { display: flex; align-items: center }
 .s { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.5px; color: var(--ink3); width: 0; flex: 1; position: relative }
 .s::before { content: ""; position: absolute; top: 4px; left: -50%; right: 50%; height: 2px; background: var(--line) }
@@ -58,18 +48,3 @@
 .s.cur .dot { border-color: var(--accent); background: var(--accent); animation: pulse 1.4s infinite }
 .err .s.cur { color: var(--err) }
 .err .s.cur .dot { background: var(--err); border-color: var(--err); animation: none }
-
-.foot { display: flex; align-items: center; gap: 7px; margin-top: auto; font-size: 11.5px; color: var(--ink2); min-height: 28px }
-.foot > span:not(.e):not(.sp) { white-space: nowrap }
-.e { color: var(--err); flex: 1; line-height: 1.35; min-width: 0 }
-.w { color: var(--warn); display: flex; align-items: center; gap: 5px; overflow: hidden; text-overflow: ellipsis }
-.w :global(.ico) { width: 13px; height: 13px }
-.sp { flex: 1 }
-.cb { all: unset; cursor: pointer; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--ink2); flex-shrink: 0 }
-.cb:hover { background: var(--sel); color: var(--ink) }
-.cb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
-
-@media (prefers-reduced-motion: reduce) {
-  .card { transition: none }
-  .card:hover { transform: none }
-}

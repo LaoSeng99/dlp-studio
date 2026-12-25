@@ -1,7 +1,7 @@
 import { motion, useIsPresent, useReducedMotion } from 'motion/react';
 import type { ReactNode, Ref } from 'react';
-import { EASE } from '../../motion/easing';
-import s from './QueuePage.module.css';
+import { EASE } from '../motion/easing';
+import s from './layout.module.css';
 
 /** style.md §5: Motion's layout cannot scale with distance, so moves are a fixed 320ms. */
 const layoutMove = (afterExit: boolean) => ({ duration: 0.32, ease: EASE.std, delay: afterExit ? 0.14 : 0 });

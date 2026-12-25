@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtBytes, fmtBytesOf, fmtClock, fmtSize, fmtSpeed } from './fmt';
+import { fmtAgo, fmtBytes, fmtBytesOf, fmtClock, fmtSize, fmtSpeed } from './fmt';
 
 const MB = 1024 ** 2;
 
@@ -51,5 +51,21 @@ describe('fmtBytesOf', () => {
     expect(fmtBytesOf(117 * MB, 196 * MB)).toBe('117 / 196 MB');
     expect(fmtBytesOf(300 * 1024, 196 * MB)).toBe('0 / 196 MB');
     expect(fmtBytesOf(0, 0)).toBe('0 / 0 B');
+  });
+});
+
+describe('fmtAgo', () => {
+  const now = new Date(2026, 11, 25, 10, 0).getTime();
+  it.each([
+    [new Date(2026, 11, 25, 9, 59, 30), '刚刚'],
+    [new Date(2026, 11, 25, 10, 5), '刚刚'],
+    [new Date(2026, 11, 25, 9, 1), '59 分钟前'],
+    [new Date(2026, 11, 25, 0, 0), '10 小时前'],
+    [new Date(2026, 11, 24, 21, 30), '昨天 21:30'],
+    [new Date(2026, 11, 22, 23, 0), '3 天前'],
+    [new Date(2026, 11, 18, 12, 0), '12月18日'],
+    [new Date(2025, 11, 31, 12, 0), '2025年12月31日'],
+  ])('%s -> %s', (at, text) => {
+    expect(fmtAgo(at.getTime(), now)).toBe(text);
   });
 });

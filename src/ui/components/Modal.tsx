@@ -13,7 +13,7 @@ export function Modal({ title, sub, width = 560, onClose, lead, tabs, foot, chil
   /** Between the title and the scrolling body. */
   tabs?: ReactNode;
   foot: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -37,8 +37,8 @@ export function Modal({ title, sub, width = 560, onClose, lead, tabs, foot, chil
           </button>
         </div>
         {tabs}
-        <div className={s.mbody}>{children}</div>
-        <div className={s.mfoot}>{foot}</div>
+        {children && <div className={s.mbody}>{children}</div>}
+        <div className={children ? s.mfoot : `${s.mfoot} ${s.bare}`}>{foot}</div>
       </div>
     </div>
   );

@@ -19,6 +19,9 @@ const PATHS = {
   download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16z" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
+  more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
+  list: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
   warn: <><path d="M12 4 2.5 20h19z" /><path d="M12 10v4M12 17v.01" /></>,
 } satisfies Record<string, ReactNode>;
 

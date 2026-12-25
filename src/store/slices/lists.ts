@@ -35,6 +35,8 @@ import { listHistoryRow } from '../effects';
 import { type AppState, errText, type Slice } from '../types';
 import { NO_URL_TOAST, presetFor, TEMP_KEY_PLACEHOLDER } from './queue';
 
+export type { ListItemRow, ListRow };
+
 export const CHANNEL_DUPLICATE_TOAST = '这个频道已经在列表里了';
 export const CHANNEL_ADDED_TOAST = '已添加，先检查一下有多少个视频';
 export const CHANNEL_STOPPED_TOAST = '已停止这个频道的同步';
@@ -244,6 +246,8 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
     const missed: string[] = [];
 
     const onItem = (o: ItemOutcome) => {
+      // The next video starts from 0, not from this one's last percent.
+      progress.settle(channelProgressId(id));
       dispatch(id, { type: 'item', outcome: o });
       if (o.kind === 'archived' || o.kind === 'filtered') return;
       if (o.kind !== 'failed') {

@@ -1,8 +1,11 @@
-.menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; border-radius: 12px; padding: 4px; color: var(--ink); background: var(--glass2); backdrop-filter: blur(30px); border: 1px solid var(--edge); box-shadow: 0 12px 32px rgba(0,0,0,.25); animation: rise min(.2s, var(--enter-max)); text-align: left; font-weight: 400 }
+.under { position: absolute; left: 0; top: calc(100% + 4px) }
+.pop { position: fixed }
+.menu { z-index: 30; border-radius: 12px; padding: 4px; color: var(--ink); background: var(--glass2); backdrop-filter: blur(30px); border: 1px solid var(--edge); box-shadow: 0 12px 32px rgba(0,0,0,.25); animation: rise min(.2s, var(--enter-max)); text-align: left; font-weight: 400 }
 :global([data-skin="dark"]) .menu { background: #2a2a31f5 }
 .menu button { all: unset; display: block; width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 12.5px }
 .menu button:hover, .menu button:focus-visible { background: var(--sel) }
 .menu button.on { background: var(--sel); font-weight: 600 }
+.menu button.danger { color: var(--err) }
 .menu button small { display: block; color: var(--ink3); font-size: 11px; margin-top: 1px; font-weight: 400 }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px }
 .heading { font-size: 11px; color: var(--ink3); margin: 6px 10px 2px; font-weight: 600 }

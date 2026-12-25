@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import s from './controls.module.css';
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'go' | 'pb' | 'soft' | 'ghost' };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'go' | 'pb' | 'soft' | 'ghost' | 'danger' };
 
 export function Button({ variant = 'pb', className, ...rest }: ButtonProps) {
   const base = variant === 'go' ? s.go : variant === 'pb' ? s.pb : `${s.pb} ${s[variant]}`;

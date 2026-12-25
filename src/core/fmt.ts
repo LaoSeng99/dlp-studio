@@ -39,6 +39,21 @@ export function fmtClock(sec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 }
 
+/** `刚刚`, `5 分钟前`, `2 小时前`, `昨天 21:30`, `3 天前`, then the date. */
+export function fmtAgo(at: number, now: number): string {
+  const min = Math.floor((now - at) / 60_000);
+  if (min < 1) return '刚刚';
+  if (min < 60) return `${min} 分钟前`;
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  if (at >= midnight) return `${Math.floor(min / 60)} 小时前`;
+  const d = new Date(at);
+  const days = Math.round((midnight - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days === 1) return `昨天 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (days < 7) return `${days} 天前`;
+  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
+  return d.getFullYear() === new Date(now).getFullYear() ? md : `${d.getFullYear()}年${md}`;
+}
+
 /** `117 / 196 MB`: both sides in the total's unit. */
 export function fmtBytesOf(done: number, total: number): string {
   const u = unitOf(total);

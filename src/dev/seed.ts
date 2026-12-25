@@ -4,7 +4,9 @@ import { planStages } from '../core/stage';
 import { createTask, type Task } from '../core/task';
 import { streamsFromFormats } from '../core/formats';
 import { FORMATS } from '../platform/fake/fixtures';
+import type { ChannelRun } from '../core/listSync';
 import type { AppStore } from '../store';
+import { channelProgressId } from '../store/slices/lists';
 
 /** The mock's scene(): a gradient, a sun and two hills. No real artwork. */
 const GRADS = [['#ff9a6b', '#ffd36b'], ['#7b8cff', '#c48bff'], ['#3fc5a0', '#9be27a'], ['#ff7aa8', '#ffb36b'], ['#5ab0ff', '#7be0e0'], ['#b48cff', '#ff8fb1']];
@@ -88,11 +90,55 @@ function seedPickFirst(store: AppStore) {
   });
 }
 
+const RUN: ChannelRun = {
+  phase: 'done', mode: 'sync', redownload: false, i: 0, n: 0, every: false, current: null, error: null, result: { added: 0, skipped: 0, failed: 0, live: 0 },
+};
+
+/** The mock's two lists; with `sync`, as in lists-sync.png. */
+function seedLists(store: AppStore, sync: boolean) {
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  const yesterday = midnight - 2.5 * 3_600_000;
+  const daysAgo = midnight - 2.2 * 86_400_000;
+  const list = (id: string, name: string, presetId: SceneId, outputDir: string, lastSyncedAt: number) =>
+    ({ id, name, presetId, outputDir, createdAt: 0, redownloadNext: false, lastSyncedAt });
+  const channel = (id: string, listId: string, position: number, name: string, url: string, total: number, recorded: number, g: number, lastSyncedAt: number) =>
+    ({ id, listId, position, name, url, total, recorded, fresh: total - recorded, lastSyncedAt, banner: scene(g), avatar: scene(g) });
+  const lists = [
+    list('l-3f2a9c1e-0000', '动画短片', 'video-best', 'C:\\Users\\fake\\Videos\\动画短片', yesterday),
+    list('l-77b0d2aa-0000', '车机歌单', 'music-compat', 'C:\\Users\\fake\\Music\\车机', yesterday),
+  ];
+  const [a, b] = lists.map((l) => l.id);
+  const channels = [
+    channel('c1', a, 0, 'Open Movie Studio', 'https://example.com/@open-movie-studio', 86, 80, 1, yesterday),
+    channel('c2', a, 1, 'Short Film Commons', 'https://example.com/@short-film-commons', 132, 132, 4, yesterday),
+    channel('c3', a, 2, 'Archive Reels', 'https://example.com/@removed-channel', 12, 12, 6, daysAgo),
+    channel('c4', b, 0, 'CC Music Collective', 'https://example.com/@cc-music', 40, 37, 2, yesterday),
+    channel('c5', b, 1, 'Lo-fi Commons', 'https://example.com/playlist?list=lofi', 20, 20, 5, yesterday),
+  ];
+  store.app.setState({
+    lists: Object.fromEntries(lists.map((l) => [l.id, l])),
+    listOrder: [a, b],
+    currentListId: a,
+    channels: Object.fromEntries(channels.map((c) => [c.id, c])),
+    channelIds: { [a]: ['c1', 'c2', 'c3'], [b]: ['c4', 'c5'] },
+    runs: !sync ? {} : {
+      c1: { ...RUN, phase: 'dl', i: 2, n: 6, current: 'Glass Half' },
+      c2: { ...RUN, result: { added: 2, skipped: 130, failed: 1, live: 0 } },
+      c3: { ...RUN, phase: 'error', error: '频道不存在或已被删除，其他频道不受影响' },
+      c4: { ...RUN, phase: 'wait' },
+      c5: { ...RUN, phase: 'list' },
+    },
+  });
+  if (sync) store.progress.store.setState({ byId: { [channelProgressId('c1')]: { percent: 45, downloaded: null, total: null, speed: null, eta: null } } });
+}
+
 const SEEDS: Record<string, (store: AppStore) => void> = {
   queue: seedQueue,
   'picker-rec': (s) => seedPicker(s, false),
   'picker-diy': (s) => seedPicker(s, true),
   'pick-first': seedPickFirst,
+  lists: (s) => seedLists(s, false),
+  'lists-sync': (s) => seedLists(s, true),
 };
 
 export function seed(store: AppStore, scenario: string | null): void {

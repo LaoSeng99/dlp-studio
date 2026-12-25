@@ -1,0 +1,24 @@
+/* mock hybrid.html .card / .info / .foot: what every card shares */
+.card { border-radius: var(--r-card); overflow: hidden; display: flex; flex-direction: column; transition: transform .2s }
+.card:hover { transform: translateY(-2px) }
+.errc { border-color: color-mix(in srgb, var(--err) 40%, transparent) }
+.warnc { border-color: color-mix(in srgb, var(--warn) 45%, transparent) }
+.mini { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; display: inline-block }
+.info { padding: 11px 13px; display: flex; flex-direction: column; gap: 9px; flex: 1; min-width: 0 }
+.t { font-weight: 650; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: fade .5s }
+.t.url { font-family: var(--font-mono); font-weight: 400; font-size: 11.5px; color: var(--ink2); animation: none }
+.sub { color: var(--ink3); font-size: 11.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.foot { display: flex; align-items: center; gap: 7px; margin-top: auto; font-size: 11.5px; color: var(--ink2); min-height: 28px }
+.foot > span:not(.e):not(.sp) { white-space: nowrap }
+.e { color: var(--err); flex: 1; line-height: 1.35; min-width: 0 }
+.w { color: var(--warn); display: flex; align-items: center; gap: 5px; overflow: hidden; text-overflow: ellipsis }
+.w :global(.ico) { width: 13px; height: 13px }
+.sp { flex: 1 }
+.cb { all: unset; cursor: pointer; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--ink2); flex-shrink: 0 }
+.cb:hover { background: var(--sel); color: var(--ink) }
+.cb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none }
+  .card:hover { transform: none }
+}

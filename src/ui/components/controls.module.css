@@ -7,6 +7,7 @@
 .soft { background: var(--sel); color: var(--ink) }
 .ghost { background: transparent; color: var(--ink2) }
 .ghost:hover { background: var(--sel) }
+.danger { background: var(--err); color: #fff }
 .pb:disabled { opacity: .4; cursor: default }
 
 .seg { display: flex; background: var(--sel); border-radius: 14px; padding: 2px }

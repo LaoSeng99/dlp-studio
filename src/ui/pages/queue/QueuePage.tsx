@@ -5,9 +5,10 @@ import { queueSections } from '../../../core/queue';
 import type { AppState } from '../../../store';
 import { useActions, useApp } from '../../../store/context';
 import { presetFor } from '../../../store/slices/queue';
+import { CardSlot, SecSlot } from '../../components/CardSlot';
 import { Icon } from '../../components/Icon';
+import l from '../../components/layout.module.css';
 import { Enter } from '../../motion/Enter';
-import { CardSlot, SecSlot } from './CardSlot';
 import { FormatPicker } from './FormatPicker';
 import s from './QueuePage.module.css';
 import { NameModal } from './NameModal';
@@ -71,12 +72,12 @@ function QueueGrid({ onDrained }: { onDrained: () => void }) {
   });
   // One flat child array: two .map() arrays are reconciled apart, so a card changing section would remount.
   return (
-    <div className={s.scroll}>
-      <Enter i={1} className={s.grid}>
+    <div className={l.scroll}>
+      <Enter i={1} className={l.grid}>
         <AnimatePresence mode="popLayout" initial={false} onExitComplete={() => ids.length === 0 && onDrained()}>
-          <SecSlot key="sec-active" afterExit={afterExit} className={s.sec}>
+          <SecSlot key="sec-active" afterExit={afterExit} className={l.sec}>
             进行中<small>{active.length}</small>
-            <span className={s.r}>
+            <span className={l.r}>
               <Slots />
             </span>
           </SecSlot>
@@ -85,11 +86,11 @@ function QueueGrid({ onDrained }: { onDrained: () => void }) {
               <TaskCard id={id} />
             </CardSlot>
           ))}
-          <SecSlot key="sec-finished" afterExit={afterExit} className={s.sec}>
+          <SecSlot key="sec-finished" afterExit={afterExit} className={l.sec}>
             已结束<small>{finished.length}</small>
             {finished.length > 0 && (
-              <span className={s.r}>
-                <button type="button" className={s.link} onClick={clearFinished}>
+              <span className={l.r}>
+                <button type="button" className={l.link} onClick={clearFinished}>
                   清除已完成
                 </button>
               </span>
@@ -121,8 +122,8 @@ function Slots() {
 function EmptyQueue() {
   const name = useApp((a) => presetFor(a.settings.queuePresetId).name);
   return (
-    <div className={s.qempty}>
-      <div className={s.ic}>
+    <div className={l.qempty}>
+      <div className={l.ic}>
         <Icon name="download" />
       </div>
       <b>粘贴链接开始下载</b>

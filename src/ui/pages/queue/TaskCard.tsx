@@ -9,6 +9,7 @@ import { useActions, useApp, useProgress } from '../../../store/context';
 import { presetFor } from '../../../store/slices/queue';
 import { Button } from '../../components/controls';
 import { Icon } from '../../components/Icon';
+import c from '../../components/Card.module.css';
 import s from './TaskCard.module.css';
 
 /** Re-renders only when this task's object changes; progress lives in the leaves below (components.md §3.3). */
@@ -20,21 +21,21 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
   const t = live ?? last.current;
   if (!t) return null;
   const warn = t.status === 'waiting-retry' || t.status === 'awaiting-gap' || (t.status === 'done' && !!t.incomplete);
-  const tone = t.status === 'failed' ? s.errc : warn ? s.warnc : '';
+  const tone = t.status === 'failed' ? c.errc : warn ? c.warnc : '';
   return (
-    <article className={`glass ${s.card} ${tone}`} data-id={id} data-status={t.status}>
+    <article className={`glass ${c.card} ${tone}`} data-id={id} data-status={t.status}>
       <Thumb t={t} />
-      <div className={s.info}>
+      <div className={c.info}>
         <div>
           <Title t={t} />
-          <div className={s.sub}>
+          <div className={c.sub}>
             {t.meta.isLive && t.status === 'running' ? <LiveSub t={t} /> : cardSubtitle(t)}
             {t.incomplete && <span className={s.subWarn}> · 不完整</span>}
             {t.status === 'awaiting-gap' && <span className={s.subWarn}> · 缺片段</span>}
           </div>
         </div>
         <Timeline t={t} />
-        <div className={s.foot}>
+        <div className={c.foot}>
           <Foot t={t} />
         </div>
       </div>
@@ -154,9 +155,9 @@ function Countdown({ at, className }: { at: number | null; className?: string })
 function Title({ t }: { t: Task }) {
   // A typed name beats the direct link's own title, which is usually just "master".
   const title = t.outputName ?? t.meta.title;
-  if (title !== undefined) return <div className={s.t}>{title}</div>;
+  if (title !== undefined) return <div className={c.t}>{title}</div>;
   return (
-    <div className={`${s.t} ${s.url}`} title={t.url}>
+    <div className={`${c.t} ${c.url}`} title={t.url}>
       {maskQuery(t.url)}
     </div>
   );
@@ -204,7 +205,7 @@ function Thumb({ t }: { t: Task }) {
       <Corner t={t} />
       {t.meta.state === 'pending' && !cover && (
         <span className={s.fetch}>
-          <i className={s.mini} />
+          <i className={c.mini} />
           获取预览图
         </span>
       )}
@@ -352,7 +353,7 @@ function Timeline({ t }: { t: Task }) {
 function Foot({ t }: { t: Task }) {
   const { cancel, retryTask, openFile, revealFile, openPicker } = useActions();
   const x = (
-    <button type="button" className={s.cb} aria-label="取消" title="取消" onClick={() => cancel(t.id)}>
+    <button type="button" className={c.cb} aria-label="取消" title="取消" onClick={() => cancel(t.id)}>
       <Icon name="x" />
     </button>
   );
@@ -363,7 +364,7 @@ function Foot({ t }: { t: Task }) {
       return (
         <>
           <NamingPlace id={t.id} />
-          <span className={s.sp} />
+          <span className={c.sp} />
           {cmd}
           {x}
         </>
@@ -372,7 +373,7 @@ function Foot({ t }: { t: Task }) {
       return (
         <>
           <span>等待空位</span>
-          <span className={s.sp} />
+          <span className={c.sp} />
           {t.streams && !t.meta.isLive && isPickable(t.streams, t.kind) && (
             <Button variant="soft" onClick={() => openPicker(t.id)}>
               规格
@@ -386,7 +387,7 @@ function Foot({ t }: { t: Task }) {
       return (
         <>
           {t.streams ? <Button onClick={() => openPicker(t.id)}>选择规格</Button> : <span>正在读取可用规格…</span>}
-          <span className={s.sp} />
+          <span className={c.sp} />
           {cmd}
           {x}
         </>
@@ -396,7 +397,7 @@ function Foot({ t }: { t: Task }) {
         return (
           <>
             <span>录制中</span>
-            <span className={s.sp} />
+            <span className={c.sp} />
             <StopLive id={t.id} />
             {cmd}
             {x}
@@ -406,7 +407,7 @@ function Foot({ t }: { t: Task }) {
       return (
         <>
           <RunningFoot t={t} />
-          <span className={s.sp} />
+          <span className={c.sp} />
           {cmd}
           {x}
         </>
@@ -415,8 +416,8 @@ function Foot({ t }: { t: Task }) {
       if (t.incomplete) {
         return (
           <>
-            <span className={s.w}>{t.incomplete}，播放时会跳一下</span>
-            <span className={s.sp} />
+            <span className={c.w}>{t.incomplete}，播放时会跳一下</span>
+            <span className={c.sp} />
             {cmd}
           </>
         );
@@ -431,7 +432,7 @@ function Foot({ t }: { t: Task }) {
             <Icon name="folder" />
             位置
           </Button>
-          <span className={s.sp} />
+          <span className={c.sp} />
           {cmd}
         </>
       );
@@ -439,7 +440,7 @@ function Foot({ t }: { t: Task }) {
       return (
         <>
           <span>等你决定</span>
-          <span className={s.sp} />
+          <span className={c.sp} />
           {cmd}
           {x}
         </>
@@ -449,8 +450,8 @@ function Foot({ t }: { t: Task }) {
       const text = t.gap?.broken ? reason : t.gapRound > 0 ? `补了 ${t.gapRound} 次还${reason}，可能这段已经没了` : `${reason}，已经重试过 3 次`;
       return (
         <>
-          <span className={s.w}>{text}</span>
-          <span className={s.sp} />
+          <span className={c.w}>{text}</span>
+          <span className={c.sp} />
           {cmd}
         </>
       );
@@ -459,11 +460,11 @@ function Foot({ t }: { t: Task }) {
       const frag = t.autoRetry?.fragment;
       return (
         <>
-          <span className={s.w}>
+          <span className={c.w}>
           {frag === null || frag === undefined ? '有片段' : `片段 ${frag} `}下载不到，
           <Countdown at={t.autoRetry?.at ?? null} /> 后接着下
           </span>
-          <span className={s.sp} />
+          <span className={c.sp} />
           {cmd}
           {x}
         </>
@@ -472,7 +473,7 @@ function Foot({ t }: { t: Task }) {
     case 'failed':
       return (
         <>
-          <span className={s.e}>{t.error?.message}</span>
+          <span className={c.e}>{t.error?.message}</span>
           {t.error?.code !== 'denied' && (
             <Button variant="soft" onClick={() => retryTask(t.id)}>
               <Icon name="retry" />
@@ -490,7 +491,7 @@ function Foot({ t }: { t: Task }) {
 function CmdButton({ id }: { id: string }) {
   const { openSheet } = useActions();
   return (
-    <button type="button" className={s.cb} aria-label="命令" title="命令" onClick={() => openSheet({ kind: 'task', id })}>
+    <button type="button" className={c.cb} aria-label="命令" title="命令" onClick={() => openSheet({ kind: 'task', id })}>
       <Icon name="code" />
     </button>
   );
@@ -525,7 +526,7 @@ function RunningFoot({ t }: { t: Task }) {
   if (t.retry) {
     const at = t.retry.fragment === null ? '' : `片段 ${t.retry.fragment} `;
     return (
-      <span className={s.w}>
+      <span className={c.w}>
         <Icon name="retry" />
         {at}重试中 {t.retry.attempt}/{t.retry.max}
       </span>
