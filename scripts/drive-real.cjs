@@ -156,7 +156,7 @@ async function paste(page) {
   const url = `http://127.0.0.1:${server.address().port}/test-pattern.mp4`;
   const clip = pwsh('Get-Clipboard -Raw');
   let midShot = false;
-  const original = await appState(page, (s) => s.settings.videoDir);
+  const original = await appState(page, (s) => ({ videoDir: s.settings.videoDir, queuePresetId: s.settings.queuePresetId }));
   try {
     await page.evaluate((d) => window.__dlp.store.app.getState().updateSettings({ videoDir: d, queuePresetId: 'video-compat' }), outDir);
     await page.evaluate(() => {
@@ -190,7 +190,7 @@ async function paste(page) {
     log('segments:', await appState(page, (s) => JSON.stringify(Object.values(s.tasks)[0]?.segments?.flatMap((x) => x.args))));
     log('out dir:', fs.readdirSync(outDir).join(', ') || '(empty)');
   } finally {
-    await page.evaluate((d) => window.__dlp.store.app.getState().updateSettings({ videoDir: d }), original);
+    await page.evaluate((d) => window.__dlp.store.app.getState().updateSettings(d), original);
     pwsh(clip ? `Set-Clipboard -Value @'\n${clip.replace(/\r?\n$/, '')}\n'@` : 'Set-Clipboard -Value $null');
     server.close();
     log('restored videoDir and clipboard; tmp left at', tmp);
@@ -299,7 +299,7 @@ async function m3u8(page) {
 
   const only = process.argv[3]?.split(',');
   const want = (k) => !only || only.includes(k);
-  const original = await st((s) => s.settings.videoDir);
+  const original = await st((s) => ({ videoDir: s.settings.videoDir, queuePresetId: s.settings.queuePresetId }));
   const autoSkip = await st((s) => s.settings.autoSkipFragments);
   const delays = await page.evaluate(() => [...window.__dlp.retryDelays.ms]);
   const nameDialog = page.getByRole('dialog', { name: '给这个文件起个名字' });
@@ -434,7 +434,7 @@ async function m3u8(page) {
     liveGen.kill();
     server.close();
     await page.evaluate((d) => { window.__dlp.retryDelays.ms = d; }, delays);
-    await st((s, d) => s.updateSettings({ videoDir: d[0], autoSkipFragments: d[1] }), [original, autoSkip]);
+    await st((s, d) => s.updateSettings({ ...d[0], autoSkipFragments: d[1] }), [original, autoSkip]);
     log('restored videoDir, auto-skip and retry delays; files left in', tmp);
   }
   const left = pwsh(`@(Get-Process yt-dlp, ffmpeg, ffprobe -ErrorAction SilentlyContinue | Where-Object Id -ne ${liveGen.pid} | ForEach-Object { $_.Name + ' ' + $_.Id }) -join ', '; exit 0`).trim();
@@ -453,7 +453,7 @@ async function cmd(page) {
   const url = `http://127.0.0.1:${server.address().port}/cmd/master.m3u8?t=secret`;
   const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
   const clip = pwsh('Get-Clipboard -Raw');
-  const original = await st((s) => s.settings.videoDir);
+  const original = await st((s) => ({ videoDir: s.settings.videoDir, queuePresetId: s.settings.queuePresetId }));
   const copyFrom = async (sheet, tool) => {
     pwsh('Set-Clipboard -Value x');
     await sheet.getByRole('button', { name: `复制 ${tool} 命令` }).click();
@@ -500,7 +500,7 @@ async function cmd(page) {
     await shot(page, 'cmd-queue');
     await page.keyboard.press('Escape');
   } finally {
-    await st((s, d) => s.updateSettings({ videoDir: d }), original);
+    await st((s, d) => s.updateSettings(d), original);
     pwsh(clip ? `Set-Clipboard -Value @'\n${clip.replace(/\r?\n$/, '')}\n'@` : 'Set-Clipboard -Value $null');
     server.close();
     log('restored videoDir and clipboard; files left in', tmp);
