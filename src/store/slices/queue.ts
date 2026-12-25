@@ -350,7 +350,8 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     } catch (e) {
       get().showToast(`没能查下载历史：${errText(e)}`);
     }
-    if (!past || !get().order.includes(id)) return false;
+    // Overwriting means the user already chose to download it again.
+    if (!past || !get().order.includes(id) || jobs.get(id)?.job.forceOverwrites) return false;
     dispatch(id, { type: 'seen', past });
     if (get().tasks[id]?.status !== 'awaiting-dup') return false;
     if (get().picker?.taskId === id) set({ picker: null });

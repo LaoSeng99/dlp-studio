@@ -147,6 +147,21 @@ describe('picking first', () => {
     s().downloadAgain(id);
     expect(task(id).status).toBe('running');
   });
+
+  it('asks about a past download once, not again when the prefetch answers', async () => {
+    const { s, task, paste } = await setup({ pickFirst: false });
+    const url = 'https://example.com/v/fakesite';
+    await paste(url);
+    await vi.runAllTimersAsync();
+    s().clearFinished();
+    await s().updateSettings({ pickFirst: true });
+    const id = await paste(url);
+    expect(task(id)).toMatchObject({ status: 'awaiting-dup', streams: null });
+    s().downloadAgain(id);
+    await vi.runAllTimersAsync();
+    expect(task(id).status).toBe('awaiting-format');
+    expect(task(id).streams).not.toBeNull();
+  });
 });
 
 describe('changing a queued task', () => {
