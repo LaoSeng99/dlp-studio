@@ -70,7 +70,7 @@ export function parseOptions(json: string): PresetOptions {
 }
 
 export function presetOfRow(r: { id: string; name: string; base: string; optsJson: string }): Preset {
-  const base = Object.hasOwn(SCENES, r.base) ? (r.base as SceneId) : DEFAULT_PRESET_ID;
+  const base = Object.keys(SCENES).includes(r.base) ? (r.base as SceneId) : DEFAULT_PRESET_ID;
   return { id: r.id, name: r.name, builtin: false, base, opts: parseOptions(r.optsJson) };
 }
 
