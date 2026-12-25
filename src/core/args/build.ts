@@ -65,18 +65,33 @@ function outputTemplate(o: PresetOptions, output: { name: string } | { hash: str
   return t.endsWith('.%(ext)s') ? `${t.slice(0, -'.%(ext)s'.length)}-${output.hash}.%(ext)s` : `${t}-${output.hash}`;
 }
 
-function optionArgs(o: PresetOptions, live: boolean, singleConn: boolean): string[] {
+/** Keeps containers that can hold a cover and turns any other into MKV; without it the download fails (stage6-presets.md C2). */
+const COVER_REMUX = ['--remux-video', 'mp4>mp4/mkv>mkv/m4a>m4a/mov>mov/mkv'];
+
+/** Chapter files ignore the main -o, so they would miss its folder (stage6-presets.md K2). */
+const chapterTemplate = (main: string) => `chapter:${main.slice(0, main.lastIndexOf('/') + 1)}%(title).100s - %(section_number)03d %(section_title).80s [%(id)s].%(ext)s`;
+
+function optionArgs(o: PresetOptions, c: { scene: string[]; template: string; live: boolean; singleConn: boolean; list: boolean }): string[] {
+  const { scene, live, singleConn } = c;
+  const audio = scene.includes('-x');
   const a: string[] = [];
   if (o.embedMetadata) a.push('--embed-metadata');
-  if (o.embedThumbnail) a.push('--embed-thumbnail');
+  // WebM holds no cover; a user who picked it keeps it.
+  if (o.embedThumbnail && scene[scene.indexOf('--merge-output-format') + 1] !== 'webm') {
+    a.push('--embed-thumbnail', ...(audio || scene.includes('--recode-video') ? [] : COVER_REMUX));
+  }
   if (o.embedChapters) a.push('--embed-chapters');
-  if (o.embedSubs) {
+  // On audio they cannot be embedded and would be left beside it as files (S5).
+  if (o.embedSubs && !audio) {
     a.push('--embed-subs');
     if (o.subLangs) a.push('--sub-langs', o.subLangs);
-    if (o.autoSubs) a.push('--write-auto-subs');
+    // Alone, --write-auto-subs replaces the human-made ones; --write-subs would then keep the files (S1, S2).
+    if (o.autoSubs) a.push('--write-subs', '--write-auto-subs', '--compat-options', 'no-keep-subs');
+    // Or one subtitle that cannot be fetched fails the video (S3). A list has it already.
+    if (!c.list) a.push('-i');
   }
   if (o.sponsorblockRemove) a.push('--sponsorblock-remove', o.sponsorblockRemove, '--force-keyframes-at-cuts');
-  if (o.splitChapters) a.push('--split-chapters');
+  if (o.splitChapters) a.push('--split-chapters', '-o', chapterTemplate(c.template));
   const n = o.concurrentFragments;
   if (!Number.isInteger(n) || n < 1 || n > 16) throw new Error(`invalid concurrentFragments: ${n}`);
   if (n > 1 && !singleConn) a.push('-N', String(n));
@@ -110,11 +125,12 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
     // .part, .ytdl, kept fragments and unmerged streams stay here until the final file moves out (spike in stage3-io.md "-P temp").
     ...(job.temp ? ['-P', `temp:${tempDirOf(paths.outputDir, job.temp)}`] : []),
   ];
+  const template = job.kind === 'single' ? outputTemplate(o, job.output) : trim(LIST_TEMPLATE, o.trimTitle);
   const mode =
     job.kind === 'single'
       ? [
           ...dirs,
-          '-o', outputTemplate(o, job.output),
+          '-o', template,
           '--no-playlist',
           // Without it a missing fragment is skipped and the exit code is still 0 (retry-fragments.md).
           // Kept fragments let a later run fetch only the skipped ones (archive-and-gaps.md).
@@ -124,7 +140,7 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
         ]
       : [
           ...dirs,
-          '-o', trim(LIST_TEMPLATE, o.trimTitle),
+          '-o', template,
           '-i',
           // Skipping instead would archive a file with gaps, and no later sync would fix it (S9, S10).
           '--abort-on-unavailable-fragments',
@@ -140,7 +156,7 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
     {
       tag: 'opts',
       args: [
-        ...optionArgs(o, job.kind === 'single' && !!job.live, job.kind === 'single' && !!job.singleConn),
+        ...optionArgs(o, { scene, template, live: job.kind === 'single' && !!job.live, singleConn: job.kind === 'single' && !!job.singleConn, list: job.kind === 'list' }),
         ...(job.kind === 'single' ? headerArgs(job.headers ?? []) : []),
       ],
     },

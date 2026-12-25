@@ -22,8 +22,8 @@ const flagValue = (args: string[], flag: string) => {
 function ppLabelOf(args: string[], merges: boolean): string {
   if (args.includes('-x')) return '转换';
   if (args.includes('--recode-video')) return '转码';
-  if (args.includes('--remux-video')) return '转封装';
   if (merges) return '合并';
+  if (args.includes('--remux-video')) return '转封装';
   return '处理';
 }
 

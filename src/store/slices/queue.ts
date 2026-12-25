@@ -271,6 +271,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     const t = get().tasks[id];
     if (!t) return;
     const file = t.files[t.files.length - 1];
+    const cuts = t.meta.extractor === 'Youtube' && !!jobs.get(id)?.preset.opts.sponsorblockRemove;
     checking.add(id);
     dispatch(id, { type: 'verify' });
     const stop = () => {
@@ -285,7 +286,8 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
         if (stop()) return;
         const v = judge(probe.code === 0 ? parseProbe(probe.stdout) : null, {
           file,
-          expectedSec: t.meta.durationSec ?? get().tasks[id]?.meta.durationSec,
+          // SponsorBlock covers only YouTube, and what it cuts is not missing.
+          expectedSec: cuts ? undefined : (t.meta.durationSec ?? get().tasks[id]?.meta.durationSec),
           skipped: t.skippedFragments.length,
           repaired,
         });

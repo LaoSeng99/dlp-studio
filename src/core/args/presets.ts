@@ -51,7 +51,8 @@ export const defaultOptions = (): PresetOptions => ({
   embedThumbnail: false,
   embedChapters: false,
   embedSubs: false,
-  subLangs: '',
+  // Sites name the same Chinese differently; a language a video lacks is ignored.
+  subLangs: 'zh-Hans,zh-CN,zh,en',
   autoSubs: false,
   sponsorblockRemove: null,
   splitChapters: false,

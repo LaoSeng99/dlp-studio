@@ -211,17 +211,37 @@ describe('options', () => {
 
   it.each<[Partial<PresetOptions>, string[]]>([
     [{ embedMetadata: true }, ['--embed-metadata']],
-    [{ embedThumbnail: true }, ['--embed-thumbnail']],
+    [{ embedThumbnail: true }, ['--embed-thumbnail', '--remux-video', 'mp4>mp4/mkv>mkv/m4a>m4a/mov>mov/mkv']],
     [{ embedChapters: true }, ['--embed-chapters']],
-    [{ embedSubs: true }, ['--embed-subs']],
-    [{ embedSubs: true, subLangs: 'en,zh-Hans', autoSubs: true }, ['--embed-subs', '--sub-langs', 'en,zh-Hans', '--write-auto-subs']],
+    [{ embedSubs: true, subLangs: '' }, ['--embed-subs', '-i']],
+    [
+      { embedSubs: true, subLangs: 'en,zh-Hans', autoSubs: true },
+      ['--embed-subs', '--sub-langs', 'en,zh-Hans', '--write-subs', '--write-auto-subs', '--compat-options', 'no-keep-subs', '-i'],
+    ],
     [{ sponsorblockRemove: 'default' }, ['--sponsorblock-remove', 'default', '--force-keyframes-at-cuts']],
-    [{ splitChapters: true }, ['--split-chapters']],
+    [{ splitChapters: true }, ['--split-chapters', '-o', 'chapter:%(title).100s - %(section_number)03d %(section_title).80s [%(id)s].%(ext)s']],
+    [
+      { splitChapters: true, outputTemplate: '%(uploader)s/%(title)s.%(ext)s' },
+      ['--split-chapters', '-o', 'chapter:%(uploader)s/%(title).100s - %(section_number)03d %(section_title).80s [%(id)s].%(ext)s'],
+    ],
     [{ concurrentFragments: 4 }, ['-N', '4']],
     [{ limitRate: '2.5M' }, ['--limit-rate', '2.5M']],
     [{ impersonate: 'chrome:windows' }, ['--impersonate', 'chrome:windows']],
   ])('%o', (o, expected) => {
     expect(opts(o)).toEqual(expected);
+  });
+
+  it('audio takes a cover but no subtitles, and neither does a WebM pick take a cover', () => {
+    const all: Partial<PresetOptions> = { embedThumbnail: true, embedSubs: true, subLangs: 'en' };
+    expect(seg(single, preset('music-compat', all), 'opts')).toEqual(['--embed-thumbnail']);
+    expect(seg(single, preset('video-recode', all), 'opts')).toEqual(['--embed-thumbnail', '--embed-subs', '--sub-langs', 'en', '-i']);
+    const webm: FormatChoice = { video: 'v', audio: 'a', container: 'webm', audioOut: 'keep', rec: -1, label: '' };
+    expect(seg({ ...single, choice: webm }, preset('video-best', all), 'opts')).toEqual(['--embed-subs', '--sub-langs', 'en', '-i']);
+  });
+
+  it('a list passes -i once', () => {
+    const args = flatten(buildArgs({ kind: 'list', url: URL, listId: 'l-1', redownload: false }, preset('video-best', { embedSubs: true }), paths));
+    expect(args.filter((a) => a === '-i')).toHaveLength(1);
   });
 
   it('subLangs and autoSubs do nothing without embedSubs', () => {
