@@ -32,6 +32,8 @@ export interface SourceQuery {
 
 export interface HistoryRepo {
   insert(r: NewHistoryRow): Promise<number>;
+  /** For a list's video: also drops its earlier failure in the same list, or every sync would add one more. */
+  insertFromList(r: NewHistoryRow): Promise<number>;
   /** The latest done row with the same url_key, or the same extractor and video id. */
   findDone(q: SourceQuery): Promise<PastDownload | null>;
 }
@@ -63,12 +65,19 @@ const FIND_DONE = `SELECT title, file_path, finished_at FROM history
   WHERE status = 'done' AND (url_key = ? OR (extractor = ? AND video_id = ?))
   ORDER BY finished_at DESC LIMIT 1`;
 
+const DROP_FAILURE = "DELETE FROM history WHERE status = 'failed' AND list_id = ? AND (url = ? OR (extractor = ? AND video_id = ?))";
+
 export function historyRepo(db: SqlExecutor): HistoryRepo {
+  const insert = async (r: NewHistoryRow) => {
+    const { lastInsertId } = await db.execute(INSERT, COLUMNS.map(([, k]) => r[k]));
+    if (lastInsertId === null) throw new Error('history insert returned no id');
+    return lastInsertId;
+  };
   return {
-    async insert(r) {
-      const { lastInsertId } = await db.execute(INSERT, COLUMNS.map(([, k]) => r[k]));
-      if (lastInsertId === null) throw new Error('history insert returned no id');
-      return lastInsertId;
+    insert,
+    async insertFromList(r) {
+      await db.execute(DROP_FAILURE, [r.listId, r.url, r.extractor, r.videoId]);
+      return insert(r);
     },
     async findDone(q) {
       const rows = await db.select<{ title: string | null; file_path: string | null; finished_at: number }>(FIND_DONE, [

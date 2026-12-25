@@ -15,6 +15,7 @@ describe('sql.js database', () => {
       '../../../src-tauri/migrations/001_init.sql',
       '../../../src-tauri/migrations/002_history_url_key.sql',
       '../../../src-tauri/migrations/003_queue.sql',
+      '../../../src-tauri/migrations/004_list_items_banner.sql',
     ]);
     const db = await open();
     const tables = await db.select<{ name: string }>(

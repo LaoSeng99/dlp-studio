@@ -1,8 +1,9 @@
 import type { RunEvent } from '../../shared/events';
 import type { RunnerApi } from '../types';
+import { createFakeArchive, type FakeArchive, listIdOf } from './archive';
 import { type Clock, play, realClock } from './clock';
 import { createFakeFiles, type FakeFiles, factsOfDownload } from './files';
-import { liveSeconds, liveStopTail, missingIsolation, probeScript, remuxScript, type ScriptLine, script, unscriptedMode } from './scripts';
+import { listScript, liveSeconds, liveStopTail, missingIsolation, probeScript, remuxScript, type ScriptLine, script, unscriptedMode } from './scripts';
 
 interface Job {
   stop: () => void;
@@ -11,7 +12,7 @@ interface Job {
   saveLive?: () => void;
 }
 
-export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = createFakeFiles()): RunnerApi {
+export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = createFakeFiles(), archive: FakeArchive = createFakeArchive()): RunnerApi {
   const jobs = new Map<string, Job>();
 
   const cancel = async (id: string): Promise<boolean> => {
@@ -26,6 +27,8 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
     async run(id, args, onEvent, tool = 'yt-dlp') {
       if (jobs.has(id)) throw `duplicate job id: ${id}`;
       let lines;
+      const archiveArg = args[args.indexOf('--download-archive') + 1];
+      const listId = args.includes('--download-archive') ? listIdOf(archiveArg) : null;
       if (tool === 'ffprobe') lines = probeScript(args, files.facts);
       else if (tool === 'ffmpeg') lines = remuxScript(args, files.facts);
       else {
@@ -34,7 +37,9 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
         const mode = unscriptedMode(args);
         if (mode) throw `fake runner: ${mode} is not scripted yet`;
         const url = args[args.length - 1] ?? '';
-        lines = script(args, { healed: url.includes('heal') && files.refilled.has(url) });
+        // Only list syncs pass -i.
+        if (args.includes('-i')) lines = listScript(args, { archived: archive.lines.get(listId ?? '') ?? [], onDisk: (p) => files.facts.has(p) });
+        else lines = script(args, { healed: url.includes('heal') && files.refilled.has(url) });
       }
 
       const finish = (ev: RunEvent) => {
@@ -43,10 +48,16 @@ export function createFakeRunner(clock: Clock = realClock, files: FakeFiles = cr
       };
       const url = args[args.length - 1];
       const skipped = { count: 0 };
+      let archiveLine: string | null = null;
       // What fake ffprobe will later see for the file this download wrote.
       const record = (text: string) => {
         if (text.includes('Skipping fragment')) skipped.count++;
+        if (text.startsWith('DLPMETA|') && listId) {
+          const m = JSON.parse(text.slice('DLPMETA|'.length));
+          archiveLine = `${String(m.extractor_key).toLowerCase()} ${m.id}`;
+        }
         if (!text.startsWith('DLPFILE|')) return;
+        if (listId && archiveLine) void archive.add(listId, [archiveLine]);
         const path = text.slice('DLPFILE|'.length);
         const facts = factsOfDownload(url, path, { skipped: skipped.count > 0, liveSec: url.includes('livestream') ? liveSeconds(args) : undefined });
         if (facts) files.facts.set(path, facts);

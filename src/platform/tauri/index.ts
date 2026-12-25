@@ -29,6 +29,11 @@ export function createTauriPlatform(): Platform {
       prepareTemp: (dir) => invoke('prepare_temp', { dir }),
       removeTemp: (dir) => invoke('remove_temp', { dir }),
     },
+    archive: {
+      read: (listId) => invoke('archive_read', { listId }),
+      add: (listId, lines) => invoke('archive_add', { listId, lines }),
+      remove: (listId) => invoke('archive_delete', { listId }),
+    },
     shell: { openPath: (p) => openPath(p), revealInFolder: (p) => revealItemInDir(p) },
     notify: {
       async notify(title, body) {

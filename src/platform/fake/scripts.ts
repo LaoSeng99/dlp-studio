@@ -1,4 +1,5 @@
 import type { RunEvent } from '../../shared/events';
+import { channelName, flatJson, videosOf } from './channel';
 import { containerOf, type FileFacts } from './files';
 import { DURATION, type FakeFormat, infoJson, LIVE_TITLE, selectFormats, sizeOf, TITLE } from './fixtures';
 
@@ -23,7 +24,6 @@ export function missingIsolation(args: string[]): string | null {
 
 /** Modes a later stage will script; until then the fake rejects them loudly. */
 export function unscriptedMode(args: string[]): string | null {
-  if (args.includes('--flat-playlist')) return '-J --flat-playlist';
   if (args.includes('--list-extractors')) return '--list-extractors';
   return null;
 }
@@ -89,6 +89,7 @@ export function remuxScript(args: string[], facts: Map<string, FileFacts>): Scri
 
 /** `healed`: the gap of a `fragment-gap` URL is gone, as after the user refilled a `heal` link. */
 export function script(args: string[], o: { healed?: boolean } = {}): ScriptLine[] {
+  if (args.includes('--flat-playlist')) return flatScript(args);
   return args.includes('-J') ? prefetchScript(args) : downloadScript(args, !!o.healed);
 }
 
@@ -102,7 +103,15 @@ function prefetchScript(args: string[]): ScriptLine[] {
   return [out(JSON.stringify(info), tick), exit(0)];
 }
 
-const META_KEYS = ['id', 'title', 'duration', 'filesize', 'filesize_approx', 'uploader', 'thumbnail', 'extractor_key', 'is_live', 'format_id', 'vcodec', 'acodec'];
+/** A channel that cannot be read prints `null` and fails (stage5-lists.md L5). */
+function flatScript(args: string[]): ScriptLine[] {
+  const { url, tick } = context(args);
+  const fail = failureOf(url);
+  if (fail) return [err(fail, tick * 4), out('null'), exit(1)];
+  return [out(JSON.stringify(flatJson(url)), tick * 6), exit(0)];
+}
+
+const META_KEYS = ['webpage_url', 'id', 'title', 'duration', 'filesize', 'filesize_approx', 'uploader', 'thumbnail', 'extractor_key', 'is_live', 'format_id', 'vcodec', 'acodec'];
 const FMT_KEYS = ['format_id', 'vcodec', 'acodec', 'filesize', 'filesize_approx'];
 
 function pickKeys(o: Record<string, unknown>, keys: string[]) {
@@ -211,6 +220,36 @@ export function downloadScript(args: string[], healed = false): ScriptLine[] {
   const recode = valueAfter(args, '--recode-video');
   if (recode) lines.push(...postprocess('VideoConvertor', `[VideoConvertor] Converting video; Destination: ${file}`, c.tick));
   lines.push(...postprocess('MoveFiles', '', c.tick), out(`DLPFILE|${file}`, c.tick), exit(0));
+  return lines;
+}
+
+/** A list sync (`-i`): every video of the fake channel in turn, as in stage5-lists.md S2 to S11. */
+export function listScript(args: string[], o: { archived: string[]; onDisk(path: string): boolean }): ScriptLine[] {
+  const c = context(args);
+  const fail = failureOf(c.url);
+  if (fail) return [err(fail, c.tick), exit(1)];
+  const videos = videosOf(c.url);
+  const dir = (valueAfter(args, '-P') ?? DEFAULT_DIR).replace(/[\\/]+$/, '');
+  const ext = args.includes('-x') ? (valueAfter(args, '--audio-format') ?? 'opus') : (valueAfter(args, '--merge-output-format') ?? 'mkv');
+  const uploader = channelName(c.url);
+  const lines: ScriptLine[] = [out(`[download] Downloading playlist: ${uploader}`, c.tick)];
+  // Seen before in this run too: yt-dlp notices a file it has just written.
+  const written = new Set<string>();
+  videos.forEach((v, i) => {
+    lines.push(out(`[download] Downloading item ${i + 1} of ${videos.length}`, c.tick));
+    if (o.archived.includes(`fakesite ${v.id}`)) return lines.push(out(`[download] ${v.id}: ${v.title} has already been recorded in the archive`));
+    if (v.live) return lines.push(out(`[download] ${v.title} does not pass filter (${valueAfter(args, '--match-filters')}), skipping ..`));
+    if (v.fails) return lines.push(err(`ERROR: [FakeSite] ${v.id}: Unable to download webpage: HTTP Error 404: Not Found`, c.tick));
+    const stem = (valueAfter(args, '-o') ?? '').replace(/%\(uploader\)s/g, uploader).replace(/%\(title\)(\.\d+)?s/g, v.title).replace(/%\(id\)s/g, v.id);
+    const file = `${dir}\\${stem.replace(/%\(ext\)s$/, ext).replace(/\//g, '\\')}`;
+    const info = { id: v.id, title: v.title, duration: DURATION, uploader, extractor_key: 'FakeSite', webpage_url: v.url, thumbnail: infoJson(v.url, null, false)?.thumbnail, is_live: false, filesize_approx: 8 * 1024 * 1024 };
+    lines.push(out(`DLPMETA|${JSON.stringify(info)}`, c.tick));
+    if (o.onDisk(file) || written.has(file)) lines.push(out(`[download] ${file} has already been downloaded`));
+    else lines.push(...stream(c, '251', file, 8 * 1024 * 1024), ...postprocess('MoveFiles', '', c.tick));
+    written.add(file);
+    return lines.push(out(`DLPFILE|${file}`));
+  });
+  lines.push(out(`[download] Finished downloading playlist: ${uploader}`), exit(videos.some((v) => v.fails) ? 1 : 0));
   return lines;
 }
 

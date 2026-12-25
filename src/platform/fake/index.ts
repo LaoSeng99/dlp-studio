@@ -3,6 +3,7 @@ import type { AppPaths } from '../../shared/paths';
 import { lazyExecutor } from '../sql/executor';
 import { createRepos } from '../sql/repos';
 import type { Platform, Theme } from '../types';
+import { createFakeArchive, type FakeArchive } from './archive';
 import { type Clock, realClock } from './clock';
 import { loadBrowserSqlJs, openSqlJsDb } from './db';
 import { createFakeDeps } from './deps';
@@ -36,6 +37,7 @@ export interface FakePlatform extends Platform {
   win: FakeWindow;
   dialog: FakeDialog;
   files: FakeFiles;
+  archive: FakeArchive;
   shell: FakeShell;
   notify: FakeNotify;
 }
@@ -44,12 +46,14 @@ export function createFakePlatform(opts: FakeOptions = {}): FakePlatform {
   const clock = opts.clock ?? realClock;
   const sqlJs = opts.sqlJs ?? loadBrowserSqlJs;
   const files = createFakeFiles();
+  const archive = createFakeArchive();
   return {
     kind: 'fake',
     paths: async () => ({ ...PATHS }),
     userDirs: async () => ({ videoDir: 'C:\\Users\\fake\\Videos', musicDir: 'C:\\Users\\fake\\Music' }),
-    runner: createFakeRunner(clock, files),
+    runner: createFakeRunner(clock, files, archive),
     files,
+    archive,
     deps: createFakeDeps(opts.scenario ?? null, clock),
     db: createRepos(lazyExecutor(async () => openSqlJsDb(await sqlJs()))),
     win: createFakeWindow(opts.theme),

@@ -2,7 +2,7 @@ import type { Dep, DepEvent, DepStatus, Release, RunEvent, Tool } from '../share
 import type { AppPaths } from '../shared/paths';
 import type { Repos } from './sql/repos';
 
-export type { Repos, SettingsRepo } from './sql/repos';
+export type { ListItemRow, ListRow, Repos, SettingsRepo } from './sql/repos';
 
 export interface Platform {
   kind: 'tauri' | 'fake';
@@ -16,6 +16,7 @@ export interface Platform {
   win: WindowApi;
   dialog: DialogApi;
   files: FilesApi;
+  archive: ArchiveApi;
   shell: ShellApi;
   notify: NotifyApi;
 }
@@ -40,6 +41,14 @@ export interface FilesApi {
   prepareTemp(dir: string): Promise<void>;
   /** Deletes a task's temp folder and everything yt-dlp left in it. */
   removeTemp(dir: string): Promise<void>;
+}
+
+/** A list's --download-archive file, <extractor> <id> per line. yt-dlp owns it; the app adds only after a sync that ran without it. */
+export interface ArchiveApi {
+  /** Empty for a list that has never synced. */
+  read(listId: string): Promise<string[]>;
+  add(listId: string, lines: string[]): Promise<void>;
+  remove(listId: string): Promise<void>;
 }
 
 export interface DialogApi {

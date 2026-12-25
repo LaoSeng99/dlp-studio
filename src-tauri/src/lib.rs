@@ -1,3 +1,4 @@
+mod archive;
 mod ctrlc;
 mod deps;
 mod files;
@@ -24,6 +25,12 @@ fn migrations() -> Vec<tauri_plugin_sql::Migration> {
             version: 3,
             description: "queue",
             sql: include_str!("../migrations/003_queue.sql"),
+            kind: tauri_plugin_sql::MigrationKind::Up,
+        },
+        tauri_plugin_sql::Migration {
+            version: 4,
+            description: "list_items_banner",
+            sql: include_str!("../migrations/004_list_items_banner.sql"),
             kind: tauri_plugin_sql::MigrationKind::Up,
         },
     ]
@@ -53,6 +60,8 @@ pub fn run() {
     let paths = paths::app_paths_inner().expect("cannot resolve app paths");
     // sqlx creates the db file but not its parent directory.
     std::fs::create_dir_all(&paths.root).expect("cannot create app root");
+    // yt-dlp creates a list's archive file but not its folder.
+    std::fs::create_dir_all(&paths.archives).expect("cannot create archives folder");
     // The frontend loads with autoCreate:false so plugin-sql skips creating an empty app_config_dir;
     // a zero-byte file is a valid empty SQLite database.
     std::fs::OpenOptions::new()
@@ -95,6 +104,9 @@ pub fn run() {
             files::discard_gap_output,
             files::prepare_temp,
             files::remove_temp,
+            archive::archive_read,
+            archive::archive_add,
+            archive::archive_delete,
             deps::deps_status,
             deps::deps_install,
             deps::deps_latest,

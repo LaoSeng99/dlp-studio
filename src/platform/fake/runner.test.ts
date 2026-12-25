@@ -27,7 +27,6 @@ describe('fake runner', () => {
 
   it('rejects modes later stages will script', async () => {
     const r = createFakeRunner();
-    await expect(r.run('a', [...ISO, '-J', '--flat-playlist', 'https://example.com/c'], () => {})).rejects.toContain('-J --flat-playlist');
     await expect(r.run('b', [...ISO, '--list-extractors'], () => {})).rejects.toContain('--list-extractors');
   });
 
