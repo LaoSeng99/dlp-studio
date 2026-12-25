@@ -36,4 +36,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .go, .sw, .sw::after { transition: none }
+  .go:hover { transform: none }
 }

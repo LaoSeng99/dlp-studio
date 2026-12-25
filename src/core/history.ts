@@ -27,6 +27,26 @@ export function groupByDay(items: HistoryItem[], now: number, more: boolean): { 
   return groups;
 }
 
+const BLOCK = 50;
+
+/** Cuts rows into runs the page can skip while off screen. Cut by id, so deleting a row moves no other row to another block. */
+export function blocksOf<T extends { id: number }>(items: T[]): { key: string; items: T[] }[] {
+  const blocks: { key: string; items: T[] }[] = [];
+  const used = new Map<number, number>();
+  let last = NaN;
+  for (const it of items) {
+    const n = Math.floor(it.id / BLOCK);
+    if (n !== last) {
+      const nth = used.get(n) ?? 0;
+      used.set(n, nth + 1);
+      blocks.push({ key: `${n}:${nth}`, items: [] });
+      last = n;
+    }
+    blocks[blocks.length - 1].items.push(it);
+  }
+  return blocks;
+}
+
 /** `12:01` today and yesterday, then `12月3日`, with the year once it differs. */
 export function timeLabel(at: number, now: number): string {
   const d = new Date(at);

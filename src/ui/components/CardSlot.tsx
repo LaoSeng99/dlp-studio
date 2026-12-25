@@ -17,9 +17,9 @@ export function CardSlot({ afterExit, children, ref }: { afterExit: boolean; chi
       className={s.slot}
       inert={!present}
       style={present ? undefined : { pointerEvents: 'none' }}
-      initial={{ opacity: 0, y: 14, scale: 0.96 }}
+      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 40, transition: { duration: 0.18, ease: EASE.in } }}
+      exit={{ opacity: 0, ...(reduce ? {} : { x: 40 }), transition: { duration: 0.18, ease: EASE.in } }}
       transition={{ duration: reduce ? 0.15 : 0.5, ease: EASE.std, layout: layoutMove(afterExit) }}
     >
       {children}

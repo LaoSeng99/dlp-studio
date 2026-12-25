@@ -3,6 +3,8 @@
 .count { margin-left: auto; font-size: 12px; color: var(--ink3); white-space: nowrap }
 .sec.sec { margin: 14px 2px 10px }
 .list { border-radius: 16px; padding: 4px }
+/* Per block of rows: on each of 5000 rows the browser's own visibility check costs more than it saves. */
+.block { content-visibility: auto }
 .row { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 12px }
 .row:hover, .row.menu { background: var(--sel) }
 .thumb { width: 64px; height: 36px; border-radius: 7px; overflow: hidden; flex-shrink: 0; background: linear-gradient(135deg, var(--ph1), var(--ph2)); display: flex; align-items: center; justify-content: center; color: var(--ink3) }

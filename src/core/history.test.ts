@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryItem } from '../shared/history';
 import { defaultOptions } from './args/presets';
-import { dayOf, groupByDay, historyActions, onlyChannelLink, presetLabel, timeLabel } from './history';
+import { blocksOf, dayOf, groupByDay, historyActions, onlyChannelLink, presetLabel, timeLabel } from './history';
 
 const at = (d: number, h: number, m = 0, mo = 12, y = 2026) => new Date(y, mo - 1, d, h, m).getTime();
 const NOW = at(25, 14, 30);
@@ -63,4 +63,24 @@ it('knows a row that only has its channel link', () => {
   expect(onlyChannelLink(h, null)).toBe(true);
   expect(onlyChannelLink({ ...h, title: 'A' }, null)).toBe(false);
   expect(onlyChannelLink({ ...h, videoId: null, listId: null }, null)).toBe(false);
+});
+
+describe('blocksOf', () => {
+  const ids = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: from - i }));
+
+  it('keeps every row in its order and gives each block its own key, also when the ids are not in order', () => {
+    const rows = [...ids(120, 60), { id: 119_000 }, ...ids(60, 30), { id: 118 }];
+    const blocks = blocksOf(rows);
+    expect(blocks.flatMap((b) => b.items)).toEqual(rows);
+    expect(new Set(blocks.map((b) => b.key)).size).toBe(blocks.length);
+    expect(Math.max(...blocks.map((b) => b.items.length))).toBeLessThanOrEqual(50);
+  });
+
+  it('moves no other row to another block when one is deleted', () => {
+    const rows = ids(200, 150);
+    const where = (r: typeof rows) => new Map(blocksOf(r).flatMap((b) => b.items.map((it) => [it.id, b.key] as const)));
+    const before = where(rows);
+    before.delete(170);
+    expect(where(rows.filter((r) => r.id !== 170))).toEqual(before);
+  });
 });

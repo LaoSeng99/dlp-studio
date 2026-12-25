@@ -1,8 +1,8 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
-import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react';
 import { maskQuery } from '../../../core/args/display';
 import { fmtSize } from '../../../core/fmt';
-import { groupByDay, historyActions, presetLabel, timeLabel } from '../../../core/history';
+import { blocksOf, groupByDay, historyActions, presetLabel, timeLabel } from '../../../core/history';
 import type { HistoryFilter, HistoryItem } from '../../../shared/history';
 import { useActions, useApp } from '../../../store/context';
 import c from '../../components/Card.module.css';
@@ -17,6 +17,8 @@ import s from './HistoryPage.module.css';
 
 const STATUS = [['all', '全部'], ['ok', '完成'], ['err', '失败']] as const;
 const SOURCE = [['all', '全部来源'], ['manual', '手动'], ['list', '列表']] as const;
+/** A row's height in HistoryPage.module.css. */
+const ROW_PX = 50;
 const unfiltered = (f: HistoryFilter) => f.status === 'all' && f.source === 'all' && f.q.trim() === '';
 
 /** mock hybrid.html main#v-history */
@@ -71,7 +73,8 @@ function Rows() {
   const more = useApp((a) => a.historyMore);
   const shown = useApp((a) => a.historyShown);
   const box = useRef<HTMLDivElement>(null);
-  const now = Date.now();
+  // Midnight, not the current time: it is a prop of every memoized row.
+  const now = new Date().setHours(0, 0, 0, 0);
   const groups = groupByDay(items, now, more);
   return (
     <div ref={box} className={l.scroll}>
@@ -86,13 +89,16 @@ function Rows() {
                 {g.count !== null && <small>{g.count}</small>}
               </div>
               <div className={`glass ${s.list}`} role="list" aria-label={g.day}>
-                <AnimatePresence initial={false}>
-                  {g.items.map((h) => (
-                    <Leaving key={h.id} role="listitem" slide>
-                      <Row h={h} now={now} />
-                    </Leaving>
-                  ))}
-                </AnimatePresence>
+                {blocksOf(g.items).map((b) => (
+                  <div key={b.key} role="presentation" className={s.block} style={{ containIntrinsicHeight: `auto ${b.items.length * ROW_PX}px` }}>
+                    {/* presenceAffectsLayout would render every row again on each page load. */}
+                    <AnimatePresence initial={false} presenceAffectsLayout={false}>
+                      {b.items.map((h) => (
+                        <LeavingRow key={h.id} h={h} now={now} />
+                      ))}
+                    </AnimatePresence>
+                  </div>
+                ))}
               </div>
             </Leaving>
           ))}
@@ -116,13 +122,19 @@ function Leaving({ children, slide, role, ref }: { children: ReactNode; slide?: 
       style={present ? undefined : { overflow: 'hidden' }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, height: 0, ...(slide ? { x: 40 } : {}), transition: { duration: 0.18, ease: EASE.in, height: gap } }}
+      exit={{ opacity: 0, height: 0, ...(slide && !reduce ? { x: 40 } : {}), transition: { duration: 0.18, ease: EASE.in, height: gap } }}
       transition={{ duration: 0.2 }}
     >
       {children}
     </motion.div>
   );
 }
+
+const LeavingRow = memo(({ h, now }: { h: HistoryItem; now: number }) => (
+  <Leaving role="listitem" slide>
+    <Row h={h} now={now} />
+  </Leaving>
+));
 
 function LoadMore({ root, after }: { root: { current: HTMLDivElement | null }; after: number }) {
   const el = useRef<HTMLDivElement>(null);
