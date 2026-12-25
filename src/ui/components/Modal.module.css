@@ -20,6 +20,8 @@
 .err { color: var(--err) }
 .fm { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: start; padding-top: 4px }
 .fm > label { font-size: 12.5px; color: var(--ink2); padding-top: 8px; font-weight: 600 }
+select.fi option { background: var(--bg); color: var(--ink) }
+.frow { display: flex; gap: 8px; align-items: center }
 .cmd { margin-top: 14px; border-radius: 12px; background: var(--sel); padding: 10px 12px }
 .cmd > div:first-child { font-size: 11.5px; color: var(--ink3); margin-bottom: 6px }
 .chips { display: flex; flex-wrap: wrap; gap: 4px }

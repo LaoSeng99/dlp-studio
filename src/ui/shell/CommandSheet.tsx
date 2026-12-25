@@ -1,24 +1,24 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo } from 'react';
 import { flatten } from '../../core/args/build';
-import { copyText, dataRootOf, displayTokens, exePath, freshTokens, maskQuery, type ToolName } from '../../core/args/display';
+import { copyText, exePath, maskQuery, type ToolName } from '../../core/args/display';
 import type { Segment } from '../../core/args/types';
 import type { Task } from '../../core/task';
 import { useActions, useApp } from '../../store/context';
+import { previewListCommands } from '../../store/slices/lists';
 import { previewSegments } from '../../store/slices/queue';
+import { CommandCode } from '../components/CommandCode';
 import { Icon } from '../components/Icon';
 import { EASE } from '../motion/easing';
 import s from './CommandSheet.module.css';
-
-const TAG_CLASS: Partial<Record<Segment['tag'], string>> = { iso: s.iso, scene: s.scene, url: s.url };
 
 /** components.md §2.1: the bottom sheet, 350ms std (style.md §3). Reduced motion keeps only a fade. */
 export function CommandSheet() {
   const sheet = useApp((a) => a.sheet);
   const { closeSheet } = useActions();
   const reduce = useReducedMotion();
-  // A task that left the queue (cleared, cancelled) takes its sheet with it.
-  const gone = useApp((a) => a.sheet?.kind === 'task' && !a.order.includes(a.sheet.id));
+  // A task that left the queue (cleared, cancelled) or a deleted list takes its sheet with it.
+  const gone = useApp((a) => (a.sheet?.kind === 'task' && !a.order.includes(a.sheet.id)) || (a.sheet?.kind === 'list' && !a.lists[a.sheet.id]));
   useEffect(() => {
     if (gone) closeSheet();
   }, [gone, closeSheet]);
@@ -38,15 +38,15 @@ export function CommandSheet() {
       {sheet && !gone && (
         <motion.section
           key="sheet"
-          className={`glass ${s.sheet}`}
+          className={`glass ${s.sheet} ${sheet.kind === 'list' ? s.solid : ''}`}
           aria-label="命令"
           initial={hidden}
           animate={{ y: 0, opacity: 1 }}
           exit={hidden}
           transition={{ duration: reduce ? 0.15 : 0.35, ease: EASE.std }}
         >
-          {sheet.kind === 'queue' ? <QueueCommand /> : <TaskCommands id={sheet.id} />}
-          <Legend />
+          {sheet.kind === 'queue' ? <QueueCommand /> : sheet.kind === 'task' ? <TaskCommands id={sheet.id} /> : <ListCommands id={sheet.id} />}
+          <Legend list={sheet.kind === 'list'} />
         </motion.section>
       )}
     </AnimatePresence>
@@ -81,7 +81,7 @@ function QueueCommand() {
         <CopyButton tool="yt-dlp" args={flatten(segments)} bin={paths.bin} />
       </Head>
       <div className={s.body}>
-        <Code tool="yt-dlp" segments={segments} bin={paths.bin} flash />
+        <CommandCode tool="yt-dlp" segments={segments} bin={paths.bin} flash />
       </div>
     </>
   );
@@ -115,11 +115,30 @@ function TaskCommands({ id }: { id: string }) {
   );
 }
 
+/** Every channel runs these two; the second only when the first finds something new. */
+function ListCommands({ id }: { id: string }) {
+  const list = useApp((a) => a.lists[id]);
+  const first = useApp((a) => a.channels[a.channelIds[id]?.[0]]);
+  const n = useApp((a) => a.channelIds[id]?.length ?? 0);
+  const paths = useApp((a) => a.paths);
+  if (!list || !paths) return null;
+  const { check, sync } = previewListCommands(list, first ?? null, paths);
+  return (
+    <>
+      <Head title={`同步「${list.name}」时每个频道跑的命令`} sub={n > 1 ? '以第一个频道为例' : undefined} />
+      <div className={s.body}>
+        <Block n={1} tool="yt-dlp" label={`列出频道里的视频 · ${flatten(check).length} 个参数`} segments={check} bin={paths.bin} list />
+        <Block n={2} tool="yt-dlp" label={`有新视频才下载 · ${flatten(sync).length} 个参数`} segments={sync} bin={paths.bin} list />
+      </div>
+    </>
+  );
+}
+
 function NoArgs({ t }: { t: Task }) {
   return <div className={s.bh}>{t.status === 'cancelled' ? '任务已取消' : '还没有生成命令'}</div>;
 }
 
-function Block({ n, tool, label, segments, bin }: { n: number; tool: ToolName; label: string; segments: Segment[]; bin: string }) {
+function Block({ n, tool, label, segments, bin, list }: { n: number; tool: ToolName; label: string; segments: Segment[]; bin: string; list?: boolean }) {
   return (
     <div className={s.blk}>
       <div className={s.bh}>
@@ -128,40 +147,10 @@ function Block({ n, tool, label, segments, bin }: { n: number; tool: ToolName; l
         <small>{label}</small>
         <CopyButton tool={tool} args={flatten(segments)} bin={bin} className={s.copy} />
       </div>
-      <Code tool={tool} segments={segments} bin={bin} />
+      <CommandCode tool={tool} segments={segments} bin={bin} list={list} className={list ? s.tall : s.short} />
     </div>
   );
 }
-
-function Code({ tool, segments, bin, flash = false }: { tool: ToolName; segments: Segment[]; bin: string; flash?: boolean }) {
-  const tokens = displayTokens(segments, { dataRoot: dataRootOf(bin) });
-  const fresh = useFresh(segments, flash);
-  return (
-    <div className={s.code}>
-      <span>{tool}</span>
-      {tokens.map((tk, i) => (
-        <span
-          key={`${i}:${tk.text}`}
-          className={[TAG_CLASS[tk.tag], fresh.has(i) ? s.chg : ''].filter(Boolean).join(' ') || undefined}
-          title={tk.full ?? undefined}
-        >
-          {tk.text}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** Indexes new since the args last changed. Not the URL, nor the temp folder named after it: typing in the box would flash on every key. */
-function useFresh(segments: Segment[], on: boolean): Set<number> {
-  const blank = (a: string) => (a.startsWith('temp:') ? 'temp:' : '');
-  const flat = flatten(segments.map((x) => (x.tag === 'url' ? { ...x, args: x.args.map(() => '') } : { ...x, args: x.args.map((a) => blank(a) || a) })));
-  const sig = flat.join('\0');
-  const [st, setSt] = useState({ sig, flat, fresh: new Set<number>() });
-  if (on && st.sig !== sig) setSt({ sig, flat, fresh: freshTokens(st.flat, flat) });
-  return on ? st.fresh : EMPTY;
-}
-const EMPTY = new Set<number>();
 
 function CopyButton({ tool, args, bin, className }: { tool: ToolName; args: string[]; bin: string; className?: string }) {
   const { showToast } = useActions();
@@ -178,11 +167,12 @@ function CopyButton({ tool, args, bin, className }: { tool: ToolName; args: stri
   );
 }
 
-function Legend() {
+function Legend({ list }: { list: boolean }) {
   return (
     <div className={s.legend}>
       <span>虚线框：隔离参数，每次固定附加</span>
       <span className={s.acc}>强调色：预设</span>
+      {list && <span className={s.grn}>绿色：列表专属</span>}
       <span className={s.pur}>紫色：链接</span>
       <span className={s.end}>… 处悬停看全文，复制的是完整内容</span>
     </div>

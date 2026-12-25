@@ -12,6 +12,7 @@
 }
 .sep { flex: 1 }
 .dot { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--ok) }
+.mini { margin-left: auto; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite }
 .ind {
   position: absolute; left: 8px; top: 17px; width: 3px; height: 16px; border-radius: 2px;
   background: var(--accent); pointer-events: none;

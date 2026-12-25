@@ -12,8 +12,19 @@ import { Enter } from '../../motion/Enter';
 import { ChannelCard } from './ChannelCard';
 import { ListHead } from './ListHead';
 import s from './ListsPage.module.css';
+import { NewListModal } from './NewListModal';
 
 export function ListsPage() {
+  const creating = useApp((a) => a.newListOpen);
+  return (
+    <>
+      <Current />
+      {creating && <NewListModal />}
+    </>
+  );
+}
+
+function Current() {
   const list = useApp((a) => (a.currentListId ? a.lists[a.currentListId] : undefined));
   const [deleting, setDeleting] = useState<string | null>(null);
   const close = useCallback(() => setDeleting(null), []);

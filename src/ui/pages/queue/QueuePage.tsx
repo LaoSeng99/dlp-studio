@@ -15,6 +15,7 @@ import { NameModal } from './NameModal';
 import { QueueTop } from './QueueTop';
 import { ReplaceUrlModal } from './ReplaceUrlModal';
 import { SeenModal } from './SeenModal';
+import { SyncBar } from './SyncBar';
 import { TaskCard } from './TaskCard';
 
 // One selector per array: useShallow compares one level deep, so an object of two fresh arrays would never settle.
@@ -51,6 +52,7 @@ export function QueuePage() {
       <Enter i={0}>
         <QueueTop />
       </Enter>
+      <SyncBar />
       {showGrid ? <QueueGrid onDrained={() => setShowGrid(false)} /> : <EmptyQueue />}
       {/* One window at a time. An open picker stays, so a paste cannot drop a half-made pick; then seen-before, then names. */}
       {picking ? <FormatPicker /> : hasSeen ? <SeenModal /> : <NameModal />}

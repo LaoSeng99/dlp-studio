@@ -49,3 +49,8 @@
 @media (prefers-reduced-motion: reduce) {
   .chk i { transition: none }
 }
+
+.mono.mono { font-family: var(--font-mono); font-size: 12px }
+.urls.urls { height: 70px; resize: none; font-family: var(--font-mono); font-size: 12px; line-height: 1.5 }
+.nlcode.nlcode { max-height: 84px; font-size: 11px; line-height: 1.8 }
+.failed { flex: 1; min-width: 0; font-size: 12px; color: var(--err) }

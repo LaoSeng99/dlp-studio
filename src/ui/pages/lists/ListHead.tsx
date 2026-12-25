@@ -23,7 +23,7 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
   const ids = useApp((a) => a.channelIds[list.id]);
   const busy = useApp((a) => aggregateList(a.channelIds[list.id] ?? [], a.runs).busy);
   const recorded = useRecorded(list.id);
-  const { checkChannels, syncChannels, setRedownload } = useActions();
+  const { checkChannels, syncChannels, setRedownload, openSheet } = useActions();
   const [renaming, setRenaming] = useState(false);
   const idle = busy || ids.length === 0;
   const archive = `archives\\${list.id}.txt`;
@@ -48,6 +48,10 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
       </div>
       <div className={s.act}>
         <div className={s.btns}>
+          <Button variant="soft" onClick={() => openSheet({ kind: 'list', id: list.id })}>
+            <Icon name="code" />
+            命令
+          </Button>
           <Button variant="soft" disabled={idle} onClick={() => checkChannels(ids)}>
             检查更新
           </Button>

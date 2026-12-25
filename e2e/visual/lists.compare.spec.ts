@@ -21,6 +21,36 @@ test('lists syncing vs mock', async ({ page, browser }) => {
   expect(errors).toEqual([]);
 });
 
+test('new list vs mock', async ({ page, browser }) => {
+  const urls = 'https://example.com/@open-movie-studio\nnot a link\nhttps://example.com/@open-film-archive';
+  const errors = await openApp(page, 'dark', 'lists', 'lists');
+  await page.getByRole('button', { name: '新建列表' }).click();
+  await page.getByLabel('频道', { exact: true }).fill(urls);
+  await page.getByLabel('名字').fill('开放电影');
+  await sideBySide(page, browser, 'lists-dark', 'newlist-dark', async (mock) => {
+    await mock.locator('#newlist').click();
+    await mock.locator('#nlurls').fill(urls);
+    await mock.locator('#nlname').fill('开放电影');
+  });
+  expect(errors).toEqual([]);
+});
+
+test('list command and the sync bar vs mock', async ({ page, browser }) => {
+  const errors = await openApp(page, 'dark', 'lists', 'lists');
+  await page.getByRole('button', { name: '命令' }).click();
+  await sideBySide(page, browser, 'lists-dark', 'list-command-dark', async (mock) => {
+    await mock.locator('#lcmd').click();
+    await mock.waitForTimeout(500);
+  });
+  await openApp(page, 'dark', 'queue', 'lists-sync');
+  await sideBySide(page, browser, 'lists-dark', 'syncbar-dark', async (mock) => {
+    await mock.locator('#lsync').click();
+    await mock.locator('.ni[data-v="queue"]').click();
+    await mock.waitForTimeout(6000);
+  });
+  expect(errors).toEqual([]);
+});
+
 test('lists states, for a human to judge', async ({ page }) => {
   const shot = (name: string) => page.screenshot({ animations: 'disabled', path: `e2e/visual/out/lists-${name}.png` });
   const more = page.getByRole('button', { name: '列表的更多操作' });

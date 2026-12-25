@@ -1,0 +1,12 @@
+/* mock hybrid.html .code */
+.code {
+  font-family: var(--font-mono); font-size: 11.5px; line-height: 1.9;
+  display: flex; flex-wrap: wrap; gap: 3px 5px; max-height: 160px; overflow: auto;
+  user-select: text;
+}
+.code span { padding: 0 6px; border-radius: 6px; background: var(--sel); word-break: break-all }
+.code .iso { color: var(--ink3); background: none; border: 1px dashed var(--line) }
+.code .scene { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent) }
+.code .url { background: color-mix(in srgb, var(--cmd-url) 18%, transparent); color: var(--cmd-url) }
+.code .list { background: color-mix(in srgb, var(--cmd-list) 16%, transparent); color: var(--cmd-list) }
+.code .chg { animation: flash 1s }

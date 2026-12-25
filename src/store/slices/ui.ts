@@ -2,8 +2,8 @@ import { type Slice, errText } from '../types';
 
 export const TOAST_MS = 1700;
 
-/** The bottom command sheet: the next paste's command, or one task's commands. */
-export type Sheet = { kind: 'queue' } | { kind: 'task'; id: string };
+/** The bottom command sheet: the next paste's command, one task's commands, or what each channel of a list runs. */
+export type Sheet = { kind: 'queue' } | { kind: 'task' | 'list'; id: string };
 
 export interface UiSlice {
   sheet: Sheet | null;

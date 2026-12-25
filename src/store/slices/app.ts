@@ -52,6 +52,8 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
       pools.download.setLimit(settings.downloadLimit);
       pools.prefetch.setLimit(settings.prefetchLimit);
       get().loadDeps(status);
+      // Before the page shows: loading later would overwrite a list made meanwhile.
+      await get().loadLists();
       const setup = needsSetup(status);
       set({
         paths,
@@ -61,7 +63,6 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
         view: setup ? 'setup' : 'queue',
         boot: 'ready',
       });
-      void get().loadLists();
       if (!setup) void get().restoreQueue();
       if (setup) void get().installMissing();
       else if (dueForCheck(settings.lastDepsCheck, Date.now())) void get().checkUpdates({ quiet: true });

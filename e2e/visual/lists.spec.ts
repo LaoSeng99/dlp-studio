@@ -129,3 +129,76 @@ test('lists · redownload shows its warning until unticked', async ({ page }) =>
   await expect(page.getByText('下一次同步不读 archive')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('lists · create one from the window; the folder follows the name until it is typed', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'lists');
+  await page.getByRole('button', { name: '新建列表' }).click();
+  const dialog = page.getByRole('dialog', { name: '新建列表' });
+  const name = dialog.getByLabel('名字');
+  const dir = dialog.getByLabel('保存到');
+  const go = dialog.getByRole('button', { name: '创建' });
+  await expect(name).toBeFocused();
+  await expect(go).toBeDisabled();
+  await name.fill('动画');
+  await expect(dir).toHaveValue('C:\\Users\\fake\\Videos\\动画');
+  await dialog.getByLabel('预设').selectOption('music-compat');
+  await expect(dir).toHaveValue('C:\\Users\\fake\\Music\\动画');
+  await dir.fill('here');
+  await expect(dialog.getByText('保存位置要写完整路径')).toBeVisible();
+  await expect(go).toBeDisabled();
+  await dir.fill('E:\\CC');
+  await name.fill('动画短片');
+  await expect(dir).toHaveValue('E:\\CC');
+  await dialog.getByLabel('频道', { exact: true }).fill('https://example.com/@cc\nnot a link');
+  await expect(dialog.getByText('1 个频道，创建后会先检查各有多少个视频')).toBeVisible();
+  await expect(dialog.getByText('忽略 1 行不是 http(s) 链接的内容')).toBeVisible();
+  await expect(dialog.getByText(`'https://example.com/@cc'`, { exact: true })).toHaveCount(1);
+  await name.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: '动画短片' })).toBeVisible();
+  await expect(card(page, '@cc')).toHaveAttribute('data-phase', 'checked', { timeout: 15_000 });
+
+  await page.getByRole('button', { name: '新建列表' }).click();
+  await name.fill('动画短片');
+  await expect(dialog.getByText('已经有叫「动画短片」的列表了')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('lists · the command sheet shows the args that run; it leaves with its list', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'lists');
+  await create(page, 'x', ['https://example.com/@cc']);
+  await expect(card(page, '@cc')).toHaveAttribute('data-phase', 'checked', { timeout: 15_000 });
+  await page.getByRole('button', { name: '命令' }).click();
+  const sheet = page.getByRole('region', { name: '命令' });
+  await expect(sheet.getByText('--flat-playlist')).toBeVisible();
+  await expect(sheet.locator('[class*="list"]').filter({ hasText: '--download-archive' })).toHaveCount(1);
+  await expect(sheet.getByText('绿色：列表专属')).toBeVisible();
+  await page.getByRole('checkbox', { name: /重新下载/ }).click();
+  await expect(sheet.getByText('--download-archive')).toHaveCount(0);
+  await page.evaluate(() => {
+    const a = (window as any).__dlp.store.app.getState();
+    return a.deleteList(a.currentListId);
+  });
+  await expect(sheet).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('queue · a syncing list shows above the cards and on the nav, and leads to its page', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'lists');
+  await create(page, 'other', []);
+  await create(page, 'x', ['https://example.com/@slow']);
+  await page.evaluate(() => {
+    const a = (window as any).__dlp.store.app.getState();
+    a.selectList(a.listOrder[0]);
+    a.setView('queue');
+  });
+  const bar = page.locator('[data-syncbar]');
+  await expect(bar.getByText(/列表 x 检查中 · slow/)).toBeVisible();
+  await expect(page.getByRole('img', { name: '列表同步中' })).toBeVisible();
+  await bar.getByRole('button', { name: '查看' }).click();
+  await expect(page.getByRole('heading', { name: 'x' })).toBeVisible();
+  await expect(page.getByRole('img', { name: '列表同步中' })).toHaveCount(0, { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});

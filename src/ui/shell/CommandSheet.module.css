@@ -5,6 +5,8 @@
   max-height: calc(100% - 110px); display: flex; flex-direction: column;
 }
 :global(.glass).sheet { background: var(--glass2) }
+/* Over the channel banners the dark glass is too bright to read on; the same colour as a modal. */
+:global([data-skin="dark"]) :global(.glass).solid { background: #24242bf2 }
 
 .h { font-size: 13.5px; font-weight: 650; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-shrink: 0 }
 .h > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -18,24 +20,15 @@
 .bh b { font-weight: 650 }
 .bh small { color: var(--ink3); font-size: 11.5px }
 .bh .copy { margin-left: auto }
+.blk .short { max-height: 132px }
+.blk .tall { max-height: 218px }
 .n {
   display: inline-flex; width: 17px; height: 17px; border-radius: 50%; background: var(--sel);
   font-size: 10.5px; align-items: center; justify-content: center; color: var(--ink2)
 }
 
-.code {
-  font-family: var(--font-mono); font-size: 11.5px; line-height: 1.9;
-  display: flex; flex-wrap: wrap; gap: 3px 5px; max-height: 160px; overflow: auto;
-  user-select: text;
-}
-.blk .code { max-height: 132px }
-.code span { padding: 0 6px; border-radius: 6px; background: var(--sel); word-break: break-all }
-.code .iso { color: var(--ink3); background: none; border: 1px dashed var(--line) }
-.code .scene { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent) }
-.code .url { background: color-mix(in srgb, var(--cmd-url) 18%, transparent); color: var(--cmd-url) }
-.code .chg { animation: flash 1s }
-
 .legend { display: flex; gap: 16px; margin-top: 10px; font-size: 11px; color: var(--ink3); flex-shrink: 0 }
+.legend .grn { color: var(--cmd-list) }
 .legend .acc { color: var(--accent) }
 .legend .pur { color: var(--cmd-url) }
 .legend .end { margin-left: auto }

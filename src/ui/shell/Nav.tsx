@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { isBusy } from '../../core/listSync';
 import { badgeCount } from '../../core/queue';
 import type { View } from '../../core/view';
 import { useActions, useApp } from '../../store/context';
@@ -16,12 +17,14 @@ interface Item {
   dot?: boolean;
   /** Shows how many tasks are still on their way. */
   count?: boolean;
+  /** Spins while any channel is being checked or synced. */
+  spin?: boolean;
   icon: ReactNode;
 }
 
 const TOP: Item[] = [
   { key: 'queue', label: '下载', target: 'queue', owns: true, count: true, icon: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" /> },
-  { key: 'lists', label: '列表', target: 'lists', owns: true, icon: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /> },
+  { key: 'lists', label: '列表', target: 'lists', owns: true, spin: true, icon: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /> },
   { key: 'history', label: '历史', target: 'history', owns: true, icon: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> },
   { key: 'presets', label: '预设', target: 'presets', owns: true, icon: <path d="M4 6h16M4 12h10M4 18h6" /> },
   {
@@ -42,6 +45,7 @@ export function Nav() {
   const view = useApp((st) => st.view);
   const updateAvailable = useApp((st) => st.updateState === 'available');
   const active = useApp((st) => badgeCount(st.tasks, st.order));
+  const syncing = useApp((st) => Object.values(st.runs).some(isBusy));
   const { setView } = useActions();
   const items = useRef(new Map<string, HTMLButtonElement>());
   const ind = useRef<HTMLDivElement>(null);
@@ -72,6 +76,7 @@ export function Nav() {
             {active}
           </span>
         )}
+        {it.spin && syncing && <i className={s.mini} role="img" aria-label="列表同步中" />}
         {it.dot && updateAvailable && <span className={s.dot} role="img" aria-label="有新版本" title="yt-dlp 有新版本" />}
       </button>
     );
