@@ -4,6 +4,7 @@ import { flatten } from '../core/args/build';
 import { type FormatChoice, recommend } from '../core/formats';
 import { createFakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
+import { NEW_LIST_OPEN_TOAST } from './slices/lists';
 import { PICKED_TOAST, STARTED_TOAST } from './slices/picker';
 import { CANCELLED_TOAST, playlistJobId, prefetchId } from './slices/queue';
 
@@ -116,6 +117,71 @@ describe('a link that names a playlist too (round3 F2)', () => {
     await vi.runAllTimersAsync();
     expect(s().playlists).toEqual({});
     expect(toasts).toEqual([CANCELLED_TOAST]);
+  });
+});
+
+describe('a link to a whole playlist', () => {
+  const PAGE = 'https://example.com/playlist?list=PLopen';
+  const BLANK = { name: '', presetId: '', dir: '', dirTouched: false, urls: '' };
+
+  it('opens the new list at once, then its name arrives; creating it shows the lists page', async () => {
+    const { s, run, toasts } = await setup({ pickFirst: false, queuePresetId: 'music-compat' });
+    s().setDraft(PAGE);
+    s().submitDraft();
+    expect(s()).toMatchObject({ order: [], draftUrl: '', newList: { draft: { presetId: 'music-compat', urls: PAGE }, replaces: null, naming: true } });
+    await vi.runAllTimersAsync();
+    expect(s().newList).toEqual({ draft: { name: 'Open Movie Projects', presetId: 'music-compat', urls: PAGE }, replaces: null, naming: false });
+    expect(run.mock.calls).toHaveLength(1);
+    expect(run.mock.calls[0][1]).toEqual(expect.arrayContaining(['-J', '--flat-playlist', '--playlist-items', '0', PAGE]));
+
+    expect(await s().createList({ ...BLANK, ...s().newList!.draft })).toBeNull();
+    expect(s()).toMatchObject({ view: 'lists', newList: null });
+    expect(toasts).toEqual(['已创建「Open Movie Projects」，正在检查 1 个频道']);
+  });
+
+  it('videos pasted along with it still become cards', async () => {
+    const { s } = await setup({ pickFirst: false });
+    expect(s().addFromText(`https://example.com/v/slow\n${PAGE}\nhttps://example.com/watch?v=slow&list=PLopen`)).toBe(3);
+    expect(s().order.map((id) => s().tasks[id].url)).toEqual(['https://example.com/v/slow', 'https://example.com/watch?v=slow&list=PLopen']);
+    expect(s().newList?.draft.urls).toBe(PAGE);
+  });
+
+  it('several go into one list, which the user names', async () => {
+    const { s, run } = await setup({ pickFirst: false });
+    s().addFromText(`${PAGE}\nhttps://example.com/playlist?list=PLb`);
+    await vi.runAllTimersAsync();
+    expect(s().newList).toMatchObject({ draft: { urls: `${PAGE}\nhttps://example.com/playlist?list=PLb` }, naming: false });
+    expect(s().newList?.draft.name).toBeUndefined();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('a name that cannot be read is left to the user', async () => {
+    const { s } = await setup({ pickFirst: false });
+    s().addFromText('https://example.com/playlist?list=gone');
+    await vi.runAllTimersAsync();
+    expect(s().newList).toMatchObject({ naming: false });
+    expect(s().newList?.draft.name).toBeUndefined();
+  });
+
+  it('while the window is open a second paste is refused, and the draft stays', async () => {
+    const { s, toasts } = await setup({ pickFirst: false });
+    s().openNewList();
+    s().setDraft(PAGE);
+    s().submitDraft();
+    expect(s()).toMatchObject({ draftUrl: PAGE, newList: { draft: {} } });
+    expect(toasts).toEqual([NEW_LIST_OPEN_TOAST]);
+  });
+
+  it.each([['running', 1], ['still queued', 0]])('closing while the lookup is %s: its answer does not reach the next window', async (_, ms) => {
+    const { s } = await setup({ pickFirst: false, prefetchLimit: 1 });
+    if (!ms) await s().addFromText('https://example.com/v/slow');
+    s().addFromText(PAGE);
+    await vi.advanceTimersByTimeAsync(ms);
+    s().closeNewList();
+    expect(s().newList).toBeNull();
+    s().openNewList();
+    await vi.runAllTimersAsync();
+    expect(s().newList).toEqual({ draft: {}, replaces: null });
   });
 });
 

@@ -10,6 +10,7 @@ import {
   type ChannelRun,
   countAgainstArchive,
   type FlatPlaylist,
+  freeName,
   isBusy,
   type ItemOutcome,
   type ListEntry,
@@ -34,7 +35,7 @@ import type { AppPaths } from '../../shared/paths';
 import { listHistoryRow, withRealSize } from '../effects';
 import { type AppState, errText, type Slice } from '../types';
 import { presetFor } from './presets';
-import { NO_URL_TOAST, TEMP_KEY_PLACEHOLDER } from './queue';
+import { NO_URL_TOAST, readPlaylist, TEMP_KEY_PLACEHOLDER } from './queue';
 
 export type { ListItemRow, ListRow };
 
@@ -42,12 +43,15 @@ export const CHANNEL_DUPLICATE_TOAST = '这个频道已经在列表里了';
 export const CHANNEL_ADDED_TOAST = '已添加，先检查一下有多少个视频';
 export const CHANNEL_STOPPED_TOAST = '已停止这个频道的同步';
 export const LIST_DELETED_TOAST = '列表已删除，文件都还在';
+export const NEW_LIST_OPEN_TOAST = '先创建或取消正在填的列表，再粘贴播放列表';
 
 /** What the new-list window starts with. */
 export interface NewListStart {
   draft: Partial<NewListDraft>;
   /** The queue card this playlist came from; the new list holds its video too, so creating it removes the card. */
   replaces: string | null;
+  /** The playlist's name is still being read; it arrives in `draft.name`. */
+  naming?: boolean;
 }
 
 export interface ListsSlice {
@@ -66,6 +70,9 @@ export interface ListsSlice {
   closeLists(): void;
   selectList(id: string): void;
   openNewList(from?: NewListStart): void;
+  /** Pasted links to whole playlists: opens the window with them filled in. A single one is also asked for its name.
+   * False when the window is already open. */
+  openPlaylists(urls: string[]): boolean;
   closeNewList(): void;
   /** Resolves with why it refused, or null once created; its channels are then checked. */
   createList(d: NewListDraft): Promise<string | null>;
@@ -342,6 +349,34 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
   const newItem = (listId: string, url: string, position: number): ListItemRow => ({
     id: crypto.randomUUID(), listId, url, position, name: null, avatar: null, banner: null, total: null, recorded: null, fresh: null, lastSyncedAt: null,
   });
+  let lookups = 0;
+  /** Prefetch pool id of the name lookup for the open window. */
+  let lookup: string | null = null;
+  const stopLookup = () => {
+    const id = lookup;
+    // Cleared first: cancelling a queued one settles it at once.
+    lookup = null;
+    if (id !== null) pools.prefetch.cancel(id);
+  };
+  const lookupName = (url: string, preset: Preset, paths: AppPaths) => {
+    const id = `new-list:${++lookups}`;
+    const stdout: string[] = [];
+    lookup = id;
+    pools.prefetch.enqueue({
+      id,
+      segments: buildArgs({ kind: 'playlist-info', url }, preset, argPaths(paths, listRoot(preset, get().settings))),
+      onEvent: (ev) => {
+        if (ev.type === 'line' && ev.stream === 'stdout') stdout.push(ev.text);
+      },
+      onSettled: (r) => {
+        const from = get().newList;
+        if (lookup !== id || !from) return;
+        lookup = null;
+        const info = r.kind === 'exit' && r.code === 0 ? readPlaylist(stdout.join('\n')) : null;
+        set({ newList: { ...from, naming: false, draft: { ...from.draft, ...(info ? { name: freeName(info.name, names()) } : {}) } } });
+      },
+    });
+  };
   const names = (except?: string) => Object.values(get().lists).filter((l) => l.id !== except).map((l) => l.name);
 
   return {
@@ -376,7 +411,22 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
 
     selectList: (id) => set({ currentListId: get().lists[id] ? id : get().currentListId }),
     openNewList: (from) => set({ newList: from ?? { draft: {}, replaces: null } }),
-    closeNewList: () => set({ newList: null }),
+    openPlaylists(urls) {
+      const { newList, paths, settings } = get();
+      if (newList || !paths) {
+        toast(NEW_LIST_OPEN_TOAST);
+        return false;
+      }
+      const preset = presetFor(get(), settings.queuePresetId);
+      const naming = urls.length === 1;
+      set({ newList: { draft: { presetId: preset.id, urls: urls.join('\n') }, replaces: null, naming } });
+      if (naming) lookupName(urls[0], preset, paths);
+      return true;
+    },
+    closeNewList() {
+      stopLookup();
+      set({ newList: null });
+    },
 
     async createList(d) {
       const v = validateNewList(d, names(), listRoot(presetFor(get(), d.presetId), get().settings));
@@ -392,6 +442,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
       }
       const ids = items.map((i) => i.id);
       const replaces = get().newList?.replaces ?? null;
+      stopLookup();
       set({
         lists: { ...get().lists, [l.id]: l },
         listOrder: [...get().listOrder, l.id],
@@ -400,10 +451,8 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
         channelIds: { ...get().channelIds, [l.id]: ids },
         newList: null,
       });
-      if (replaces !== null) {
-        get().discard(replaces);
-        get().setView('lists');
-      }
+      if (replaces !== null) get().discard(replaces);
+      get().setView('lists');
       toast(ids.length > 0 ? `已创建「${l.name}」，正在检查 ${ids.length} 个频道` : `已创建「${l.name}」，可以开始添加频道了`);
       begin(ids, 'check');
       return null;

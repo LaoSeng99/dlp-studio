@@ -39,3 +39,11 @@ yt-dlp 2026.12.12，2026-12-25。「触发」是在本机真的跑出来的，�
 | 合辑（`RD…`）、稍后观看（`WL`）、不存在的 id | `_type: video` | 约 5 秒 |
 
 `webpage_url` 是播放列表自己的链接（`https://www.youtube.com/playlist?list=…`），新建列表时用它，不用原来带 `v=` 的那个。
+
+`--no-playlist --flat-playlist --playlist-items 1:3 --print id` 加在别的写法上：
+
+| 链接 | 结果 |
+| --- | --- |
+| `/playlist?list=…`、`/watch?list=…`（没有 `v=`）、`music.youtube.com/playlist?list=…` | 列出整个列表，`--no-playlist` 无效 |
+| `/playlist?v=…&list=…` | 只有这一个视频 |
+| 频道页（`/@name/videos`） | 列出整个频道，`--no-playlist` 无效 |

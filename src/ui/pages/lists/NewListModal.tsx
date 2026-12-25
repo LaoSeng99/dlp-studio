@@ -18,6 +18,14 @@ const BLANK: NewListDraft = { name: '', presetId: 'video-best', dir: '', dirTouc
 export function NewListModal() {
   const from = useApp((a) => a.newList);
   const [d, setD] = useState<NewListDraft>({ ...BLANK, ...from?.draft });
+  // The name of a pasted playlist arrives after the window opened; what the user typed meanwhile wins.
+  const given = from?.draft.name;
+  const [seen, setSeen] = useState(given);
+  if (given !== seen) {
+    setSeen(given);
+    if (given && d.name === '') setD({ ...d, name: given });
+  }
+  const over = useApp((a) => a.picker !== null);
   const [failed, setFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const names = useApp(useShallow((a) => a.listOrder.map((id) => a.lists[id].name)));
@@ -48,7 +56,7 @@ export function NewListModal() {
   return (
     <Modal
       title="新建列表"
-      level={from?.replaces ? 1 : 0}
+      level={over ? 1 : 0}
       sub="一个列表记录一组频道，同步时只下载还没下过的视频"
       width={560}
       onClose={closeNewList}
@@ -74,7 +82,7 @@ export function NewListModal() {
             className={f.fi}
             autoFocus
             autoComplete="off"
-            placeholder="例如：动画短片"
+            placeholder={from?.naming ? '正在读取播放列表的名字…' : '例如：动画短片'}
             value={d.name}
             onChange={(e) => patch({ name: e.target.value })}
             onKeyDown={(e) => {

@@ -108,7 +108,44 @@ test('picker · the whole playlist becomes a new list; backing out returns to th
   expect(errors).toEqual([]);
 });
 
-test('picker · arrow keys move the choice, Escape leaves the task waiting', async ({ page }) => {
+test('a pasted playlist link opens the new list; its name fills in unless one was typed', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  const link = 'https://example.com/playlist?list=PLopen';
+  const list = page.getByRole('dialog', { name: '新建列表' });
+  await paste(page, link);
+  await expect(list.getByLabel('频道')).toHaveValue(link);
+  await expect(list.getByLabel('名字')).toHaveValue('Open Movie Projects');
+  await expect(list.getByLabel('保存到')).toHaveValue(/\\Open Movie Projects$/);
+  await expect(page.locator('article')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+
+  await paste(page, link);
+  await expect(list.getByPlaceholder('正在读取播放列表的名字…')).toBeVisible();
+  await list.getByLabel('名字').fill('我的动画');
+  await expect(list.getByPlaceholder('例如：动画短片')).toBeVisible();
+  await expect(list.getByLabel('名字')).toHaveValue('我的动画');
+  await list.getByRole('button', { name: '创建' }).click();
+  await expect(page.getByRole('heading', { name: '我的动画' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('picker · a playlist link pasted over the picker lies on top, and Escape returns to it', async ({ page }) => {
+  await openApp(page, 'dark');
+  await pickFirst(page);
+  await paste(page, 'https://example.com/v/ok');
+  await page.getByRole('button', { name: '选择规格' }).click();
+  const picker = page.getByRole('dialog', { name: /^选择规格/ });
+  await expect(picker).toBeVisible();
+  await page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText('https://example.com/playlist?list=PLopen'));
+  const list = page.getByRole('dialog', { name: '新建列表' });
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(picker).toBeVisible();
+});
+
+test('picker · arrow keys move the choice, Escape leaves the task waiting',async ({ page }) => {
   await openApp(page, 'dark');
   await pickFirst(page);
   await paste(page, 'https://example.com/v/ok');

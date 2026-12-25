@@ -59,8 +59,8 @@ export function QueuePage() {
       </Enter>
       <SyncBar />
       {showGrid ? <QueueGrid onDrained={() => setShowGrid(false)} /> : <EmptyQueue />}
-      {/* One window at a time. An open picker stays, so a paste cannot drop a half-made pick; then seen-before, then names. */}
-      {picking ? <FormatPicker /> : hasSeen ? <SeenModal /> : <NameModal />}
+      {/* One window at a time. An open picker stays, so a paste cannot drop a half-made pick; then a new list, then seen-before, then names. */}
+      {picking ? <FormatPicker /> : creating ? null : hasSeen ? <SeenModal /> : <NameModal />}
       {creating && <NewListModal />}
       <ReplaceUrlModal />
     </>

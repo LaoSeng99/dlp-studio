@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTask, reduceTask, type TaskStatus } from './task';
-import { extractUrls, findDuplicate, hostOf, isDirectUrl, normalizeUrl, playlistIdOf, sanitizeName, urlHash8, urlKey } from './urls';
+import { extractUrls, findDuplicate, hostOf, isDirectUrl, isPlaylistPage, normalizeUrl, playlistIdOf, sanitizeName, urlHash8, urlKey } from './urls';
 
 const PLAN = { nodes: ['start', 'av', 'done'] as const, ppLabel: '' };
 
@@ -19,9 +19,28 @@ describe('playlistIdOf', () => {
     ['https://example.com/watch?v=a&list=', null],
     ['https://example.com/watch?v=a', null],
     ['https://example.com/playlist?list=PLopen', null],
+    ['https://example.com/watch?list=PLopen', null],
+    ['https://example.com/playlist?v=a&list=PLopen', 'PLopen'],
     ['nope', null],
   ])('%s', (url, id) => {
     expect(playlistIdOf(url)).toBe(id);
+  });
+});
+
+describe('isPlaylistPage', () => {
+  it.each([
+    ['https://example.com/playlist?list=PLopen', true],
+    ['https://example.com/playlist/?list=PLopen&si=x', true],
+    ['https://example.com/watch?list=PLopen', true],
+    ['https://example.com/watch?v=&list=PLopen', true],
+    ['https://example.com/watch?v=a&list=PLopen', false],
+    ['https://example.com/playlist?v=a&list=PLopen', false],
+    ['https://example.com/playlist?list=WL', false],
+    ['https://example.com/playlist', false],
+    ['https://example.com/search?list=PLopen', false],
+    ['nope', false],
+  ])('%s', (url, page) => {
+    expect(isPlaylistPage(url)).toBe(page);
   });
 });
 

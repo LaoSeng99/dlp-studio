@@ -46,16 +46,25 @@ export function urlKey(u: string): string | null {
 /** Mixes and the signed-in user's own lists answer as a single video, after 5 s (stage7-errors.md). */
 const NO_LOOKUP = /^(RD|WL|LL)/;
 
-/** The playlist a video link also names (`watch?v=…&list=…`). Null for a playlist's own page: it names no video to choose instead. */
-export function playlistIdOf(u: string): string | null {
+function listOf(u: string): { id: string; page: boolean } | null {
   try {
     const x = new URL(u.trim());
     const id = x.searchParams.get('list');
-    return id && !NO_LOOKUP.test(id) && !/\/playlist\/?$/.test(x.pathname) ? id : null;
+    if (!id || NO_LOOKUP.test(id)) return null;
+    return { id, page: !x.searchParams.get('v') && /\/(playlist|watch)\/?$/.test(x.pathname) };
   } catch {
     return null;
   }
 }
+
+/** The playlist a video link also names (`watch?v=…&list=…`). Null for a playlist's own page: it names no video to choose instead. */
+export function playlistIdOf(u: string): string | null {
+  const l = listOf(u);
+  return l && !l.page ? l.id : null;
+}
+
+/** A link to a playlist and no video. `--no-playlist` does nothing for it, so as a card it would download every video (stage7-errors.md). */
+export const isPlaylistPage = (u: string): boolean => !!listOf(u)?.page;
 
 /** FNV-1a over host and path, query left out, so a re-signed link of the same file keeps its name. */
 const fnv8 = (s: string): string => {

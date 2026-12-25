@@ -1608,7 +1608,8 @@ async function exit(page) {
   }
 }
 
-/** Stage 7: a real link with `list=` (default: Gregor Strnisa, CC BY 4.0) becomes a list from the picker, and one video of it syncs. */
+/** Stage 7: a real link with `list=` (default: Gregor Strnisa, CC BY 4.0) becomes a list from the picker, and one video of it syncs.
+ * Before that, the playlist's own link opens the new list by itself. */
 async function playlist(page) {
   const url = process.argv[3] || 'https://www.youtube.com/watch?v=n0ZqSQFZKnE&list=PLsPW4a25SvddUdEi4VGi_o78ZsOCnRG77';
   const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
@@ -1629,6 +1630,19 @@ async function playlist(page) {
   };
   try {
     await st((s) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ queuePresetId: 'music-compat', pickFirst: true }); });
+    const own = page.getByRole('dialog', { name: '新建列表' });
+    const pageLink = `https://www.youtube.com/playlist?list=${new URL(url).searchParams.get('list')}`;
+    const p0 = Date.now();
+    await page.getByLabel('链接').fill(pageLink);
+    await page.getByLabel('链接').press('Enter');
+    await own.waitFor();
+    const opened = Date.now() - p0;
+    await page.waitForFunction(() => !!document.querySelector('#nl-name')?.value, null, { timeout: 60000 });
+    report.page = { opened, named: Date.now() - p0, name: await own.getByLabel('名字').inputValue(), urls: await own.getByLabel('频道', { exact: true }).inputValue(), cards: await st((s) => s.order.length) };
+    await shot(page, 'playlist-page-link');
+    await page.keyboard.press('Escape');
+    await own.waitFor({ state: 'detached' });
+
     const t0 = Date.now();
     await st((s, u) => s.addFromText(u), url);
     const picker = page.getByRole('dialog', { name: /^选择规格/ });
