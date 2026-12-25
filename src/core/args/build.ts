@@ -1,3 +1,4 @@
+import { choiceToSceneArgs } from '../formats';
 import { headerArgs } from '../headers';
 import { LIST_TEMPLATE, SCENES } from './presets';
 import type { Job, Paths, Preset, PresetOptions, Segment } from './types';
@@ -49,15 +50,6 @@ function trim(template: string, on: boolean) {
   return on ? template.replace(/%\(title\)s/g, '%(title).200s') : template;
 }
 
-function sceneArgs(preset: Preset, formatOverride?: string): string[] {
-  const args = [...SCENES[preset.base].args];
-  if (formatOverride === undefined) return args;
-  const i = args.indexOf('-f');
-  if (i >= 0) args[i + 1] = formatOverride;
-  else args.unshift('-f', formatOverride);
-  return args;
-}
-
 /** `-<hash>` goes before the extension, so a custom preset template keeps its folders and fields. */
 function outputTemplate(o: PresetOptions, output: { name: string } | { hash: string } | undefined): string {
   if (output && 'name' in output) {
@@ -107,7 +99,7 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
   }
 
   const o = preset.opts;
-  const scene = sceneArgs(preset, job.kind === 'single' ? job.formatOverride : undefined);
+  const scene = job.kind === 'single' && job.choice ? choiceToSceneArgs(job.choice) : [...SCENES[preset.base].args];
   const mode =
     job.kind === 'single'
       ? [

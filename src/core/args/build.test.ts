@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { FormatChoice } from '../formats';
 import { buildArgs, flatten, IO_ARGS, isolationArgs, tempDirOf } from './build';
 import { BUILTIN_PRESETS, defaultOptions } from './presets';
 import type { Job, Paths, Preset, PresetOptions, SceneId } from './types';
@@ -82,15 +83,16 @@ describe('single download', () => {
     expect(seg(single, p, 'opts')).toEqual([]);
   });
 
-  it('formatOverride replaces -f without duplicating it', () => {
-    const args = flatten(buildArgs({ ...single, formatOverride: '303+251' }, preset(), paths));
-    expect(args.filter((a) => a === '-f')).toHaveLength(1);
-    expect(args[args.indexOf('-f') + 1]).toBe('303+251');
-  });
-
-  it('formatOverride adds -f when the scene has none', () => {
-    expect(seg({ ...single, formatOverride: '22' }, preset('video-recode'), 'scene'))
-      .toEqual(['-f', '22', '--recode-video', 'mp4']);
+  it.each<[SceneId, Partial<FormatChoice>, string[]]>([
+    ['music-compat', { video: null }, ['-f', '251', '-x']],
+    ['video-compat', { container: 'mkv' }, ['-f', '303+251', '--merge-output-format', 'mkv']],
+    ['video-recode', { container: 'webm' }, ['-f', '303+251', '--merge-output-format', 'webm']],
+    ['video-best', { video: '1500', audio: null }, ['-f', '1500']],
+  ])('a choice replaces the whole scene of %s and keeps opts', (base, o, scene) => {
+    const choice: FormatChoice = { video: '303', audio: '251', container: 'mp4', audioOut: 'keep', rec: -1, label: 'x', ...o };
+    const p = preset(base, { embedMetadata: true });
+    expect(seg({ ...single, choice }, p, 'scene')).toEqual(scene);
+    expect(seg({ ...single, choice }, p, 'opts')).toEqual(['--embed-metadata']);
   });
 
   it('uses the preset template, trimmed when asked', () => {

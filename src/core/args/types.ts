@@ -1,3 +1,5 @@
+import type { FormatChoice } from '../formats';
+
 export interface Paths {
   bin: string;
   cache: string;
@@ -41,7 +43,8 @@ export type Job =
   | {
       kind: 'single';
       url: string;
-      formatOverride?: string;
+      /** The user's own pick; replaces the preset's whole scene segment. */
+      choice?: FormatChoice;
       /** A name the user typed (already sanitized), or the hash8 that keeps direct links apart. */
       output?: { name: string } | { hash: string };
       /** Skip missing fragments instead of aborting: the last resort after auto-resume gave up. */
