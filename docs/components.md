@@ -80,10 +80,10 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 ### 2.2 下载队列（v-queue）
 
 - **QueueTop** `.top .bar.glass`：UrlInput `#url`、两组 Pills（种类、规格）、GoButton `.go`
-- **SubBar** `.subbar`：预设说明 `#pdesc`、Toggle「粘贴后先选规格」（阶段 4 接线）、CmdPill `#cmdbtn`
+- **SubBar** `.subbar`：预设说明 `#pdesc`、Toggle「粘贴后先选规格」、CmdPill `#cmdbtn`
 - **SyncBar** `.syncbar`：订阅 `aggregateList` 的结果，`fade`
 - **QueueGrid** `.scroll .sec .grid`：两个数组各用一个 `useShallow` selector（`core/queue.ts` 的 `queueSections`）。不能一个 selector 返回 `{active, finished}`，因为 `useShallow` 只比一层，两个新数组每次都不相等，React 会无限重渲染
-- 阶段 3 里还没接线、先做成 disabled 的控件：「粘贴后先选规格」开关（阶段 4）。「下载」按钮在输入框为空时 disabled
+- 「下载」按钮在输入框为空时 disabled
 - 「命令」按钮显示 `previewSegments`：和 `addFromText` 共用 `jobCtxFor`，输入框里没有链接时 url 段是 `<url>`。卡片底部的 `</>`（round7 C1）显示 `Task.segments` 加 `Task.toolRuns`。排队中的任务也有 segments：池里参数的每次变化都经过 `plan()`，发 `planned` 事件
 - 显示和复制（`core/args/display.ts`）：显示时数据目录缩成 `…\dlp-studio`，链接的查询值和 `--add-headers` 的值缩成 `…`，悬停看全文。复制的是能直接粘进 PowerShell 的 `& '<exe 绝对路径>' …`，exe 路径照抄 `deps.rs` 的目录布局，两边一起改
 - 空状态 `.qempty` 照 hybrid.html 的 E1 做。`?scenario=queue` 由 `src/dev/seed.ts` 摆出 mock 的队列，只在 fake 模式加载
@@ -135,7 +135,12 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 
 ### 2.8 规格弹层（阶段 4）
 
-FormatPicker `.modal .mtabs .mbody .mfoot`。草稿是本地 state，打开、应用、关闭走 `picker.*` actions。子组件：RecGrid `.recs`、StreamColumns `.cols .fr`、OptRowSeg `.seg2`（WebM 不可选时 disabled）、Explain、Warn `.mwarn`、Footer `.sum`。
+`FormatPicker.tsx`。草稿是本地 state，打开、应用、关闭走 picker 切片。底部显示的参数直接调 `choiceToSceneArgs`，和实际执行的同源。
+
+- 同一时间只显示一个弹层，顺序是规格、下载过、命名。选到一半粘贴新链接不会丢草稿。
+- 任务卡在等规格时显示「选择规格」，排队且有 `streams` 时显示「规格」。有 `choice` 时左上角标签显示它的名字。
+- 真实视频有 20 多条视频流，两个列表各自滚动，封装和「不要视频」一直看得见。
+- 每行铺一个透明的真 radio，点击和键盘都由它处理。
 
 ### 2.9 共享组件
 
@@ -196,7 +201,8 @@ interface QueueSlice { tasks: Record<string, Task>; order: string[]; draftUrl: s
   retryTask(id: string): void;   // 不叫 retry：所有切片合在一个平铺的 state 里，deps 已经有 retry(dep)
   clearFinished(): void; openFile(id: string): void; revealFile(id: string): void }
 
-interface PickerSlice { picker: { taskId: string }|null; open(id: string): void; apply(c: FormatChoice): void; close(): void }
+interface PickerSlice { picker: { taskId: string }|null; openPicker(id: string): void; applyPicker(c: FormatChoice): void; closePicker(): void }
+// 改参数在 queue 切片的 chooseFormat(id, choice)，因为 JobCtx 和 plan() 在它的闭包里
 
 interface ListsSlice { lists: Record<string, List>; listOrder: string[]; currentListId: string|null;
   channels: Record<string, Channel>; runs: Record<string, ChannelRun>;
@@ -240,7 +246,7 @@ interface ProgressSnap { percent: number|null; downloaded: number|null; total: n
 3. `createTask` + `planStages(sceneArgs)`，写进 `tasks` 和 `order`。
 4. 开了预取，或者开了「先选规格」时，往预取池 enqueue `${id}:prefetch`。exit 时用 `meta.fromJson` 解析 stdout，dispatch `meta`，解析失败 dispatch `meta-failed`。
    - 「先选规格」的任务强制预取，即使预取开关是关的。预取不带预设的 `-f`（`anyFormat`），所以丢掉 `-J` 给的大小，也不 dispatch `formats`，因为它们描述的是 yt-dlp 的默认选择，不是这次下载。
-   - 预取失败时，「先选规格」的任务 dispatch `use-preset`（awaiting-format 变 queued，choice 仍是 null），然后 `release`，并 toast「没能读取可选规格，已按预设「…」下载」（§7.2）。
+   - 预取失败时，「先选规格」的任务 dispatch `use-preset`（awaiting-format 变 queued，choice 仍是 null），然后 `release`，并 toast「没能读取可选规格，已按预设「…」下载」（§7.2）。直播、只有一个格式、音乐预设但没有独立音频流时也一样，提示「这个链接没有可选的规格」。预取可能在命名或「下载过」窗口开着时就失败，所以 `admit` 进入 awaiting-format 时也检查一次。
    - 直链（`isDirectUrl`，按 URL 扩展名判断）进入 `awaiting-name`，下载 held 入池，`-o` 先带 `urlHash8`。命名窗口照 round5 K1 一次问一个（`naming` 队列），关掉等于默认名「标题-hash8」。命名后按 `JobCtx` 重算参数，`pool.update` 再 `release`。Pool 的 `onStart` 收到的是实际 spawn 的参数，所以 `start` 事件记下的和 update 之后的一致
 5. 往下载池 enqueue `${id}`。`awaiting-format` 的任务用 `enqueue(task, { held: true })` 入队。不能 enqueue 之后再 `hold`，因为 enqueue 里会同步 pump，有空位时任务已经启动了。
    - `onStart`：dispatch `start`，带上这次的 segments。
@@ -378,7 +384,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 要测的边界：
 - 结果判定：cancelled 之后再来 settled 就忽略。`removed` 判为 cancelled。exit 0 加 `cancelled:true` 判为 cancelled。exit 非 0 判为 failed，error 来自 `humanizeError`。`error`（spawn 失败）判为 failed。文件已经存在时 yt-dlp 不下载，但照样输出 DLPFILE，另有一行 `already-downloaded`，判为 done（`docs/spikes/stage3-io.md` #3、#4）。
 - 元数据按字段「谁先到用谁」，后到的不覆盖。任务结束后才到的元数据也写入。
-- `choose` 只在 queued 或 awaiting-format 下生效，会把 awaiting-format 变成 queued。`use-preset` 只在 awaiting-format 下生效，不设 choice。
+- `choose` 只在 queued 或 awaiting-format 下生效，会把 awaiting-format 变成 queued。它同时换掉 `kind`、`requested` 和估算体积，否则卡片还显示预设选中的格式。`use-preset` 只在 awaiting-format 下生效，不设 choice。
 - 阶段只往前走。
 
 `core/outcome.ts` 的 `humanizeError(lines)`：把要求登录、视频不可用、网络错误、地区限制、片段下载不到映射成中文。单独一行的 `ERROR: ` 要和下一行拼起来（`docs/spikes/retry-fragments.md` #3）。匹配不上就显示最后一行 `ERROR:`。
@@ -399,7 +405,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 缺片段先问、下载过先问（round6 G1、D1，`docs/spikes/archive-and-gaps.md`）：
 - 参数：`--fragment-retries` 移到 mode 段，单个下载不论中止还是跳过都是 3 次，列表同步 10 次（列表不留片段，没法补）。跳过模式加 `--keep-fragments`（直播不加）。
 - `awaiting-gap`：跳过过片段的非直播任务，verify 判出 incomplete 或 broken 时不结束，`verified` 带 `{ ok: 'gap', reason, broken }`，Task 记 `gap` 和 `gapRound`，不写历史。`queue.fillGaps` 调 `files.discardGapOutput` 后用同一份参数 `requeueWith`，`gapRound + 1`。`queue.acceptGaps` 发 `gap-accepted`：不是 broken 就 done 并带 `incomplete`，是 broken 就 failed。任务进入 done（或从 awaiting-gap 进入 failed）时，store 调 `files.removeTemp` 删掉整个 temp 目录，片段也在里面。卡片的片段条来自 `parse.ts` 的 `fragment-total`（`[hlsnative] Total fragments: N`），只有一路分片流时才画。
-- `awaiting-dup`：粘贴后的任务一律先 held 入池，`history.findDone({ urlKey })` 查完才放行（直链这时才进命名队列）。查到就发 `seen`，Task 记 `seen: { past, then }`，排进 `seenQueue`，由 `SeenModal` 一次问一个，它排在命名窗口前面。预取拿到非 Generic 的 extractor 和 id 时再查一次，这时任务必须还没开始（queued 的先 `pool.hold`）。`skipSeen` 走 cancel 但不弹「已取消」提示。`downloadAgain` 给 job 加 `forceOverwrites`，发 `seen-again` 回到 `then`。查库失败只弹提示，不拦下载。
+- `awaiting-dup`：粘贴后的任务一律先 held 入池，`history.findDone({ urlKey })` 查完才放行（直链这时才进命名队列）。查到就发 `seen`，Task 记 `seen: { past, then }`，排进 `seenQueue`，由 `SeenModal` 一次问一个，它排在命名窗口前面。预取拿到非 Generic 的 extractor 和 id 时再查一次，这时任务必须还没开始（queued 的先 `pool.hold`）。`skipSeen` 走 cancel 但不弹「已取消」提示。`downloadAgain` 给 job 加 `forceOverwrites`，发 `seen-again` 回到 `then`。查库失败只弹提示，不拦下载。job 已有 `forceOverwrites` 时不再问，否则选了重新下载的任务会在预取回来后被问第二次。
 - `urlKey(u)` 是 `host + pathname`，保留非默认端口，不含查询参数和 `#`。
 
 ### 5.2 `core/stage.ts`
@@ -453,24 +459,15 @@ export function validateNewList(d: { name; presetBase; dir; dirTouched; urls: st
 
 ### 5.5 `core/formats.ts`（design §5.2）
 
-```ts
-export interface VideoStream { id; height; codec: 'avc1'|'vp9'|'av01'|'other'; label; sizeBytes: number|null; tags: Tag[] }
-export interface AudioStream { id; codec: 'opus'|'aac'|'other'; kbps; sizeBytes: number|null; tags: Tag[] }
-export type Container = 'mp4'|'mkv'|'webm'; export type AudioOut = 'keep'|'m4a'|'mp3'|'flac'|'opus';
-export interface FormatChoice { video: string|null; audio: string; container: Container; audioOut: AudioOut; rec: number; label: string }
-export function streamsFromFormats(formats: unknown[], durationSec?: number): { video: VideoStream[]; audio: AudioStream[] };
-export function recommend(s): [FormatChoice|null, FormatChoice|null, FormatChoice|null, FormatChoice|null];
-export function containerAllowed(v: VideoStream|null, a: AudioStream): Record<Container, boolean>;
-export function coerceContainer(c: FormatChoice, v, a): Container;
-export function comboWarning(c: FormatChoice, v, a): string|null;
-export function estimateSize(c, v, a): number|null;
-export function choiceToSceneArgs(c: FormatChoice): string[];   // 等价于 mock 的 pickArgs
-export function defaultRec(presetBase: SceneId): number;
-```
+类型和签名看源码。规则的依据在 `docs/spikes/stage4-formats.md`。
 
-`args/build.ts` 的 `Job.single.formatOverride?: string` 换成 `choice?: FormatChoice`，有 choice 时 scene 段整段替换。build.test 补两条：music-compat 选 keep 后没有 `--audio-format`。video-compat 选 mkv 后合并格式是 mkv。
-
-要测的边界：过滤 storyboard（vcodec 和 acodec 都是 none）。只有音视频合一格式时 `recommend` 返回 null。`filesize` 为 null 时依次用 `filesize_approx`、`tbr × 时长`。选「不要视频」时忽略封装。
+- `streamsFromFormats`：`-J` 的 `formats` 从差到好，倒过来就是显示顺序。丢掉 storyboard、`has_drm`、DRC 音轨，重复的只留最好的一条。只有完全没有纯视频流时才列合一格式（`muxed`）。
+- 分辨率按 `max(短边, 长边×9/16)` 归到标准档位，宽银幕和竖屏都显示网站标的那一档。
+- `recommend`：凑不出来的位置是 null。「体积最小」取 480p 以上、低于最高档的最低一档，没有就取次高档。
+- `choiceToSceneArgs`：`-f v+a --merge-output-format …`、`-f a -x [--audio-format …]`，合一格式只有 `-f <id>`。有损转码加 `--audio-quality 0`。
+- `Job.single.choice` 存在时整段替换 scene，`opts` 段保留。
+- `Task.streams` 只存挑过的流（真实 4K 视频约 4 KB，`-J` 原文约 700 KB），跟着任务落库，重启后不用重新预取。
+- 选的格式下载时已不存在就失败，不换成别的。
 
 ### 5.6 `core/presetOptions.ts`
 
@@ -529,13 +526,9 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 9. 关窗：（2026-12-14 改）不再写 `interrupted`。拦截系统关窗（Alt+F4、任务栏）也走 `prepareClose`，然后 cancelAll、destroy。标题栏的关闭按钮已经这样做了。确认框放到阶段 7。V、T。（已完成。T：`node scripts/drive-real.cjs sysclose`）
 10. 端到端 T，只用 CC 素材：两种预设各下一次。下载中取消，用 `Get-Process ffmpeg` 确认没有残留。下到一半关掉 App，重启后确认自动续传。（已完成：`node scripts/drive-real.cjs cc`。取消放在合并阶段，ffmpeg 真的在跑。）
 
-### 阶段 4：规格选择
+### 阶段 4：规格选择（已完成）
 
-1. core `formats.ts`。V。
-2. args 用 `choice` 替换 `formatOverride`。V。
-3. Pool 加 `update(id, segments)`。picker 切片：`open` 时 hold，hold 失败就提示，不打开弹层。`apply` 时 update 再 release，`close` 时 release。V。
-4. FormatPicker、Modal、「先选规格」开关、卡片的等待状态。F：对照 `picker-rec.png`、`picker-diy.png`、`pick-first.png`。
-5. 端到端 T：AV1 + Opus 装 MKV，只要音频并保留原始编码，用 `ffprobe` 检查输出。
+真实端到端用 `node scripts/drive-real.cjs format`，结果在 `docs/spikes/stage4-formats.md` 末尾。带 `list=` 的链接问单个还是整个列表，留在阶段 7。
 
 ### 阶段 5：列表
 
@@ -611,4 +604,6 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 - round3 挑定：A3、B1、C1、D1、E1、F2、G2、H1、I2、J1。直播录制留在 v1，直播不占下载名额。
 - 「流式视频」指点播的 HLS / DASH（有 `#EXT-X-ENDLIST`，长度有限），按普通视频处理，有百分比。yt-dlp 对点播 m3u8 也会打印 `Live HLS streams are not supported by the native downloader` 这条 WARNING，App 过滤掉，不显示给用户，免得用户照它的建议加 `--hls-use-mpegts`。
 - 删除历史：默认只删记录，另有「同时删文件（回收站）」和「同时从 archive 移除」两个选项（design §7 那一行改为已定）。
+- 只有合一格式的链接（2026-12-25）：合一格式列进视频流，标「自带音轨」。
+- 视频预设的任务选「只要音频」（2026-12-25）：存到音乐目录，反过来存到视频目录。
 - 伪装分片（`docs/spikes/disguised-hls.md`）：不另写下载引擎，按 yt-dlp 原生下载器、FixupM3u8 和下载后检查修复来做。不做 `--probe` 诊断模式。

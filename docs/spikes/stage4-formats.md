@@ -39,6 +39,18 @@ yt-dlp 2026.12.12（onedir），App 的隔离参数。素材是两个 CC-BY 视�
 
 转码后的体积和源没有固定比例，所以用「上面的码率 × 时长」估算。
 
+## 真实 App（`drive-real.cjs format`）
+
+| 场景 | 结果 |
+| --- | --- |
+| 手选 144p AV1 + Opus | `-f 394+249 --merge-output-format mkv`，ffprobe 是 av1 + opus，matroska |
+| 只要音频，保留原始编码 | `-f 249 -x`，`.opus` 存进音乐目录 |
+| 只要音频，5.1 AAC 转 Opus | 成功，10 分钟的音频转码约 18 秒 |
+| 排队中的任务改成 360p（本地两档 m3u8） | 实际参数和改完时卡片显示的完全一致，输出 360p |
+| 等规格时关掉 App，重启再选 | 弹层照常打开，下载成功 |
+
+Big Buck Bunny 最好的 AAC 是 `258`，5.1 声道、388 kbps。「车机兼容」的推荐和 `video-compat`、`music-compat` 预设都会选到它。界面不显示声道数。
+
 ## 没验证
 
 - HDR 和多语言音轨：两个素材都没有。HDR 按 `dynamic_range` 不是 `SDR` 判断。多语言只留和最佳音轨同语言的，依据是 yt-dlp 默认排序先比 `lang`。

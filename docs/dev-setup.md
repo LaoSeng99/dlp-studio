@@ -69,10 +69,12 @@ node scripts/drive-real.cjs paste       # ffmpeg 生成测试片、本地限速�
 node scripts/drive-real.cjs persist [split,cancel]   # 隐藏 temp 目录、下到一半 reload 后续传、打开和位置、取消后删掉 temp，结果写 out/real/persist-report.json
 node scripts/drive-real.cjs sysclose    # 下载中发系统关窗（同 Alt+F4），查工具进程残留，自己重启 tauri dev 看续传，再试标题栏关闭。结果写 out/real/sysclose-report.json，结束后 App 留在后台
 node scripts/drive-real.cjs cc [A,B,C] [url]   # 真实平台的 CC 视频：A 合并时取消，B 车机兼容下完，C 最高画质下到 40% 系统关窗再续传。结果写 out/real/cc-report.json。历史里有完成记录会弹「下载过」，脚本选重新下载，这时 C 测不到续传
+node scripts/drive-real.cjs format [A,B,C,D]   # 规格选择：A AV1+Opus 装 MKV，B 只要音频，C 改排队中的任务，D 等规格时关掉再重启。结果写 out/real/format-report.json，D 之后 App 留在后台
 node scripts/drive-real.cjs shot <名字>  # 截一张图
 ```
 
 - 截图存在 `e2e\visual\out\real\`。
+- 9222 端口被别的浏览器占用时，换一个端口启动 App，再设 `$env:CDP_PORT` 为同一个值跑脚本。
 - `setup` 要先关掉 App，把 `%LOCALAPPDATA%\dlp-studio\bin` 改名，App 才会进引导页。
 - `update` 要先关掉 App，把 `bin\versions.json` 里 yt-dlp 的 `digest` 改成别的值，App 才会认为有新版本。App 只在启动时读这个文件。
 - `pick` 调用 `scripts/pick-folder.ps1`。这个对话框在 UIA 里挂在 Tauri 窗口下面，里面的控件只能用 Win32 消息操作。

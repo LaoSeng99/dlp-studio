@@ -6,6 +6,8 @@ const os = require('os');
 const path = require('path');
 
 const OUT = path.join(__dirname, '..', 'e2e', 'visual', 'out', 'real');
+/** Another tool's browser may already hold 9222. */
+const CDP_PORT = process.env.CDP_PORT || '9222';
 const t0 = Date.now();
 const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(6), ...a);
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
@@ -14,7 +16,7 @@ const appState = (page, fn) => page.evaluate(`(${fn})(window.__dlp.store.app.get
 async function connect() {
   for (let i = 0; i < 300; i++) {
     try {
-      const b = await chromium.connectOverCDP('http://127.0.0.1:9222');
+      const b = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
       for (let j = 0; j < 60; j++) {
         const page = b.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('http://localhost:1420'));
         if (page) {
@@ -26,7 +28,7 @@ async function connect() {
     } catch {}
     await new Promise((r) => setTimeout(r, 1000));
   }
-  throw new Error('no webview on :9222; start tauri dev with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS');
+  throw new Error(`no webview on :${CDP_PORT}; start tauri dev with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`);
 }
 
 async function setup(page) {
@@ -677,7 +679,7 @@ async function relaunch() {
   const out = fs.openSync(path.join(OUT, 'sysclose-dev.log'), 'a');
   const child = require('child_process').spawn('cmd.exe', ['/d', '/s', '/c', 'npm run tauri dev'], {
     cwd: path.join(__dirname, '..'), detached: true, windowsHide: true, stdio: ['ignore', out, out],
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' },
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}` },
   });
   child.unref();
   log('  relaunched tauri dev, pid', child.pid);
@@ -846,7 +848,148 @@ async function cc(page) {
   }
 }
 
-const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, shot: (page) => shot(page, process.argv[3] || 'shot') };
+/** Two muxed variants behind one master playlist, for the picker's 自带音轨 rows. */
+function makeVariants(dir, sec) {
+  for (const [name, size] of [['v360', '640x360'], ['v720', '1280x720']]) {
+    fs.mkdirSync(path.join(dir, name), { recursive: true });
+    execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=25:duration=${sec}`, '-f', 'lavfi', '-i', `sine=duration=${sec}`,
+      '-c:v', 'libx264', '-preset', 'veryfast', '-g', '25', '-c:a', 'aac', '-f', 'hls', '-hls_time', '1', '-hls_playlist_type', 'vod', path.join(dir, name, 'p.m3u8')]);
+  }
+  fs.writeFileSync(path.join(dir, 'master.m3u8'), '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360\nv360/p.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720\nv720/p.m3u8\n');
+}
+
+/** Stage 4 step 5: pick by hand on a CC video, audio only, a queued card, and a pick after a restart. */
+async function format(page) {
+  const want = (k) => !process.argv[3] || process.argv[3].split(',').includes(k);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-format-'));
+  const www = path.join(tmp, 'www');
+  const videoDir = path.join(tmp, 'video');
+  const musicDir = path.join(tmp, 'music');
+  for (const d of [videoDir, musicDir]) fs.mkdirSync(d, { recursive: true });
+  makeVariants(path.join(www, 'queued'), 6);
+  makeVariants(path.join(www, 'restart'), 6);
+  makeHls(path.join(www, 'busy'), 'smptebars', 12, 1);
+  const delay = { ms: 0 };
+  const server = await serveSlowHls(www, delay, []);
+  const local = (d) => `http://127.0.0.1:${server.address().port}/${d}/master.m3u8`;
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const byUrl = (u) => st((s, x) => Object.values(s.tasks).filter((t) => t.url === x).pop() ?? null, u);
+  const until = async (u, pred, ms = 120000) => {
+    const end = Date.now() + ms;
+    let last = '';
+    while (Date.now() < end) {
+      const t = await byUrl(u);
+      const now = `${t?.status}/${t?.stage?.kind ?? '-'}`;
+      if (now !== last) { log(`  ${now}`); last = now; }
+      if (t && pred(t)) return t;
+      if (t?.status === 'awaiting-dup') await st((s, id) => s.downloadAgain(id), t.id);
+      if (t?.status === 'awaiting-name') await st((s, id) => s.nameTask(id, ''), t.id);
+      await page.waitForTimeout(150);
+    }
+    throw new Error(`timeout on ${u}: ${last}`);
+  };
+  const ended = (t) => ['done', 'failed'].includes(t.status);
+  const add = (u, patch) => st((s, x) => { s.clearFinished(); s.setView('queue'); return s.updateSettings(x[1]).then(() => s.addFromText(x[0])); }, [u, patch]);
+  const dialog = () => page.getByRole('dialog', { name: /^选择规格/ });
+  const card = (t) => page.locator(`article[data-id="${t.id}"]`);
+  const open = async (u, button) => {
+    const t = await until(u, (x) => !!x.streams && ['awaiting-format', 'queued'].includes(x.status));
+    await card(t).getByRole('button', { name: button, exact: true }).click();
+    await dialog().waitFor();
+    return t;
+  };
+  const diy = () => dialog().getByRole('tab', { name: '自己搭配' }).click();
+  const facts = (t) => {
+    const f = t.files?.[t.files.length - 1];
+    return { status: t.status, error: t.error?.message ?? null, choice: t.choice, args: t.segments?.find((x) => x.tag === 'scene')?.args.join(' '),
+      file: f ?? null, streams: f && pwsh(`& '${FFPROBE}' -v error -show_entries stream=codec_name,height -of csv=p=0 '${f}'`).trim().split(/\r?\n/).join(' '), probe: f && probe(f) };
+  };
+  const original = await st((s) => ({ videoDir: s.settings.videoDir, musicDir: s.settings.musicDir, queuePresetId: s.settings.queuePresetId, pickFirst: s.settings.pickFirst, downloadLimit: s.settings.downloadLimit }));
+  const base = { videoDir, musicDir, queuePresetId: 'video-best', pickFirst: true, downloadLimit: 2 };
+  const report = { toolsBefore: tools() };
+  try {
+    if (want('A')) {
+      log('A. AV1 + Opus in MKV, picked by hand');
+      await add(CC_URL, base);
+      await open(CC_URL, '选择规格');
+      await shot(page, 'format-rec');
+      await diy();
+      await shot(page, 'format-diy');
+      report.streams = await st((s, u) => { const t = Object.values(s.tasks).filter((x) => x.url === u).pop(); return { video: t.streams.video.map((v) => `${v.id} ${v.res} ${v.name}`), audio: t.streams.audio.map((a) => `${a.id} ${a.name} ${a.kbps}`), jsonBytes: JSON.stringify(t.streams).length }; }, CC_URL);
+      log('  streams:', JSON.stringify(report.streams));
+      await dialog().getByRole('radio', { name: /^144p\S* AV1/ }).check();
+      await dialog().getByRole('radio', { name: /^Opus\s*\d/ }).last().check();
+      await dialog().getByRole('radio', { name: 'MKV' }).click();
+      await shot(page, 'format-picked');
+      report.footerA = await dialog().locator('code').innerText();
+      await dialog().getByRole('button', { name: '用这个规格开始' }).click();
+      report.A = facts(await until(CC_URL, ended));
+      log('RESULT A', report.footerA, JSON.stringify(report.A));
+    }
+    if (want('B')) {
+      log('B. audio only, original codec, into the music folder');
+      await add(CC_URL, base);
+      await open(CC_URL, '选择规格');
+      await diy();
+      await dialog().getByRole('radio', { name: /不要视频/ }).check();
+      await dialog().getByRole('radio', { name: /^Opus\s*\d/ }).last().check();
+      await shot(page, 'format-audio');
+      await dialog().getByRole('button', { name: '用这个规格开始' }).click();
+      report.B = facts(await until(CC_URL, ended));
+      report.B.inMusicDir = !!report.B.file?.startsWith(musicDir);
+      log('RESULT B', JSON.stringify(report.B));
+    }
+    if (want('C')) {
+      log('C. change a queued card, two muxed variants');
+      delay.ms = 700;
+      await add(local('busy'), { ...base, pickFirst: false, downloadLimit: 1 });
+      await until(local('busy'), (t) => t.status === 'running');
+      await st((s, u) => s.addFromText(u), local('queued'));
+      const q = await open(local('queued'), '规格');
+      await diy();
+      await dialog().getByRole('radio', { name: /^360p/ }).check();
+      await dialog().getByRole('button', { name: '应用到这个任务' }).click();
+      const planned = JSON.stringify((await byUrl(local('queued'))).segments);
+      await card(q).getByRole('button', { name: '命令' }).click();
+      await page.waitForTimeout(500);
+      await shot(page, 'format-queued-command');
+      await st((s) => s.closeSheet());
+      delay.ms = 0;
+      const t = await until(local('queued'), ended);
+      report.C = { ...facts(t), sameAsPlanned: JSON.stringify(t.segments) === planned };
+      log('RESULT C', JSON.stringify(report.C));
+      await until(local('busy'), ended);
+    }
+    if (want('D')) {
+      log('D. close while waiting for a pick, pick after the restart');
+      await add(local('restart'), base);
+      await until(local('restart'), (t) => t.status === 'awaiting-format' && !!t.streams);
+      await page.waitForTimeout(600);
+      const pid = appPid();
+      systemClose(pid, 1);
+      report.exitMs = await waitExit(pid);
+      log('  closed in', report.exitMs, 'ms');
+      page = await relaunch();
+      await open(local('restart'), '选择规格');
+      await dialog().getByRole('button', { name: '用这个规格开始' }).click();
+      report.D = facts(await until(local('restart'), ended));
+      log('RESULT D', JSON.stringify(report.D));
+    }
+    for (let i = 0; i < 20 && [videoDir, musicDir].some((d) => listing(d).some((x) => x.startsWith('.dlp-studio'))); i++) await page.waitForTimeout(250);
+    report.outEnd = { video: listing(videoDir), music: listing(musicDir) };
+    report.toolsEnd = tools();
+    log('  out:', JSON.stringify(report.outEnd), '| tools:', report.toolsEnd.join(' ') || '(none)');
+  } finally {
+    // A failed run must not leave its own tasks in the real queue.
+    await st((s, urls) => { for (const t of Object.values(s.tasks)) if (urls.includes(t.url)) s.cancel(t.id); }, [CC_URL, ...['busy', 'queued', 'restart'].map(local)]).catch(() => {});
+    await st((s, o) => { s.closePicker(); s.clearFinished(); return s.updateSettings(o); }, original).catch((e) => log('restore failed:', e.message));
+    server.close();
+    fs.writeFileSync(path.join(OUT, 'format-report.json'), JSON.stringify(report, null, 2));
+    log('report in format-report.json; files left in', tmp);
+  }
+}
+
+const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];
