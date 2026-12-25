@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Installed, Release } from '../shared/events';
-import { CHECK_EVERY_MS, depProblem, dueForCheck, hasUpdate, tileFromStatus, tileProgress, tileReducer, type TileAction, type TileState } from './deps';
+import { CHECK_EVERY_MS, depProblem, depProblemShort, dueForCheck, hasUpdate, tileFromStatus, tileProgress, tileReducer, type TileAction, type TileState } from './deps';
 
 const REL: Release = { tag: '2026.12.06', publishedAt: null, asset: 'yt-dlp_win.zip', digest: 'sha256:bb', size: 200 };
 const inst = (digest: string, tag = REL.tag): Installed => ({ tag, publishedAt: null, asset: REL.asset, digest });
@@ -11,8 +11,9 @@ describe('depProblem', () => {
   it.each([
     ['cannot reach GitHub: error sending request for url (https://api.github.com/…)', '连不上 GitHub'],
     ['download yt-dlp_win.zip: error decoding response body', '连不上 GitHub'],
-    ['GitHub API rate limit hit (403 Forbidden), try again later', '限制了访问次数'],
-    ['GitHub API https://api.github.com/x returned 502 Bad Gateway', '暂时出错'],
+    ['GitHub API rate limit hit (403 Forbidden), try again later', '限制了次数'],
+    ['GitHub API https://api.github.com/x returned 502 Bad Gateway', 'GitHub 出错'],
+    ['download deno.zip: operation timed out', '网络超时'],
     ['checksum mismatch: expected sha256:aa, got sha256:bb', '校验值'],
     ['write C:\\x\\a.part: There is not enough space on the disk. (os error 112)', '磁盘空间'],
     ['move C:\\x\\yt-dlp aside: 拒绝访问。 (os error 5)', '写不进去'],
@@ -25,6 +26,8 @@ describe('depProblem', () => {
 
   it('keeps what it does not know', () => {
     expect(depProblem('something odd')).toBe('something odd');
+    expect(depProblemShort(depProblem('something odd'))).toBe('下载失败');
+    expect(depProblemShort(depProblem('download deno.zip: operation timed out'))).toBe('网络超时');
   });
 });
 

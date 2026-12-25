@@ -91,6 +91,17 @@ function seedPickFirst(store: AppStore) {
   });
 }
 
+/** The queue with the exit window open; `saving` after 保存录像并退出. */
+function seedExit(store: AppStore, o: { live?: boolean; saving?: boolean } = {}) {
+  seedQueue(store);
+  const { tasks, order } = store.app.getState();
+  const premiere = task('livestream', 'video-best', { status: 'running', plan: { nodes: ['start', 'av', 'pp', 'done'], ppLabel: '' }, stage: { kind: 'download', stream: 'av' }, meta: { state: 'ok', title: 'Premiere: Charge (CC-BY)', thumbnail: scene(3), isLive: true } });
+  if (o.live) store.app.setState({ tasks: { ...tasks, livestream: premiere }, order: [...order, 'livestream'] });
+  const { byId } = store.progress.store.getState();
+  store.progress.store.setState({ byId: { ...byId, livestream: { percent: null, downloaded: 58 * MB, total: null, speed: null, eta: null, elapsed: 754 } } });
+  store.app.setState({ exiting: o.saving ? 'saving' : 'ask' });
+}
+
 const RUN: ChannelRun = {
   phase: 'done', mode: 'sync', redownload: false, i: 0, n: 0, every: false, current: null, error: null, result: { added: 0, skipped: 0, failed: 0, live: 0 },
 };
@@ -177,6 +188,9 @@ const SEEDS: Record<string, (store: AppStore, platform: Platform) => void> = {
   'picker-rec': (s) => seedPicker(s, false),
   'picker-diy': (s) => seedPicker(s, true),
   'pick-first': seedPickFirst,
+  exit: (s) => seedExit(s),
+  'exit-live': (s) => seedExit(s, { live: true }),
+  'exit-saving': (s) => seedExit(s, { live: true, saving: true }),
   lists: (s) => seedLists(s, false),
   'lists-sync': (s) => seedLists(s, true),
   presets: seedPresets,

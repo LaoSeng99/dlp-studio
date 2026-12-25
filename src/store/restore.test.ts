@@ -42,7 +42,7 @@ describe('queue across a restart', () => {
     expect(before.map((t) => t.status)).toEqual(['done', 'running', 'queued']);
     expect((await rows(platform)).map((r) => r.id)).toEqual([before[1].id, before[2].id]);
 
-    await a.s().requestClose();
+    await a.s().confirmExit();
     expect(platform.files.tempLog.filter((x) => x.op === 'remove')).toHaveLength(1);
     expect((await rows(platform)).map((r) => r.id)).toEqual([before[1].id, before[2].id]);
 
@@ -76,7 +76,7 @@ describe('queue across a restart', () => {
     const id = a.s().order[0];
     expect(a.s().naming).toEqual([id]);
     await written();
-    await a.s().requestClose();
+    await a.s().confirmExit();
 
     const b = await start(platform);
     const [back] = b.s().order;
@@ -103,7 +103,7 @@ describe('queue across a restart', () => {
     const a = await start(platform);
     a.s().addFromText('https://example.com/v/slow');
     await settle();
-    await a.s().requestClose();
+    await a.s().confirmExit();
     await vi.advanceTimersByTimeAsync(5000);
     expect(Object.values(a.s().tasks)[0].status).toBe('running');
     expect(platform.files.tempLog.map((x) => x.op)).toEqual(['prepare']);
@@ -126,7 +126,7 @@ describe('queue across a restart', () => {
     await a.s().updateSettings({ pickFirst: true });
     a.s().addFromText('https://example.com/v/ok');
     await vi.runAllTimersAsync();
-    await a.s().requestClose();
+    await a.s().confirmExit();
 
     const run = vi.spyOn(platform.runner, 'run');
     const b = await start(platform);
@@ -146,7 +146,7 @@ describe('queue across a restart', () => {
     a.s().addFromText('https://cdn.example.com/slow/master.m3u8');
     await settle();
     expect(a.s().tasks[a.s().order[0]]).toMatchObject({ status: 'awaiting-name', streams: null });
-    await a.s().requestClose();
+    await a.s().confirmExit();
 
     const b = await start(platform);
     const id = b.s().order[0];
@@ -168,7 +168,7 @@ describe('queue across a restart', () => {
     await written();
     const args = flatten(a.s().tasks[id].segments!);
     expect(args).toContain('397+250');
-    await a.s().requestClose();
+    await a.s().confirmExit();
 
     const run = vi.spyOn(platform.runner, 'run');
     await start(platform);

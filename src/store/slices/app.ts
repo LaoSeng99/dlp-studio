@@ -1,4 +1,5 @@
 import { dueForCheck } from '../../core/deps';
+import { isLiveRun, isRecording, unfinishedWork } from '../../core/exit';
 import { defaultSettings, parseSettings, resolveSkin } from '../../core/settings';
 import { type View, needsSetup } from '../../core/view';
 import type { Theme } from '../../platform/types';
@@ -6,6 +7,9 @@ import type { AppPaths } from '../../shared/paths';
 import { type Slice, errText } from '../types';
 
 export type Anchor = 'deps';
+
+/** How long quitting waits for recordings to become finished files. */
+export const SAVE_LIVE_MS = 30_000;
 
 export interface AppSlice {
   boot: 'booting' | 'ready' | 'error';
@@ -21,13 +25,19 @@ export interface AppSlice {
   clearAnchor(): void;
   minimize(): Promise<void>;
   toggleMaximize(): Promise<void>;
-  /** The title bar and system close both land here. Later calls get the same promise; the window closes even if saving fails. */
+  /** The exit window (round3 D1): asking, or stopping recordings and waiting for their files. */
+  exiting: 'ask' | 'saving' | null;
+  /** The title bar and system close both land here. Asks first when work is unfinished; otherwise resolves once closed. */
   requestClose(): Promise<void>;
+  /** Keeps the window open. While saving, the recordings already told to stop still end. */
+  cancelExit(): void;
+  /** Saves live recordings, then closes. Called again while saving, it closes without waiting. */
+  confirmExit(): Promise<void>;
   /** Shows the hidden window once; later calls do nothing. */
   reveal(): void;
 }
 
-export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) => {
+export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools, until }) => {
   let inflight: Promise<void> | null = null;
   let closing: Promise<void> | null = null;
   let revealed = false;
@@ -72,6 +82,29 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
     }
   }
 
+  /** Later calls get the same promise; the window closes even if saving fails. */
+  const shutdown = () => {
+    closing ??= (async () => {
+      await get().flushPresets();
+      try {
+        await get().prepareClose();
+        get().closeLists();
+      } catch (e) {
+        console.warn('prepareClose failed:', e);
+      }
+      await killLeftovers();
+      await platform.win.destroy();
+    })();
+    return closing;
+  };
+
+  const hasUnfinished = () => {
+    const { boot, view, tasks, order, channelIds, runs } = get();
+    if (boot !== 'ready' || view === 'setup') return false;
+    const work = unfinishedWork(tasks, order, channelIds, runs);
+    return work.taskIds.length + work.listIds.length > 0;
+  };
+
   return {
     boot: 'booting',
     bootError: null,
@@ -94,19 +127,39 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
     clearAnchor: () => set({ anchor: null }),
     minimize: () => platform.win.minimize(),
     toggleMaximize: () => platform.win.toggleMaximize(),
-    requestClose() {
-      closing ??= (async () => {
-        await get().flushPresets();
-        try {
-          await get().prepareClose();
-          get().closeLists();
-        } catch (e) {
-          console.warn('prepareClose failed:', e);
-        }
-        await killLeftovers();
-        await platform.win.destroy();
-      })();
-      return closing;
+    exiting: null,
+    async requestClose() {
+      if (closing || (get().exiting === null && !hasUnfinished())) return shutdown();
+      if (get().exiting === null) set({ exiting: 'ask' });
+      // From the taskbar it may be minimized, and the question would show where nobody sees it.
+      await platform.win.focus().catch((e) => console.warn('focus failed:', e));
+    },
+    cancelExit() {
+      const { exiting, updateState } = get();
+      if (exiting === null || closing) return;
+      set({ exiting: null });
+      // A component update holds the pools paused as well and resumes them itself.
+      if (exiting === 'saving' && updateState !== 'blocked' && updateState !== 'updating') {
+        pools.download.resume();
+        pools.prefetch.resume();
+      }
+    },
+    async confirmExit() {
+      const { exiting, tasks } = get();
+      const lives = Object.keys(tasks).filter((id) => isLiveRun(tasks[id]));
+      if (exiting !== 'ask' || lives.length === 0) return shutdown();
+      set({ exiting: 'saving' });
+      // A slot freed meanwhile must not start another download.
+      pools.download.pause();
+      pools.prefetch.pause();
+      for (const id of lives) if (isRecording(tasks[id])) void get().stopLive(id);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        until((s) => s.exiting !== 'saving' || !lives.some((id) => isLiveRun(s.tasks[id]))),
+        new Promise((resolve) => (timer = setTimeout(resolve, SAVE_LIVE_MS))),
+      ]);
+      clearTimeout(timer);
+      if (get().exiting === 'saving') await shutdown();
     },
     reveal() {
       if (revealed) return;

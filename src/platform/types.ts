@@ -65,6 +65,8 @@ export interface WindowApi {
   minimize(): Promise<void>;
   toggleMaximize(): Promise<void>;
   show(): Promise<void>;
+  /** Restores a minimized window and brings it to the front. */
+  focus(): Promise<void>;
   /** Closes without raising close-requested again. */
   destroy(): Promise<void>;
   theme(): Promise<Theme>;

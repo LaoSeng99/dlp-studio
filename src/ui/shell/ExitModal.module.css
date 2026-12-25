@@ -1,0 +1,10 @@
+/* mock hybrid.html `openExit`: .hlist / .hr */
+.list { border-radius: 16px; padding: 4px; background: var(--sel); margin-top: 4px }
+.row { display: flex; align-items: center; gap: 12px; padding: 7px 8px }
+.thumb { width: 64px; height: 36px; border-radius: 7px; overflow: hidden; flex-shrink: 0; background: linear-gradient(135deg, var(--ph1), var(--ph2)); display: flex; align-items: center; justify-content: center; color: var(--ink3) }
+.thumb img { width: 100%; height: 100%; object-fit: cover }
+.main { flex: 1; min-width: 0 }
+.t { font-size: 13px; animation: none }
+.state { font-size: 11.5px; color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums }
+.more { padding: 6px 10px; font-size: 11.5px; color: var(--ink3) }
+.quit { color: var(--err) }

@@ -11,15 +11,18 @@ export const dueForCheck = (last: number | null, now: number): boolean =>
 
 // The number, not the words around it: Windows writes those in its own language.
 const OS_ERROR = /os error (\d+)\)/;
+const LOCKED = '文件夹写不进去，可能有文件正在用，或者没有权限';
+/** The part before the comma also stands alone, on the setup page's small button. */
 const PROBLEMS: [RegExp, string][] = [
-  [/os error 112\)/, '磁盘空间不够了'],
-  [/^(create|write|remove|move|install|extract) .*os error (5|32)\)/s, '组件的文件夹写不进去：可能有文件正在用，或者没有权限'],
-  [/rate limit/, 'GitHub 限制了访问次数，一小时内会恢复'],
-  [/^GitHub API .* returned/, 'GitHub 暂时出错了，过一阵再试'],
+  [/os error 112\)/, '磁盘空间不够，腾出空间后重试'],
+  [/^(create|write|remove|move|install|extract) .*os error (5|32)\)/s, LOCKED],
+  [/rate limit/, 'GitHub 限制了次数，一小时内会恢复'],
+  [/^GitHub API .* returned/, 'GitHub 出错了，过一阵再试'],
+  [/timed? ?out/i, '网络超时，检查网络后重试'],
   [/^(cannot reach GitHub|download .+: )/s, '连不上 GitHub，检查网络后重试'],
-  [/^checksum mismatch/, '下载的文件和 GitHub 给的校验值对不上，重试一次'],
+  [/^checksum mismatch/, '校验值对不上，文件可能没下完整，重试一次'],
   [/^(open zip|read zip|unsafe path|extract )|not found in/, '安装包解不开，重试一次'],
-  [/has no asset|has no sha256|^bad release JSON/, 'GitHub 上这个版本的文件不全，过一阵再试'],
+  [/has no asset|has no sha256|^bad release JSON/, '版本文件不全，等 GitHub 那边传完再试'],
   [/^downloads are running/, '还有下载在进行，等它们结束再装'],
   [/is already being installed/, '正在安装，等它装完'],
 ];
@@ -29,8 +32,11 @@ export function depProblem(text: string): string {
   const hit = PROBLEMS.find(([re]) => re.test(text));
   if (hit) return hit[1];
   const code = OS_ERROR.exec(text)?.[1];
-  return code === '5' || code === '32' ? PROBLEMS[1][1] : text;
+  return code === '5' || code === '32' ? LOCKED : text;
 }
+
+/** For the setup page's button: `网络超时`, or a general word for a text nobody translated. */
+export const depProblemShort = (problem: string): string => /^([^，]{2,14})，/.exec(problem)?.[1] ?? '下载失败';
 
 export type TileState =
   | { kind: 'idle' }

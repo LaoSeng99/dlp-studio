@@ -43,18 +43,19 @@ export function createAppStore(platform: Platform): AppStore {
     }
   };
 
-  const waitIdle = (): Promise<void> =>
+  const until = (done: (s: AppState) => boolean): Promise<void> =>
     new Promise((resolve) => {
-      if (isIdle(app.getState())) return resolve();
+      if (done(app.getState())) return resolve();
       const off = app.subscribe((s) => {
-        if (!isIdle(s)) return;
+        if (!done(s)) return;
         off();
         resolve();
       });
     });
+  const waitIdle = () => until(isIdle);
 
   const progress = createProgress();
-  const ctx = { platform, pools, waitIdle, progress: progress.sink };
+  const ctx = { platform, pools, waitIdle, until, progress: progress.sink };
   const app = createStore<AppState>()((set, get) => ({
     ...createAppSlice(set, get, ctx),
     ...createSettingsSlice(set, get, ctx),

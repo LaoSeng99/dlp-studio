@@ -145,7 +145,7 @@ describe('retrying a pasted link', () => {
     const [h] = await a.open();
     await a.s().retryHistory(h.id);
     await vi.advanceTimersByTimeAsync(2000);
-    await a.s().requestClose();
+    await a.s().confirmExit();
     const b = await setup(a.platform);
     await all();
     expect(b.tasks()[0].status).toBe('done');

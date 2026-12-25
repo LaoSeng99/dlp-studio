@@ -7,6 +7,10 @@ export function tauriWindow(): WindowApi {
     minimize: () => w.minimize(),
     toggleMaximize: () => w.toggleMaximize(),
     show: () => w.show(),
+    focus: async () => {
+      await w.unminimize();
+      await w.setFocus();
+    },
     destroy: () => w.destroy(),
     theme: async () => ((await w.theme()) === 'dark' ? 'dark' : 'light'),
     onThemeChange: (h) => unlistenLater(w.onThemeChanged(({ payload }) => h(payload === 'dark' ? 'dark' : 'light'))),

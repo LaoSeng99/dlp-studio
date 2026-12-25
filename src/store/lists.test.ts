@@ -325,7 +325,7 @@ it('closing the window kills a sync without failing it or writing history', asyn
   s().syncChannels(ch);
   await vi.advanceTimersByTimeAsync(20_000);
   const before = history.mock.calls.length;
-  await s().requestClose();
+  await s().confirmExit();
   await all();
   expect(s().runs[ch[0]].phase).toBe('dl');
   expect(history.mock.calls.length).toBe(before);

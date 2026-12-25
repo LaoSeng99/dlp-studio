@@ -3,11 +3,13 @@ import { Icon } from './Icon';
 import s from './Modal.module.css';
 
 /** mock `.modal-bg .modal`. Esc, the close button and a click on the backdrop all call onClose. */
-export function Modal({ title, sub, width = 560, onClose, lead, tabs, foot, children }: {
+export function Modal({ title, sub, width = 560, onClose, top = false, lead, tabs, foot, children }: {
   title: string;
   sub?: string;
   width?: number;
   onClose(): void;
+  /** Lies over other windows: it alone gets Esc, and a click beside it does nothing. */
+  top?: boolean;
   /** Left of the title, e.g. a thumbnail. */
   lead?: ReactNode;
   /** Between the title and the scrolling body. */
@@ -17,14 +19,16 @@ export function Modal({ title, sub, width = 560, onClose, lead, tabs, foot, chil
 }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape') return;
+      if (top) e.stopPropagation();
+      onClose();
     };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  }, [onClose]);
+    document.addEventListener('keydown', key, top);
+    return () => document.removeEventListener('keydown', key, top);
+  }, [onClose, top]);
 
   return (
-    <div className={s.bg} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={top ? `${s.bg} ${s.top}` : s.bg} onPointerDown={(e) => !top && e.target === e.currentTarget && onClose()}>
       <div className={s.modal} style={{ width }} role="dialog" aria-modal="true" aria-label={title}>
         <div className={s.mh}>
           {lead}

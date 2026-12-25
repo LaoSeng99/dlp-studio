@@ -1,5 +1,7 @@
 /* mock hybrid.html .modal-bg / .modal / .mh / .mbody / .mfoot, and the form bits .fi / .fh */
 .bg { position: fixed; inset: 0; background: rgba(20,14,10,.28); z-index: 20; display: flex; align-items: center; justify-content: center; animation: fade min(.2s, var(--enter-max)) }
+/* Over an open menu too, which is portaled at 30. */
+.bg.top { z-index: 40 }
 .modal { max-width: calc(100vw - 40px); max-height: 600px; border-radius: var(--r-modal); background: var(--glass2); backdrop-filter: blur(30px) saturate(1.4); border: 1px solid var(--edge); box-shadow: 0 30px 80px rgba(0,0,0,.3); display: flex; flex-direction: column; overflow: hidden; animation: rise min(.35s, var(--enter-max)) var(--ease-std) }
 :global([data-skin="dark"]) .modal { background: #24242bf2 }
 .mh { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px }

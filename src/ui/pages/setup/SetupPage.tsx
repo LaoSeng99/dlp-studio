@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { type TileState, tileProgress } from '../../../core/deps';
+import { depProblemShort, type TileState, tileProgress } from '../../../core/deps';
 import { fmtBytes, fmtBytesOf } from '../../../core/fmt';
 import type { Dep } from '../../../shared/events';
 import { useActions, useApp } from '../../../store/context';
@@ -85,7 +85,7 @@ const Tile = memo(function Tile({ dep }: { dep: Dep }) {
         {tile.kind === 'error' ? (
           <Button title={tile.message} onClick={() => retry(dep)}>
             <Icon d={RETRY} />
-            {failText(tile.message)}，重试
+            {depProblemShort(tile.message)}，重试
           </Button>
         ) : (
           <span className={tile.kind === 'done' ? s.ok : tile.kind === 'downloading' ? s.dim : undefined}>{statusText(tile)}</span>
@@ -129,4 +129,3 @@ function statusText(t: Exclude<TileState, { kind: 'error' }>): string {
   }
 }
 
-const failText = (message: string) => (/timed? ?out|timeout/i.test(message) ? '网络超时' : '下载失败');

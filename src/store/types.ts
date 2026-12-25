@@ -26,6 +26,7 @@ export interface SliceCtx {
   progress: ProgressSink;
   /** Resolves once neither pool has a process running. Pause both pools first, or new tasks can start right after. */
   waitIdle(): Promise<void>;
+  until(done: (s: AppState) => boolean): Promise<void>;
 }
 
 export type Slice<T> = (set: StoreApi<AppState>['setState'], get: StoreApi<AppState>['getState'], ctx: SliceCtx) => T;

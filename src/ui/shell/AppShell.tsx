@@ -5,6 +5,7 @@ import { Enter } from '../motion/Enter';
 import s from './AppShell.module.css';
 import { Backdrop } from './Backdrop';
 import { CommandSheet } from './CommandSheet';
+import { ExitModal } from './ExitModal';
 import { Nav } from './Nav';
 import { PageHost } from './PageHost';
 import { TitleBar } from './TitleBar';
@@ -37,6 +38,7 @@ export function AppShell() {
           {boot === 'error' && <BootError />}
         </div>
         {boot === 'ready' && <CommandSheet />}
+        <ExitModal />
         <Toast />
       </div>
     </MotionConfig>

@@ -34,6 +34,7 @@ export function createFakeWindow(fixed?: Theme): FakeWindow {
     minimize: record('minimize'),
     toggleMaximize: record('toggleMaximize'),
     show: record('show'),
+    focus: record('focus'),
     destroy: record('destroy'),
     theme: async () => current,
     onThemeChange(h) {
