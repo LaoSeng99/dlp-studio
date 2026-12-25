@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { maskQuery } from '../../../core/args/display';
-import { defaultStem, extOfPreset, kindOfPreset } from '../../../core/queue';
+import { baseOf, defaultStem, extOfPreset, kindOfPreset } from '../../../core/queue';
 import { sanitizeName, urlHash8 } from '../../../core/urls';
 import { useActions, useApp } from '../../../store/context';
-import { presetFor } from '../../../store/slices/queue';
 import { Button } from '../../components/controls';
 import { Icon } from '../../components/Icon';
 import { Modal } from '../../components/Modal';
@@ -25,7 +24,7 @@ function NameForm({ id }: { id: string }) {
   const [value, setValue] = useState('');
   if (!t) return null;
 
-  const base = presetFor(t.presetId).base;
+  const base = baseOf(t);
   const ext = t.pickFirst ? null : extOfPreset(base);
   const dir = kindOfPreset(base) === 'music' ? '音乐' : '视频';
   const file = (stem: string) => (ext ? `${stem}.${ext}` : `${stem}.<${t.pickFirst ? '由规格决定' : '原格式'}>`);

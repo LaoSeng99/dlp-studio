@@ -1,6 +1,5 @@
 import { buildArgs, tempDirOf } from '../../core/args/build';
 import { URL_PLACEHOLDER } from '../../core/args/display';
-import { BUILTIN_PRESETS, DEFAULT_PRESET_ID } from '../../core/args/presets';
 import type { Job, Paths, Preset, Segment } from '../../core/args/types';
 import { estimateSize, findAudio, findVideo, type FormatChoice, isPickable, kindOfChoice, requestedOf } from '../../core/formats';
 import { fromJson } from '../../core/meta';
@@ -18,6 +17,7 @@ import type { AppPaths } from '../../shared/paths';
 import { runEffects } from '../effects';
 import { createQueuePersist } from '../persist';
 import { type AppState, errText, type Slice } from '../types';
+import { presetFor } from './presets';
 
 export const DUPLICATE_TOAST = '这个链接已经在队列里了';
 export const CANCELLED_TOAST = '已取消，相关进程已全部结束';
@@ -89,10 +89,6 @@ export interface QueueSlice {
 
 export const prefetchId = (id: string) => `${id}:prefetch`;
 
-/** A custom preset may have been deleted since it was chosen; fall back to the default then. */
-export const presetFor = (id: string): Preset =>
-  BUILTIN_PRESETS.find((p) => p.id === id) ?? BUILTIN_PRESETS.find((p) => p.id === DEFAULT_PRESET_ID)!;
-
 const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['awaiting-dup', 'awaiting-name', 'queued', 'awaiting-format', 'running', 'waiting-retry']);
 
 type SingleJob = Extract<Job, { kind: 'single' }>;
@@ -109,8 +105,7 @@ interface JobCtx {
 const dirFor = (kind: Kind, s: Settings) => (kind === 'music' ? s.musicDir : s.videoDir);
 
 /** What a paste of `url` builds; the command preview calls it too, so both show the same args. */
-function jobCtxFor(url: string, settings: Settings, paths: AppPaths): { ctx: JobCtx; kind: Kind; direct: boolean } {
-  const preset = presetFor(settings.queuePresetId);
+function jobCtxFor(url: string, preset: Preset, settings: Settings, paths: AppPaths): { ctx: JobCtx; kind: Kind; direct: boolean } {
   const { pickFirst, autoSkipFragments: autoSkip } = settings;
   const kind = kindOfPreset(preset.base);
   const argPaths: Paths = {
@@ -131,10 +126,10 @@ const PLACEHOLDER_URL = 'https://example.invalid/';
 export const TEMP_KEY_PLACEHOLDER = '<链接的 hash>';
 
 /** The queue's "命令" sheet: the first link in the URL box, or `<url>` when there is none. Null before boot. */
-export function previewSegments(a: { paths: AppPaths | null; settings: Settings; draftUrl: string }): Segment[] | null {
+export function previewSegments(a: Pick<AppState, 'paths' | 'settings' | 'draftUrl' | 'myPresets'>): Segment[] | null {
   if (!a.paths) return null;
   const url = extractUrls(a.draftUrl).urls[0];
-  const segments = segmentsOf(jobCtxFor(url ?? PLACEHOLDER_URL, a.settings, a.paths).ctx);
+  const segments = segmentsOf(jobCtxFor(url ?? PLACEHOLDER_URL, presetFor(a, a.settings.queuePresetId), a.settings, a.paths).ctx);
   if (url) return segments;
   // The temp folder is named after the link, so without one its name is a placeholder too.
   const noKey = (a: string) => (a.startsWith('temp:') ? a.replace(/[0-9a-f]{8}$/, TEMP_KEY_PLACEHOLDER) : a);
@@ -380,7 +375,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     dispatch(id, { type: 'use-preset' });
     pools.download.release(id);
     const why = t.meta.state === 'failed' ? '没能读取可选规格' : '这个链接没有可选的规格';
-    get().showToast(`${why}，已按预设「${presetFor(t.presetId).name}」下载`);
+    get().showToast(`${why}，已按预设「${jobs.get(id)?.preset.name}」下载`);
   };
 
   const enqueuePrefetch = (id: string, url: string, preset: Preset, paths: Paths, planArgs: string[], anyFormat: boolean) => {
@@ -677,7 +672,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
           continue;
         }
         const id = `t${++seq}`;
-        const { ctx, kind, direct } = jobCtxFor(url, settings, paths);
+        const { ctx, kind, direct } = jobCtxFor(url, presetFor(get(), settings.queuePresetId), settings, paths);
         const { preset, pickFirst, autoSkip, paths: argPaths } = ctx;
         jobs.set(id, ctx);
         const segments = segmentsOf(ctx);
@@ -686,6 +681,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
           id,
           url,
           presetId: preset.id,
+          custom: preset.builtin ? null : { name: preset.name, base: preset.base },
           kind,
           pickFirst,
           prefetch: settings.prefetch,

@@ -53,6 +53,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
       pools.prefetch.setLimit(settings.prefetchLimit);
       get().loadDeps(status);
       // Before the page shows: loading later would overwrite a list made meanwhile.
+      await get().loadPresets();
       await get().loadLists();
       const setup = needsSetup(status);
       set({
@@ -95,6 +96,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools }) =
     toggleMaximize: () => platform.win.toggleMaximize(),
     requestClose() {
       closing ??= (async () => {
+        await get().flushPresets();
         try {
           await get().prepareClose();
           get().closeLists();

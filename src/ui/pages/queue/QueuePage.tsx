@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { queueSections } from '../../../core/queue';
 import type { AppState } from '../../../store';
 import { useActions, useApp } from '../../../store/context';
-import { presetFor } from '../../../store/slices/queue';
+import { presetFor } from '../../../store/slices/presets';
 import { CardSlot, SecSlot } from '../../components/CardSlot';
 import { Icon } from '../../components/Icon';
 import l from '../../components/layout.module.css';
@@ -122,7 +122,7 @@ function Slots() {
 }
 
 function EmptyQueue() {
-  const name = useApp((a) => presetFor(a.settings.queuePresetId).name);
+  const name = useApp((a) => presetFor(a, a.settings.queuePresetId).name);
   return (
     <div className={l.qempty}>
       <div className={l.ic}>

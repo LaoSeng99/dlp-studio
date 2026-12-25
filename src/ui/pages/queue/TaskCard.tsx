@@ -6,7 +6,6 @@ import { cardSubtitle, nodeLabel, presetShort, queuePosition } from '../../../co
 import { postprocessLabel, timelineState } from '../../../core/stage';
 import type { Task } from '../../../core/task';
 import { useActions, useApp, useProgress } from '../../../store/context';
-import { presetFor } from '../../../store/slices/queue';
 import { Button } from '../../components/controls';
 import { Icon } from '../../components/Icon';
 import c from '../../components/Card.module.css';
@@ -200,7 +199,7 @@ function Thumb({ t }: { t: Task }) {
   return (
     <div className={cls.join(' ')}>
       {img}
-      <span className={s.chip}>{t.choice?.label || presetShort(presetFor(t.presetId).base)}</span>
+      <span className={s.chip}>{t.choice?.label || presetShort(t)}</span>
       {t.meta.durationSec !== undefined && <span className={s.dur}>{fmtClock(t.meta.durationSec)}</span>}
       <Corner t={t} />
       {t.meta.state === 'pending' && !cover && (

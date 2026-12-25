@@ -1,6 +1,6 @@
 import { buildArgs, tempDirOf } from '../../core/args/build';
 import { URL_PLACEHOLDER } from '../../core/args/display';
-import type { Paths, Segment } from '../../core/args/types';
+import type { Paths, Preset, Segment } from '../../core/args/types';
 import {
   aggregateList,
   archiveKey,
@@ -33,7 +33,8 @@ import type { ListItemRow, ListRow } from '../../platform/types';
 import type { AppPaths } from '../../shared/paths';
 import { listHistoryRow } from '../effects';
 import { type AppState, errText, type Slice } from '../types';
-import { NO_URL_TOAST, presetFor, TEMP_KEY_PLACEHOLDER } from './queue';
+import { presetFor } from './presets';
+import { NO_URL_TOAST, TEMP_KEY_PLACEHOLDER } from './queue';
 
 export type { ListItemRow, ListRow };
 
@@ -63,7 +64,8 @@ export interface ListsSlice {
   /** Returns why it refused, or null. The folder keeps its name. */
   renameList(id: string, name: string): string | null;
   setListDir(id: string, dir: string): void;
-  setListPreset(id: string, presetId: string): void;
+  /** False when it could not be saved. */
+  setListPreset(id: string, presetId: string): Promise<boolean>;
   setRedownload(id: string, on: boolean): void;
   /** Stops its channels first. Deletes the record and the archive; downloaded files stay. */
   deleteList(id: string): Promise<void>;
@@ -82,19 +84,19 @@ const syncId = (id: string) => `ch:${id}:sync`;
 export const channelProgressId = (id: string) => `ch:${id}`;
 
 /** The folder a new list goes under, before its name is added. */
-export const listRoot = (presetId: string, s: Settings): string => (kindOfPreset(presetFor(presetId).base) === 'music' ? s.musicDir : s.videoDir);
+export const listRoot = (p: Preset, s: Settings): string => (kindOfPreset(p.base) === 'music' ? s.musicDir : s.videoDir);
 
-type ListLike = Pick<ListRow, 'id' | 'presetId' | 'outputDir' | 'redownloadNext'>;
+type ListLike = Pick<ListRow, 'id' | 'outputDir' | 'redownloadNext'>;
 
 const argPaths = (paths: AppPaths, outputDir: string): Paths => ({ bin: paths.bin, cache: paths.cache, outputDir, archivesDir: paths.archives });
-const checkSegments = (l: ListLike, url: string, paths: AppPaths) => buildArgs({ kind: 'list-check', url }, presetFor(l.presetId), argPaths(paths, l.outputDir));
-const syncSegments = (l: ListLike, url: string, temp: string, paths: AppPaths) =>
-  buildArgs({ kind: 'list', url, listId: l.id, redownload: l.redownloadNext, temp }, presetFor(l.presetId), argPaths(paths, l.outputDir));
+const checkSegments = (l: ListLike, p: Preset, url: string, paths: AppPaths) => buildArgs({ kind: 'list-check', url }, p, argPaths(paths, l.outputDir));
+const syncSegments = (l: ListLike, p: Preset, url: string, temp: string, paths: AppPaths) =>
+  buildArgs({ kind: 'list', url, listId: l.id, redownload: l.redownloadNext, temp }, p, argPaths(paths, l.outputDir));
 
 const NO_CHANNEL = { url: 'https://example.invalid/', key: '00000000' };
 
 /** The two commands a sync runs for a channel, built by the same calls; without a channel its link and temp folder are placeholders. */
-export function previewListCommands(l: ListLike, channel: Pick<ListItemRow, 'id' | 'url'> | null, paths: AppPaths): { check: Segment[]; sync: Segment[] } {
+export function previewListCommands(l: ListLike, preset: Preset, channel: Pick<ListItemRow, 'id' | 'url'> | null, paths: AppPaths): { check: Segment[]; sync: Segment[] } {
   const url = channel?.url ?? NO_CHANNEL.url;
   const key = channel?.id ? channelTempKey(channel.id) : NO_CHANNEL.key;
   const mask = (segs: Segment[]) =>
@@ -102,14 +104,18 @@ export function previewListCommands(l: ListLike, channel: Pick<ListItemRow, 'id'
       ...s,
       args: s.args.map((a) => (!channel && s.tag === 'url' ? URL_PLACEHOLDER : !channel?.id && a.startsWith('temp:') ? a.replace(NO_CHANNEL.key, TEMP_KEY_PLACEHOLDER) : a)),
     }));
-  return { check: mask(checkSegments(l, url, paths)), sync: mask(syncSegments(l, url, key, paths)) };
+  return { check: mask(checkSegments(l, preset, url, paths)), sync: mask(syncSegments(l, preset, url, key, paths)) };
 }
 
 export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools, progress }) => {
   let closing = false;
   const { lists: db, history } = platform.db;
   const toast = (s: string) => get().showToast(s);
-  const saved = (p: Promise<unknown>) => void p.catch((e) => toast(`列表没能保存：${errText(e)}`));
+  const saved = (p: Promise<unknown>): Promise<boolean> =>
+    p.then(
+      () => true,
+      (e) => (toast(`列表没能保存：${errText(e)}`), false),
+    );
 
   /** One check or sync of a channel, from the click to the end of its last process. */
   interface Session {
@@ -128,11 +134,11 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
     const next = reduceChannel(prev, ev);
     if (next && next !== prev) set({ runs: { ...get().runs, [id]: next } });
   };
-  const patchList = (id: string, p: Partial<ListRow>) => {
+  const patchList = async (id: string, p: Partial<ListRow>): Promise<boolean> => {
     const l = get().lists[id];
-    if (!l) return;
+    if (!l) return true;
     set({ lists: { ...get().lists, [id]: { ...l, ...p } } });
-    saved(db.update(id, p));
+    return saved(db.update(id, p));
   };
   const showChannel = (id: string, p: Partial<ListItemRow>) => {
     const c = get().channels[id];
@@ -141,7 +147,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
   const patchChannel = (id: string, p: Partial<ListItemRow>) => {
     if (!get().channels[id]) return;
     showChannel(id, p);
-    saved(db.updateItem(id, p));
+    void saved(db.updateItem(id, p));
   };
 
   const dropTemp = (channelId: string, outputDir: string) =>
@@ -164,10 +170,10 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
       if (r.phase === 'done') {
         const at = Date.now();
         patchChannel(id, { lastSyncedAt: at });
-        patchList(c.listId, { lastSyncedAt: at });
+        void patchList(c.listId, { lastSyncedAt: at });
       }
       const ids = get().channelIds[c.listId] ?? [];
-      if (r.redownload && get().lists[c.listId]?.redownloadNext && shouldClearRedownload(ids, get().runs)) patchList(c.listId, { redownloadNext: false });
+      if (r.redownload && get().lists[c.listId]?.redownloadNext && shouldClearRedownload(ids, get().runs)) void patchList(c.listId, { redownloadNext: false });
       roundAdded.set(c.listId, (roundAdded.get(c.listId) ?? 0) + (r.mode === 'sync' ? r.result.added : 0));
       if (!aggregateList(ids, get().runs).busy) {
         const added = roundAdded.get(c.listId) ?? 0;
@@ -213,7 +219,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
     const stderr: string[] = [];
     pools.download.enqueue({
       id: checkId(id),
-      segments: checkSegments(l, c.url, paths),
+      segments: checkSegments(l, presetFor(get(), l.presetId), c.url, paths),
       onStart: () => dispatch(id, { type: 'listing' }),
       onEvent: (ev) => {
         if (ev.type === 'line') (ev.stream === 'stdout' ? stdout : stderr).push(ev.text);
@@ -239,8 +245,9 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
   }
 
   function enqueueSync(id: string, s: Session, l: ListRow, c: ListItemRow, paths: AppPaths, entries: ListEntry[], counts: ChannelCounts) {
-    const segments = syncSegments(l, c.url, channelTempKey(id), paths);
-    const kind = kindOfPreset(presetFor(l.presetId).base);
+    const preset = presetFor(get(), l.presetId);
+    const segments = syncSegments(l, preset, c.url, channelTempKey(id), paths);
+    const kind = kindOfPreset(preset.base);
     let state = syncStart();
     /** Archive lines yt-dlp did not write, because a redownload runs without the archive. */
     const missed: string[] = [];
@@ -358,7 +365,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
     closeNewList: () => set({ newListOpen: false }),
 
     async createList(d) {
-      const v = validateNewList(d, names(), listRoot(d.presetId, get().settings));
+      const v = validateNewList(d, names(), listRoot(presetFor(get(), d.presetId), get().settings));
       if (v.problem) return v.problem;
       const l: ListRow = {
         id: `l-${crypto.randomUUID()}`, name: d.name.trim(), presetId: d.presetId, outputDir: v.dir, createdAt: Date.now(), redownloadNext: false, lastSyncedAt: null,
@@ -386,7 +393,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
     renameList(id, raw) {
       const problem = listNameProblem(raw, names(id));
       if (problem) return problem;
-      if (raw.trim() !== get().lists[id]?.name) patchList(id, { name: raw.trim() });
+      if (raw.trim() !== get().lists[id]?.name) void patchList(id, { name: raw.trim() });
       return null;
     },
 
@@ -395,11 +402,11 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
       if (!l || l.outputDir === dir) return;
       // A running sync keeps writing to the old folder and cleans up when it ends.
       for (const c of get().channelIds[id] ?? []) if (!sessions.has(c)) void dropTemp(c, l.outputDir);
-      patchList(id, { outputDir: dir });
+      void patchList(id, { outputDir: dir });
     },
 
     setListPreset: (id, presetId) => patchList(id, { presetId }),
-    setRedownload: (id, on) => patchList(id, { redownloadNext: on }),
+    setRedownload: (id, on) => void patchList(id, { redownloadNext: on }),
 
     async deleteList(id) {
       const l = get().lists[id];
@@ -451,7 +458,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
         channelIds: { ...get().channelIds, [listId]: [...ids, ...items.map((i) => i.id)] },
       });
       // Before the check: its result updates these rows.
-      saved((async () => {
+      void saved((async () => {
         for (const it of items) await db.addItem(it);
       })());
       toast(CHANNEL_ADDED_TOAST);
@@ -465,7 +472,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
       const { [id]: _c, ...channels } = get().channels;
       const { [id]: _r, ...runs } = get().runs;
       set({ channels, runs, channelIds: { ...get().channelIds, [c.listId]: get().channelIds[c.listId].filter((x) => x !== id) } });
-      saved(db.removeItem(id));
+      void saved(db.removeItem(id));
       const l = get().lists[c.listId];
       if (l) void dropTemp(id, l.outputDir);
     },

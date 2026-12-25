@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flatten } from '../core/args/build';
 import { createFakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
+import { presetFor } from './slices/presets';
 import { CHANNEL_DUPLICATE_TOAST, CHANNEL_STOPPED_TOAST, LIST_DELETED_TOAST, previewListCommands } from './slices/lists';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
@@ -80,7 +81,7 @@ describe('syncing', () => {
     expect(notify.mock.calls).toEqual([['列表同步完成', 'CC：新增 4 个']]);
     expect(platform.files.temps.size).toBe(0);
 
-    const shown = previewListCommands(s().lists[id], s().channels[ch[0]], s().paths!);
+    const shown = previewListCommands(s().lists[id], presetFor(s(), 'video-best'), s().channels[ch[0]], s().paths!);
     expect(argsOf(`ch:${ch[0]}:sync`)[0]).toEqual(flatten(shown.sync));
     expect(argsOf(`ch:${ch[0]}:check`)[0]).toEqual(flatten(shown.check));
 
@@ -333,7 +334,7 @@ it('closing the window kills a sync without failing it or writing history', asyn
 
 it('a preview without a channel shows placeholders', async () => {
   const { s } = await setup();
-  const p = previewListCommands({ id: '<列表 id>', presetId: 'video-best', outputDir: 'D:\\V', redownloadNext: false }, null, s().paths!);
+  const p = previewListCommands({ id: '<列表 id>', outputDir: 'D:\\V', redownloadNext: false }, presetFor(s(), 'video-best'), null, s().paths!);
   expect(flatten(p.sync)).toEqual(expect.arrayContaining(['<url>', 'temp:D:\\V\\.dlp-studio\\<链接的 hash>']));
   expect(flatten(p.sync).some((a) => a.endsWith('<列表 id>.txt'))).toBe(true);
 });

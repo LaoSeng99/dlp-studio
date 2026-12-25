@@ -1,14 +1,14 @@
 import { useCallback, useState } from 'react';
-import { BUILTIN_PRESETS, SCENES } from '../../../core/args/presets';
 import { aggregateList } from '../../../core/listSync';
 import { useActions, useApp } from '../../../store/context';
 import type { ListRow } from '../../../store/slices/lists';
-import { presetFor } from '../../../store/slices/queue';
+import { presetFor } from '../../../store/slices/presets';
 import { Ago } from '../../components/Ago';
 import c from '../../components/Card.module.css';
 import { Button } from '../../components/controls';
 import { Icon } from '../../components/Icon';
 import { Menu, type MenuEntry } from '../../components/Menu';
+import { presetEntries } from '../../components/presetEntries';
 import s from './ListsPage.module.css';
 
 /** Videos of this list's channels that its archive holds; null while no channel could be counted. */
@@ -72,7 +72,7 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
   );
 }
 
-const PresetChip = ({ id }: { id: string }) => <span className={s.chip}>{presetFor(id).name}</span>;
+const PresetChip = ({ id }: { id: string }) => <span className={s.chip}>{useApp((a) => presetFor(a, id).name)}</span>;
 
 /** round8 R1: Enter or ✓ saves, Esc or ✕ gives up; a taken name keeps it open. */
 function Rename({ list, onDone }: { list: ListRow; onDone(): void }) {
@@ -125,6 +125,8 @@ function Rename({ list, onDone }: { list: ListRow; onDone(): void }) {
 /** round3 B1; 「改预设…」 swaps the same menu for the presets (round8 P1). */
 function ListMore({ list, onRename, onDelete }: { list: ListRow; onRename(): void; onDelete(): void }) {
   const { pickFolder, setListDir, setListPreset, showToast } = useActions();
+  const mine = useApp((a) => a.myPresets);
+  const presetId = useApp((a) => presetFor(a, list.presetId).id);
   const [at, setAt] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState<'more' | 'preset' | null>(null);
   const close = useCallback(() => setOpen(null), []);
@@ -144,12 +146,7 @@ function ListMore({ list, onRename, onDelete }: { list: ListRow; onRename(): voi
   ];
   const presets: MenuEntry[] = [
     { heading: '只影响之后下载的视频，下过的不会重下' },
-    ...BUILTIN_PRESETS.map((p) => ({
-      label: p.name,
-      sub: SCENES[p.base].desc,
-      on: p.id === presetFor(list.presetId).id,
-      onSelect: () => setListPreset(list.id, p.id),
-    })),
+    ...presetEntries(mine, presetId, (id) => void setListPreset(list.id, id)),
   ];
   return (
     <>

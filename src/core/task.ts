@@ -1,4 +1,4 @@
-import type { Segment } from './args/types';
+import type { SceneId, Segment } from './args/types';
 import type { FormatChoice, StreamSet } from './formats';
 import { humanizeError, spawnFailed, type TaskError } from './outcome';
 import type { DownloadMeta, RequestedFormat } from './runner/parse';
@@ -62,6 +62,8 @@ export interface Task {
   url: string;
   host: string;
   presetId: string;
+  /** The user's own preset as it was when pasted; later edits and deletes do not change it. Null for a built-in. */
+  custom?: { name: string; base: SceneId } | null;
   choice: FormatChoice | null;
   /** From the prefetch, for the format picker. Only kept while the task has not started. */
   streams: StreamSet | null;
@@ -178,6 +180,7 @@ export function createTask(i: {
   id: string;
   url: string;
   presetId: string;
+  custom?: Task['custom'];
   kind: 'video' | 'music';
   pickFirst: boolean;
   prefetch: boolean;
@@ -193,6 +196,7 @@ export function createTask(i: {
     url: i.url,
     host: hostOf(i.url),
     presetId: i.presetId,
+    custom: i.custom ?? null,
     choice: null,
     streams: null,
     pickFirst: i.pickFirst,

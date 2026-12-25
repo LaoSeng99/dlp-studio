@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
-import { BUILTIN_PRESETS, SCENES } from '../../../core/args/presets';
+import { SCENES } from '../../../core/args/presets';
 import { type Kind, type Qual, kindOfPreset, pillsOf, presetFromPill } from '../../../core/queue';
 import { useActions, useApp } from '../../../store/context';
-import { presetFor } from '../../../store/slices/queue';
+import { presetFor } from '../../../store/slices/presets';
 import { Button, Toggle } from '../../components/controls';
 import { Icon } from '../../components/Icon';
 import { Menu, type MenuEntry } from '../../components/Menu';
+import { presetEntries } from '../../components/presetEntries';
 import s from './QueuePage.module.css';
 
 const KINDS: readonly [Kind, string, 'music' | 'film'][] = [['music', '音乐', 'music'], ['video', '视频', 'film']];
@@ -40,10 +41,11 @@ export function QueueTop() {
 
 function PresetPills() {
   const presetId = useApp((a) => a.settings.queuePresetId);
+  const base = useApp((a) => presetFor(a, presetId).base);
   const { updateSettings } = useActions();
   const lit = pillsOf(presetId);
   const pick = (p: { kind: Kind } | { qual: Qual }) =>
-    void updateSettings({ queuePresetId: presetFromPill(presetId, presetFor(presetId).base, p) });
+    void updateSettings({ queuePresetId: presetFromPill(presetId, base, p) });
   return (
     <>
       <div className={s.pills} role="radiogroup" aria-label="种类">
@@ -73,7 +75,7 @@ function SubBar() {
     void updateSettings({ pickFirst: on });
     showToast(on ? '之后粘贴的链接会先等你选规格，不会自动开始' : '恢复粘贴即下载');
   };
-  const preset = presetFor(presetId);
+  const preset = useApp((a) => presetFor(a, presetId));
   return (
     <div className={s.subbar}>
       <span className={s.pdesc}>
@@ -95,15 +97,11 @@ function PresetPicker() {
   const { updateSettings, setView } = useActions();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
-  const current = presetFor(presetId);
+  const current = useApp((a) => presetFor(a, presetId));
+  const mine = useApp((a) => a.myPresets);
   const entries: MenuEntry[] = [
     { heading: '内置' },
-    ...BUILTIN_PRESETS.map((p) => ({
-      label: `${kindOfPreset(p.base) === 'music' ? '♪' : '▶'} ${p.name}`,
-      sub: SCENES[p.base].desc,
-      on: p.id === current.id,
-      onSelect: () => void updateSettings({ queuePresetId: p.id }),
-    })),
+    ...presetEntries(mine, current.id, (id) => void updateSettings({ queuePresetId: id }), true),
     'sep',
     { label: '管理预设…', onSelect: () => setView('presets') },
   ];

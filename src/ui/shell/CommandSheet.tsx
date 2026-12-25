@@ -6,6 +6,7 @@ import type { Segment } from '../../core/args/types';
 import type { Task } from '../../core/task';
 import { useActions, useApp } from '../../store/context';
 import { previewListCommands } from '../../store/slices/lists';
+import { presetFor } from '../../store/slices/presets';
 import { previewSegments } from '../../store/slices/queue';
 import { CommandCode } from '../components/CommandCode';
 import { Icon } from '../components/Icon';
@@ -73,7 +74,8 @@ function QueueCommand() {
   const paths = useApp((a) => a.paths);
   const settings = useApp((a) => a.settings);
   const draftUrl = useApp((a) => a.draftUrl);
-  const segments = useMemo(() => previewSegments({ paths, settings, draftUrl }), [paths, settings, draftUrl]);
+  const myPresets = useApp((a) => a.myPresets);
+  const segments = useMemo(() => previewSegments({ paths, settings, draftUrl, myPresets }), [paths, settings, draftUrl, myPresets]);
   if (!segments || !paths) return null;
   return (
     <>
@@ -121,8 +123,9 @@ function ListCommands({ id }: { id: string }) {
   const first = useApp((a) => a.channels[a.channelIds[id]?.[0]]);
   const n = useApp((a) => a.channelIds[id]?.length ?? 0);
   const paths = useApp((a) => a.paths);
+  const preset = useApp((a) => presetFor(a, list?.presetId ?? ''));
   if (!list || !paths) return null;
-  const { check, sync } = previewListCommands(list, first ?? null, paths);
+  const { check, sync } = previewListCommands(list, preset, first ?? null, paths);
   return (
     <>
       <Head title={`同步「${list.name}」时每个频道跑的命令`} sub={n > 1 ? '以第一个频道为例' : undefined} />

@@ -6,10 +6,9 @@ import {
   extOfChoice, findAudio, findVideo, type FormatChoice, initialChoice, isSurround, kindOfChoice, recommend, type StreamSet, type Tag, type VideoStream,
 } from '../../../core/formats';
 import type { SceneId } from '../../../core/args/types';
-import { kindOfPreset } from '../../../core/queue';
+import { kindOfPreset, baseOf } from '../../../core/queue';
 import type { Task } from '../../../core/task';
 import { useActions, useApp } from '../../../store/context';
-import { presetFor } from '../../../store/slices/queue';
 import { Button, Seg } from '../../components/controls';
 import { Modal } from '../../components/Modal';
 import s from './FormatPicker.module.css';
@@ -59,7 +58,7 @@ export function FormatPicker() {
 
 function Picker({ t, streams }: { t: Task; streams: StreamSet }) {
   const { applyPicker, closePicker } = useActions();
-  const base = presetFor(t.presetId).base;
+  const base = baseOf(t);
   const [draft, setDraft] = useState<FormatChoice | null>(() => t.choice ?? initialChoice(streams, base));
   const [tab, setTab] = useState<'rec' | 'diy'>(t.choice && t.choice.rec < 0 ? 'diy' : 'rec');
   if (!draft) return null;

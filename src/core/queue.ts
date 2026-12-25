@@ -69,7 +69,10 @@ export function presetFromPill(currentId: string, currentBase: SceneId, pick: { 
   return `${next.kind}-${next.qual}` as SceneId;
 }
 
-export const presetShort = (base: SceneId): string => SCENES[base].short;
+/** A built-in preset's id is its base. */
+export const baseOf = (t: Pick<Task, 'presetId' | 'custom'>): SceneId => t.custom?.base ?? (t.presetId as SceneId);
+
+export const presetShort = (t: Pick<Task, 'presetId' | 'custom'>): string => t.custom?.name ?? SCENES[baseOf(t)].short;
 
 /** `example.com · 14:48 · 约 301 MB`, or a waiting line while the prefetch has not answered yet. */
 export function cardSubtitle(t: Task): string {

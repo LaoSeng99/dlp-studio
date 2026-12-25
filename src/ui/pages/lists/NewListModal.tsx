@@ -4,6 +4,7 @@ import { BUILTIN_PRESETS } from '../../../core/args/presets';
 import { type NewListDraft, validateNewList } from '../../../core/listSync';
 import { useActions, useApp } from '../../../store/context';
 import { listRoot, previewListCommands } from '../../../store/slices/lists';
+import { presetFor } from '../../../store/slices/presets';
 import { CommandCode } from '../../components/CommandCode';
 import { Button } from '../../components/controls';
 import { Icon } from '../../components/Icon';
@@ -20,6 +21,8 @@ export function NewListModal() {
   const [saving, setSaving] = useState(false);
   const names = useApp(useShallow((a) => a.listOrder.map((id) => a.lists[id].name)));
   const settings = useApp((a) => a.settings);
+  const mine = useApp((a) => a.myPresets);
+  const preset = useApp((a) => presetFor(a, d.presetId));
   const paths = useApp((a) => a.paths);
   const { closeNewList, createList, pickFolder } = useActions();
   const patch = (p: Partial<NewListDraft>) => {
@@ -27,7 +30,7 @@ export function NewListModal() {
     setFailed(null);
   };
 
-  const v = validateNewList(d, names, listRoot(d.presetId, settings));
+  const v = validateNewList(d, names, listRoot(preset, settings));
   const nameTaken = d.name.trim() !== '' && names.includes(d.name.trim());
   const badDir = d.dirTouched && d.name.trim() !== '' && !nameTaken && v.problem !== null;
   const create = () => {
@@ -36,10 +39,10 @@ export function NewListModal() {
     void createList(d).then(setFailed).finally(() => setSaving(false));
   };
   const pick = async () => {
-    const dir = await pickFolder(v.dir || listRoot(d.presetId, settings));
+    const dir = await pickFolder(v.dir || listRoot(preset, settings));
     if (dir) setD((now) => ({ ...now, dir, dirTouched: true }));
   };
-  const preview = paths && previewListCommands({ id: '<列表 id>', presetId: d.presetId, outputDir: v.dir, redownloadNext: false }, v.urls[0] ? { id: '', url: v.urls[0] } : null, paths);
+  const preview = paths && previewListCommands({ id: '<列表 id>', outputDir: v.dir, redownloadNext: false }, preset, v.urls[0] ? { id: '', url: v.urls[0] } : null, paths);
 
   return (
     <Modal
@@ -88,6 +91,15 @@ export function NewListModal() {
                 </option>
               ))}
             </optgroup>
+            {mine.length > 0 && (
+              <optgroup label="我的">
+                {mine.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
         <label htmlFor="nl-dir">保存到</label>
