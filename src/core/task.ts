@@ -170,6 +170,9 @@ export function retryPlan(t: Task): RetryPlan | null {
   return { kind: 'resume', round: round + 1, delayMs: autoRetryDelays.ms[round], fragment };
 }
 
+/** Failed, and worth running as it is. A refused link needs a new one first. */
+export const canRetry = (t: Task | undefined): boolean => t?.status === 'failed' && t.error?.code !== 'denied';
+
 export const STDERR_TAIL = 20;
 
 /** Kept across a restart. A live recording is not: it cannot resume, so a rerun would start a new recording. */

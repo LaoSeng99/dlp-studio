@@ -31,7 +31,7 @@ import type { Settings } from '../../core/settings';
 import { channelTempKey, extractUrls, normalizeUrl } from '../../core/urls';
 import type { ListItemRow, ListRow } from '../../platform/types';
 import type { AppPaths } from '../../shared/paths';
-import { listHistoryRow } from '../effects';
+import { listHistoryRow, withRealSize } from '../effects';
 import { type AppState, errText, type Slice } from '../types';
 import { presetFor } from './presets';
 import { NO_URL_TOAST, TEMP_KEY_PLACEHOLDER } from './queue';
@@ -133,6 +133,8 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
     finish(): void;
   }
   const sessions = new Map<string, Session>();
+  /** One at a time: a video's success takes the place of its earlier failure, so the order counts. */
+  let writing: Promise<unknown> = Promise.resolve();
   /** New videos of the sync round a list is in, for the one notification at its end. */
   const roundAdded = new Map<string, number>();
 
@@ -277,7 +279,11 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
       const vid = o.meta?.id ?? (o.kind === 'failed' ? o.errorId : null);
       const entry = vid === null ? undefined : entries.find((e) => e.key?.endsWith(` ${vid}`));
       const row = listHistoryRow(o, { listId: l.id, presetId: l.presetId, kind, channelUrl: c.url, entry, argsJson: JSON.stringify(segments) });
-      history.insertFromList(row).then(get().historyChanged).catch((e) => toast(`历史没能保存：${errText(e)}`));
+      writing = writing
+        .then(() => withRealSize(platform, row))
+        .then((r) => history.insertFromList(r))
+        .then(get().historyChanged)
+        .catch((e) => toast(`历史没能保存：${errText(e)}`));
     };
 
     s.inPool = syncId(id);

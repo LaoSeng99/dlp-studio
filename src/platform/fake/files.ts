@@ -14,6 +14,8 @@ export interface FakeFiles extends FilesApi {
   kept: Map<string, string>;
   /** URLs whose gap output was discarded; a `heal` URL then downloads without gaps. */
   refilled: Set<string>;
+  /** Sizes tests give to finished files; any other path has none. */
+  sizes: Map<string, number>;
   /** Task temp folders that exist; a kept-fragment file's temp must be among them. */
   temps: Set<string>;
   tempLog: { op: 'prepare' | 'remove'; dir: string }[];
@@ -36,13 +38,16 @@ export function createFakeFiles(): FakeFiles {
   const kept = new Map<string, string>();
   const refilled = new Set<string>();
   const temps = new Set<string>();
+  const sizes = new Map<string, number>();
   const tempLog: FakeFiles['tempLog'] = [];
   return {
     facts,
     kept,
     refilled,
     temps,
+    sizes,
     tempLog,
+    size: async (path) => sizes.get(path) ?? null,
     async prepareTemp(dir) {
       temps.add(dir);
       tempLog.push({ op: 'prepare', dir });

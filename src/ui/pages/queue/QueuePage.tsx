@@ -2,6 +2,7 @@ import { AnimatePresence } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { queueSections } from '../../../core/queue';
+import { canRetry } from '../../../core/task';
 import type { AppState } from '../../../store';
 import { useActions, useApp } from '../../../store/context';
 import { presetFor } from '../../../store/slices/presets';
@@ -22,6 +23,8 @@ import { TaskCard } from './TaskCard';
 // One selector per array: useShallow compares one level deep, so an object of two fresh arrays would never settle.
 const selectActive = (a: AppState) => queueSections(a.tasks, a.order).active;
 const selectFinished = (a: AppState) => queueSections(a.tasks, a.order).finished;
+
+const selectRetryable = (a: AppState) => a.order.filter((id) => canRetry(a.tasks[id])).length;
 
 const isEditable = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement);
@@ -67,7 +70,8 @@ export function QueuePage() {
 function QueueGrid({ onDrained }: { onDrained: () => void }) {
   const active = useApp(useShallow(selectActive));
   const finished = useApp(useShallow(selectFinished));
-  const { clearFinished } = useActions();
+  const retryable = useApp(selectRetryable);
+  const { clearFinished, retryAllFailed } = useActions();
   const ids = [...active, ...finished];
   // Fill-in waits for the exit only when a card left in this render (style.md §3).
   const prev = useRef(ids);
@@ -95,6 +99,11 @@ function QueueGrid({ onDrained }: { onDrained: () => void }) {
             已结束<small>{finished.length}</small>
             {finished.length > 0 && (
               <span className={l.r}>
+                {retryable > 1 && (
+                  <button type="button" className={`${l.link} ${s.again}`} onClick={retryAllFailed}>
+                    重试失败的 {retryable} 个
+                  </button>
+                )}
                 <button type="button" className={l.link} onClick={clearFinished}>
                   清除已完成
                 </button>

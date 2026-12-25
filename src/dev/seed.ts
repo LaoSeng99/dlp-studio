@@ -97,6 +97,20 @@ function seedPickFirst(store: AppStore) {
   });
 }
 
+/** Three failed cards: two can run again, the refused one needs a new link. */
+function seedFailed(store: AppStore) {
+  seedQueue(store);
+  const { tasks } = store.app.getState();
+  const failed = (id: string, title: string, g: number, error: Task['error']) =>
+    task(id, 'video-best', { status: 'failed', stage: { kind: 'starting' }, meta: ok(title, 600, 210, g, true), error });
+  const more = [
+    tasks['members-only'],
+    failed('charge', 'Charge', 3, { code: 'network', message: '网络不可用，检查连接后重试' }),
+    failed('glass', 'Glass Half', 0, { code: 'denied', message: '链接被拒绝（403）：可能已过期、换了网络，或需要来源页' }),
+  ];
+  store.app.setState({ tasks: { spring: tasks.spring, ...Object.fromEntries(more.map((t) => [t.id, t])) }, order: ['spring', ...more.map((t) => t.id)], counters: { running: 0, prefetching: 0, live: 0 } });
+}
+
 /** The queue with the exit window open; `saving` after 保存录像并退出. */
 function seedExit(store: AppStore, o: { live?: boolean; saving?: boolean } = {}) {
   seedQueue(store);
@@ -196,6 +210,7 @@ const SEEDS: Record<string, (store: AppStore, platform: Platform) => void> = {
   'picker-list': (s) => seedPickerList(s, false),
   'picker-list-loading': (s) => seedPickerList(s, true),
   'pick-first': seedPickFirst,
+  'queue-failed': seedFailed,
   exit: (s) => seedExit(s),
   'exit-live': (s) => seedExit(s, { live: true }),
   'exit-saving': (s) => seedExit(s, { live: true, saving: true }),

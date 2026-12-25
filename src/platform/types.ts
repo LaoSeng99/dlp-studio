@@ -43,6 +43,8 @@ export interface FilesApi {
   prepareTemp(dir: string): Promise<void>;
   /** Deletes a task's temp folder and everything yt-dlp left in it. */
   removeTemp(dir: string): Promise<void>;
+  /** In bytes; null when there is no such file. */
+  size(path: string): Promise<number | null>;
 }
 
 /** A list's --download-archive file, <extractor> <id> per line. yt-dlp owns it; the app touches it only while the list is not syncing. */

@@ -111,6 +111,7 @@ pub fn run() {
             files::discard_gap_output,
             files::prepare_temp,
             files::remove_temp,
+            files::file_size,
             archive::archive_read,
             archive::archive_add,
             archive::archive_delete,

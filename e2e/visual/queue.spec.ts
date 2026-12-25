@@ -16,6 +16,17 @@ for (const skin of ['dark', 'warm'] as const) {
   });
 }
 
+test('queue · 重试失败的 runs every failed card again but the refused one', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText(['removed', 'offline', 'denied'].map((x) => `https://example.com/v/slow-${x}`).join('\n')));
+  await expect(page.locator('article[data-status="failed"]')).toHaveCount(3, { timeout: 15_000 });
+  await page.getByRole('button', { name: '重试失败的 2 个' }).click();
+  await expect(page.locator('article[data-status="failed"]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^重试失败的/ })).toHaveCount(0);
+  await expect(page.locator('article[data-status="failed"]')).toHaveCount(3, { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
 test('queue · Ctrl+V anywhere adds the link, the card runs to done', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const errors = await openApp(page, 'dark');

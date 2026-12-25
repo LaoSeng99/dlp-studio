@@ -4,7 +4,7 @@ import { fmtClock, fmtSize, fmtSpeed } from '../../../core/fmt';
 import { isPickable } from '../../../core/formats';
 import { cardSubtitle, nodeLabel, presetShort, queuePosition } from '../../../core/queue';
 import { postprocessLabel, timelineState } from '../../../core/stage';
-import type { Task } from '../../../core/task';
+import { canRetry, type Task } from '../../../core/task';
 import { useActions, useApp, useProgress } from '../../../store/context';
 import { Button } from '../../components/controls';
 import { Icon } from '../../components/Icon';
@@ -473,7 +473,7 @@ function Foot({ t }: { t: Task }) {
       return (
         <>
           <span className={c.e}>{t.error?.message}</span>
-          {t.error?.code !== 'denied' && (
+          {canRetry(t) && (
             <Button variant="soft" onClick={() => retryTask(t.id)}>
               <Icon name="retry" />
               重试

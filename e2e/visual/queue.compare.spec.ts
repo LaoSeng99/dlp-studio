@@ -10,3 +10,11 @@ for (const skin of ['dark', 'warm'] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+for (const skin of ['dark', 'warm'] as const) {
+  test(`queue-failed · ${skin}`, async ({ page }) => {
+    await openApp(page, skin, 'queue', 'queue-failed');
+    await expect(page.getByRole('button', { name: '重试失败的 2 个' })).toBeVisible();
+    await page.screenshot({ animations: 'disabled', path: `e2e/visual/out/queue-failed-${skin}-app.png` });
+  });
+}

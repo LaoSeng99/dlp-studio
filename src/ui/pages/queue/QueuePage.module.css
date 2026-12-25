@@ -42,3 +42,4 @@
 .syncbar { margin: 8px 20px 0 8px; padding: 8px 8px 8px 14px; border-radius: 12px; display: flex; align-items: center; gap: 10px; font-size: 12px; animation: fade .3s; flex-shrink: 0 }
 .syncbar b { font-weight: 600 }
 .syncbar > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.again { margin-right: 14px }

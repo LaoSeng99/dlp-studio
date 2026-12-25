@@ -60,6 +60,13 @@ export function listHistoryRow(
   };
 }
 
+/** What is really on disk; the site's figure is often an estimate, or from before a conversion. */
+export async function withRealSize(platform: Platform, row: NewHistoryRow): Promise<NewHistoryRow> {
+  if (!row.filePath) return row;
+  const size = await platform.files.size(row.filePath).catch(() => null);
+  return size === null ? row : { ...row, sizeBytes: size };
+}
+
 const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')) + 1);
 
 /** Runs on a status change. Cancelled tasks are not written (components.md §7.2). */

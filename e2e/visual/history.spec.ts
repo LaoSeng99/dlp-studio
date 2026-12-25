@@ -49,7 +49,7 @@ test('history · what a row offers depends on its result and its list', async ({
   await expect(page.getByRole('menuitem', { name: /下次同步重新下载 文件移到回收站，「车机歌单」会再下一次/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await more(page, '需要登录').click();
-  await expect(page.getByRole('menuitem')).toHaveText(['复制链接', '删除记录只删这条记录']);
+  await expect(page.getByRole('menuitem')).toHaveText(['复制链接', '删除记录没下完的文件一起清掉']);
   await page.keyboard.press('Escape');
   await expect(row(page, '需要登录').getByRole('button', { name: '重试' })).toBeVisible();
   await expect(row(page, '需要登录').getByRole('button', { name: '打开' })).toHaveCount(0);

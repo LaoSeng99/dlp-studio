@@ -129,6 +129,12 @@ pub fn remove_temp(dir: String) -> Result<(), String> {
     remove_temp_inner(Path::new(&dir))
 }
 
+/// Null when there is no such file, e.g. moved away right after the download.
+#[tauri::command]
+pub fn file_size(path: String) -> Option<u64> {
+    std::fs::metadata(path).ok().filter(|m| m.is_file()).map(|m| m.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +146,16 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn size_of_a_file_only() {
+        let dir = scratch("size");
+        let file = dir.join("片头.mp4");
+        fs::write(&file, vec![0u8; 1234]).unwrap();
+        assert_eq!(file_size(file.to_string_lossy().into()), Some(1234));
+        assert_eq!(file_size(dir.to_string_lossy().into()), None);
+        assert_eq!(file_size(dir.join("gone.mp4").to_string_lossy().into()), None);
     }
 
     #[test]

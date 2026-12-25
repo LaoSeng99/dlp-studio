@@ -123,9 +123,11 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
       if (how === 'resync' && l && busy(l)) return toast(`「${l.name}」正在同步，先停下来再删`);
       removing.add(id);
       let file: string | null;
+      let job: string | null = null;
       try {
         file = await removeFiles(h, l, how);
         if (file === null) return;
+        if (h.status !== 'done') job = await db.jobOf(id);
         await db.remove(id);
       } catch (e) {
         return toast(`没能删除记录：${errText(e)}`);
@@ -136,7 +138,8 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
       set({ history: (get().history ?? []).filter((x) => x.id !== id), historyCounts: { all: all - 1, matched: matched - 1 } });
       // Fetched before this row left, a page still on its way would bring it back.
       get().historyChanged();
-      if (how === 'record') toast(h.listId === null ? '已删除记录，文件没有动' : '已删除记录，文件和 archive 都没动');
+      if (how === 'record' && h.status !== 'done') toast(get().dropJobTemp(job) ? '已删除记录和没下完的文件' : '已删除记录');
+      else if (how === 'record') toast(h.listId === null ? '已删除记录，文件没有动' : '已删除记录，文件和 archive 都没动');
       else toast(how === 'resync' && l ? `已删除，下次同步「${l.name}」会重新下载它` : `已删除记录，${file}`);
     },
 

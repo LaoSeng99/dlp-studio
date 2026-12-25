@@ -153,6 +153,52 @@ describe('retrying a pasted link', () => {
   });
 });
 
+describe('sizes and leftovers', () => {
+  it('shows what is on disk, for a pasted link and for a list', async () => {
+    const { s, open, makeList, platform } = await setup();
+    platform.files.size = async (p) => (p.endsWith('.mp4') ? 111 : p.includes('Sintel') ? 222 : null);
+    s().addFromText('https://example.com/v/ok');
+    await all();
+    const { ch } = await makeList(['https://example.com/@ok']);
+    s().syncChannels(ch);
+    await all();
+    const rows = await open();
+    expect(rows.find((h) => h.listId === null)).toMatchObject({ status: 'done', sizeBytes: 111 });
+    expect(rows.find((h) => h.title === 'Sintel')?.sizeBytes).toBe(222);
+    // Unreadable: the site's figure stays.
+    expect(rows.find((h) => h.title === 'Big Buck Bunny')?.sizeBytes).toBeGreaterThan(1000);
+  });
+
+  it('deleting a failed row clears its temp folder, unless a card still needs it', async () => {
+    const { s, open, platform, toasts } = await setup();
+    s().addFromText('https://example.com/v/removed');
+    await all();
+    const [h] = await open();
+    const [dir] = platform.files.temps;
+    await s().removeHistory(h.id, 'record');
+    expect(toasts[toasts.length - 1]).toBe('已删除记录');
+    expect([...platform.files.temps]).toEqual([dir]);
+
+    s().retryTask(s().order[0]);
+    await all();
+    s().clearFinished();
+    await s().removeHistory(s().history![0].id, 'record');
+    expect(toasts[toasts.length - 1]).toBe('已删除记录和没下完的文件');
+    expect(platform.files.temps.size).toBe(0);
+  });
+
+  it('retries every failed card at once, except refused links', async () => {
+    const { s, tasks } = await setup();
+    s().addFromText(['removed', 'offline', 'denied', 'ok'].map((x) => `https://example.com/v/${x}`).join('\n'));
+    await all();
+    expect(tasks().map((t) => t.status)).toEqual(['failed', 'failed', 'failed', 'done']);
+    s().retryAllFailed();
+    expect(tasks().map((t) => t.status === 'failed' || t.status === 'done')).toEqual([false, false, true, true]);
+    await all();
+    expect(tasks()[0].status).toBe('failed');
+  });
+});
+
 describe('retrying a video of a list', () => {
   it('downloads that one into the list folder, then records it, so the next sync skips it', async () => {
     const { s, open, makeList, tasks, lastArgs, platform, toasts } = await setup();

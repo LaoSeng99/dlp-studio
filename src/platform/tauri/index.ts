@@ -28,6 +28,7 @@ export function createTauriPlatform(): Platform {
       discardGapOutput: (file, temp) => invoke('discard_gap_output', { file, temp }),
       prepareTemp: (dir) => invoke('prepare_temp', { dir }),
       removeTemp: (dir) => invoke('remove_temp', { dir }),
+      size: (path) => invoke('file_size', { path }),
     },
     archive: {
       read: (listId) => invoke('archive_read', { listId }),

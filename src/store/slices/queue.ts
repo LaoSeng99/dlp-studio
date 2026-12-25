@@ -8,7 +8,7 @@ import { fromJson } from '../../core/meta';
 import { type Kind, kindOfPreset } from '../../core/queue';
 import type { Settled } from '../../core/runner/pool';
 import { planStages } from '../../core/stage';
-import { createTask, isRestorable, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
+import { canRetry, createTask, isRestorable, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
 import { judge, needsVerify, parseProbe, probeArgs, repairArgs, repairTmp } from '../../core/verify';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
 import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, playlistIdOf, sanitizeName, tempKey, urlHash8, urlKey } from '../../core/urls';
@@ -17,7 +17,7 @@ import type { ListRow } from '../../platform/types';
 import type { Settings } from '../../core/settings';
 import type { HistoryItem, PastDownload } from '../../shared/history';
 import type { AppPaths } from '../../shared/paths';
-import { runEffects } from '../effects';
+import { runEffects, withRealSize } from '../effects';
 import { createQueuePersist } from '../persist';
 import { type AppState, errText, type Slice } from '../types';
 import { presetFor, presetOfRow } from './presets';
@@ -52,9 +52,13 @@ export interface QueueSlice {
   cancel(id: string): void;
   /** Runs a failed task again with the same args, so yt-dlp resumes its .part file. */
   retryTask(id: string): void;
+  /** Every failed card that can run again as it is; ones needing a new link stay. */
+  retryAllFailed(): void;
   clearFinished(): void;
   /** Downloads a failed history row again, as a card. `job` is what the row kept; `list` is its list, if that still exists. */
   retryFromHistory(h: HistoryItem, job: string | null, list: ListRow | null): boolean;
+  /** After its failed history row is deleted: removes the .part it could have resumed from. False when there is none, or a card still uses it. */
+  dropJobTemp(job: string | null): boolean;
   /** On a done task: open its file with the default app, or show it in Explorer. */
   openFile(id: string): void;
   revealFile(id: string): void;
@@ -249,7 +253,8 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     // Only a failure is retried from its row.
     const jobJson = c && row.status !== 'done' ? JSON.stringify(job) : null;
     recording = recording
-      .then(() => platform.db.history.insert({ ...row, listId: c?.listId ?? null, jobJson }, c?.replaces))
+      .then(() => withRealSize(platform, row))
+      .then((r) => platform.db.history.insert({ ...r, listId: c?.listId ?? null, jobJson }, c?.replaces))
       .then((rowId) => {
         if (c) c.replaces = row.status === 'done' ? undefined : rowId;
         get().historyChanged();
@@ -271,12 +276,10 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
   /** A failed task keeps its temp folder, so 重试 resumes the .part; one past refilling has nothing left to resume. */
   const leavesForGood = (prev: Task, next: Task) =>
     (next.status === 'done' && prev.status !== 'done') || (next.status === 'failed' && prev.status === 'awaiting-gap');
-  const tempOf = (id: string): string | null => {
-    const c = jobs.get(id);
-    return c?.job.temp ? tempDirOf(c.paths.outputDir, c.job.temp) : null;
-  };
-  const dropTemp = (id: string) => {
-    const dir = tempOf(id);
+  const tempDir = (c: JobCtx | null | undefined): string | null => (c?.job.temp ? tempDirOf(c.paths.outputDir, c.job.temp) : null);
+  const tempOf = (id: string) => tempDir(jobs.get(id));
+  const dropTemp = (id: string) => removeTemp(tempOf(id));
+  const removeTemp = (dir: string | null) => {
     if (dir) platform.files.removeTemp(dir).catch((e) => get().showToast(`没能删掉下载的中间文件：${errText(e)}`));
   };
 
@@ -737,6 +740,17 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       const { segments } = t;
       dispatch(id, { type: 'requeue' });
       enqueueDownload(id, segments, false);
+    },
+
+    retryAllFailed() {
+      for (const id of get().order) if (canRetry(get().tasks[id])) get().retryTask(id);
+    },
+
+    dropJobTemp(job) {
+      const dir = tempDir(readJob(job));
+      if (dir === null || [...jobs.values()].some((c) => tempDir(c) === dir)) return false;
+      removeTemp(dir);
+      return true;
     },
 
     openFile(id) {
