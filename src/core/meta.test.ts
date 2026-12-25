@@ -25,6 +25,13 @@ describe('fromJson', () => {
     expect(r?.requested?.map((f) => f.formatId)).toEqual(['0', '1']);
   });
 
+  it('returns the streams the picker offers', () => {
+    const formats = [{ format_id: '1', vcodec: 'none', acodec: 'opus', tbr: 100 }, { format_id: '0', vcodec: 'vp9', acodec: 'none' }];
+    const r = fromJson(JSON.stringify({ ...video, formats }));
+    expect(r?.streams.video.map((s) => s.id)).toEqual(['0']);
+    expect(r?.streams.audio[0].sizeBytes).toBe(150_000);
+  });
+
   it('a top-level size wins over the sum', () => {
     expect(fromJson(JSON.stringify({ ...video, filesize: 5 }))?.meta).toMatchObject({ sizeBytes: 5, sizeApprox: false });
   });

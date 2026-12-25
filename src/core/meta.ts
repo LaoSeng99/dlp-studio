@@ -1,3 +1,4 @@
+import { type StreamSet, streamsFromFormats } from './formats';
 import { isObj, metaFromObject, requestedFromValue, type RequestedFormat } from './runner/parse';
 import { metaFromDownload, type MetaFields } from './task';
 
@@ -5,6 +6,8 @@ export interface PrefetchInfo {
   meta: MetaFields;
   /** `[]` when one single-file format was picked, as DLPFMTS prints it. null if `-J` said nothing about formats. */
   requested: RequestedFormat[] | null;
+  /** What the format picker offers. */
+  streams: StreamSet;
 }
 
 function parseInfo(stdout: string): unknown {
@@ -33,5 +36,5 @@ export function fromJson(stdout: string): PrefetchInfo | null {
     meta.sizeBytes = requested.reduce((n, f) => n + (f.sizeBytes ?? 0), 0);
     meta.sizeApprox = requested.some((f) => f.sizeApprox);
   }
-  return { meta, requested };
+  return { meta, requested, streams: streamsFromFormats(v.formats, meta.durationSec) };
 }
