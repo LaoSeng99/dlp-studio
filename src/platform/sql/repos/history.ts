@@ -65,7 +65,9 @@ const FIND_DONE = `SELECT title, file_path, finished_at FROM history
   WHERE status = 'done' AND (url_key = ? OR (extractor = ? AND video_id = ?))
   ORDER BY finished_at DESC LIMIT 1`;
 
-const DROP_FAILURE = "DELETE FROM history WHERE status = 'failed' AND list_id = ? AND (url = ? OR (extractor = ? AND video_id = ?))";
+/** By id first: a video that failed before its metadata may only have the channel's link, which its neighbours share. */
+const DROP_FAILURE =
+  "DELETE FROM history WHERE status = 'failed' AND list_id = ? AND CASE WHEN video_id IS NULL OR ? IS NULL THEN url = ? ELSE video_id = ? END";
 
 export function historyRepo(db: SqlExecutor): HistoryRepo {
   const insert = async (r: NewHistoryRow) => {
@@ -76,7 +78,7 @@ export function historyRepo(db: SqlExecutor): HistoryRepo {
   return {
     insert,
     async insertFromList(r) {
-      await db.execute(DROP_FAILURE, [r.listId, r.url, r.extractor, r.videoId]);
+      await db.execute(DROP_FAILURE, [r.listId, r.videoId, r.url, r.videoId]);
       return insert(r);
     },
     async findDone(q) {

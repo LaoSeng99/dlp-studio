@@ -177,6 +177,7 @@ async function paste(page) {
         return t ? JSON.stringify({ status: t.status, stage: t.stage, meta: t.meta.state, title: t.meta.title, files: t.files, error: t.error }) : 'none';
       });
       if (s !== seen) { log(s); seen = s; }
+      if (s.includes('"status":"awaiting-name"')) await page.getByRole('button', { name: '用默认名', exact: true }).click();
       const pct = await page.evaluate(() => Object.values(window.__dlp.store.progress.store.getState().byId)[0]?.percent ?? null);
       if (pct !== null && pct > 30 && pct < 90 && !midShot) {
         midShot = true;
@@ -334,7 +335,7 @@ async function m3u8(page) {
     log('3. auto-skip off, segment 1 is 404: abort, resume x3, skip, check, accept the gap');
     await st((s) => s.updateSettings({ autoSkipFragments: false }));
     const g = await add(`${base}/gap/master.m3u8`);
-    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名', exact: true }).click();
     await until(g, (t) => t.status === 'waiting-retry', 150000);
     await shot(page, 'm3u8-retry-wait');
     await until(g, (t) => t.status === 'awaiting-gap', 600000);
@@ -350,7 +351,7 @@ async function m3u8(page) {
     missing.add('/gapfill/seg002.ts');
     missing.add('/gapfill/seg004.ts');
     const f = await add(`${base}/gapfill/master.m3u8`);
-    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名', exact: true }).click();
     const f1 = await until(f, (t) => t.status === 'awaiting-gap' || finished(t), 120000);
     const card = page.locator(`article[data-id="${f}"]`);
     log('  first run:', JSON.stringify({ status: f1.status, skipped: f1.skippedFragments, totals: f1.fragmentTotals, gap: f1.gap, frags: frags().length }));
@@ -373,7 +374,7 @@ async function m3u8(page) {
     log('8. the same source again: skip, then download again');
     const seenDialog = page.getByRole('dialog', { name: '这个视频下载过了' });
     const d1 = await add(`${base}/dup/master.m3u8?t=1`);
-    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名', exact: true }).click();
     const first = await until(d1, finished);
     await page.waitForTimeout(500);
     const before = (await st((s) => s.order)).length;
@@ -387,7 +388,7 @@ async function m3u8(page) {
     log('  after skip:', JSON.stringify(afterSkip));
     const d3 = await add(`${base}/dup/master.m3u8?t=3`);
     await seenDialog.getByRole('button', { name: '重新下载' }).click();
-    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名', exact: true }).click();
     const again = await until(d3, finished);
     note('dup', again, { firstStatus: first.status, seenStatus: seen.status, seenFile: seen.seen?.past.filePath ? path.basename(seen.seen.past.filePath) : null,
       skipAddedCards: afterSkip.cards, skipRan: afterSkip.ran, forceOverwrites: again.segments.some((x) => x.args.includes('--force-overwrites')) });
@@ -396,14 +397,14 @@ async function m3u8(page) {
     if (want('disguised')) {
     log('4. disguised .image segments with a PNG head');
     const d = await add(`${base}/disguised/master.m3u8`);
-    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名', exact: true }).click();
     note('disguised', await until(d, finished));
 
     }
     if (want('token')) {
     log('5. expired token: 403, then a new link');
     const k = await add(`${base}/token/master.m3u8?t=old`);
-    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名', exact: true }).click();
     const kt = await until(k, finished);
     log('  token error:', kt.error?.code, kt.error?.message);
     await page.locator(`article[data-id="${k}"]`).getByRole('button', { name: '换新链接续传' }).click();
@@ -420,7 +421,7 @@ async function m3u8(page) {
     log('6. live: record, then stop and save');
     for (let i = 0; i < 40 && !fs.existsSync(path.join(liveDir, 'master.m3u8')); i++) await page.waitForTimeout(250);
     const l = await add(`${base}/live/master.m3u8`);
-    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名', exact: true }).click();
     await until(l, (t) => t.status === 'running' && t.meta.isLive && t.stage?.kind === 'download', 60000);
     log('  counters while live:', JSON.stringify(await st((s) => s.counters)));
     await page.waitForTimeout(8000);
@@ -577,7 +578,7 @@ async function persist(page) {
     log('1. split streams: hidden temp while running, reload half way, resume');
     const url = `${base}/split/master.m3u8`;
     await st((s, u) => s.addFromText(u), url);
-    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名', exact: true }).click();
     await until(url, (t) => t.status === 'running' && t.stage?.kind === 'download');
     for (let i = 0; i < 100 && hits.filter((h) => h.includes('/split/')).length < 12; i++) await page.waitForTimeout(200);
     report.badgeWhileRunning = await badge();
@@ -629,7 +630,7 @@ async function persist(page) {
     delay.ms = 1000;
     const curl = `${base}/cancel/master.m3u8`;
     await st((s, u) => s.addFromText(u), curl);
-    await nameDialog.getByRole('button', { name: '用默认名' }).click();
+    await nameDialog.getByRole('button', { name: '用默认名', exact: true }).click();
     const c = await until(curl, (t) => t.status === 'running' && t.stage?.kind === 'download');
     await page.waitForTimeout(3000);
     report.cancelBefore = listing(outDir);
@@ -1003,7 +1004,217 @@ async function format(page) {
   }
 }
 
-const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, shot: (page) => shot(page, process.argv[3] || 'shot') };
+/** Feeds and media for `lists`: `down` paths 404 until removed from it, /slow/ is throttled, ranges work so a stop can resume. */
+function serveFeeds(root, down, hits) {
+  const http = require('http');
+  const feeds = {
+    basic: ['one.mp4', 'two.mp4', 'missing.mp4', 'three.mp4'],
+    gap: ['gap/master.m3u8', 'one.mp4'],
+    same: ['same-a.mp4', 'same-b.mp4'],
+    slow: ['one.mp4', 'slow/big.mp4'],
+  };
+  const server = http.createServer((req, res) => {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const p = new URL(req.url, base).pathname;
+    const feed = feeds[/^\/feed\/(\w+)\.xml$/.exec(p)?.[1]];
+    if (feed) {
+      const items = feed.map((u) => `<item><title>${path.basename(u, path.extname(u)).replace(/-[ab]$/, '')}</title><link>${base}/${u}</link></item>`).join('');
+      return res.writeHead(200, { 'Content-Type': 'application/rss+xml' }).end(`<?xml version="1.0"?><rss version="2.0"><channel><title>Feed ${p.slice(6, -4)}</title>${items}</channel></rss>`);
+    }
+    const file = path.join(root, p);
+    if (down.has(p) || !file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end();
+    const { size } = fs.statSync(file);
+    const from = Number(/^bytes=(\d+)-/.exec(req.headers.range ?? '')?.[1] ?? 0);
+    if (req.method === 'GET') hits.push({ p, from });
+    const type = p.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : p.endsWith('.ts') ? 'video/mp2t' : 'video/mp4';
+    res.writeHead(req.headers.range ? 206 : 200, {
+      'Content-Type': type, 'Content-Length': size - from, 'Accept-Ranges': 'bytes',
+      ...(req.headers.range ? { 'Content-Range': `bytes ${from}-${size - 1}/${size}` } : {}),
+    });
+    if (req.method === 'HEAD') return res.end();
+    const data = fs.readFileSync(file);
+    if (!p.startsWith('/slow/')) return res.end(data.subarray(from));
+    let at = from;
+    const timer = setInterval(() => {
+      if (at >= data.length || res.destroyed) { clearInterval(timer); res.end(); return; }
+      res.write(data.subarray(at, (at += 64 * 1024)));
+    }, 50);
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+/** Stage 5: list sync through the real window. Its lists, files and history rows are its own and are removed at the end. */
+async function lists(page) {
+  const want = (k) => !process.argv[3] || process.argv[3].split(',').includes(k);
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg)})`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-lists-'));
+  const www = path.join(tmp, 'www');
+  const clip = (rel, sec, size) => {
+    fs.mkdirSync(path.dirname(path.join(www, rel)), { recursive: true });
+    execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=25:duration=${sec}`, '-c:v', 'libx264', '-preset', 'ultrafast', path.join(www, rel)]);
+  };
+  for (const f of ['one', 'two', 'missing', 'three']) clip(`${f}.mp4`, 1, '320x180');
+  clip('same-a.mp4', 1, '320x180');
+  clip('same-b.mp4', 2, '320x180');
+  clip('slow/big.mp4', 20, '1280x720');
+  makeHls(path.join(www, 'gap'), 'testsrc2', 6, 2);
+  const down = new Set(['/missing.mp4', '/gap/seg001.ts']);
+  const hits = [];
+  const server = await serveFeeds(www, down, hits);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const archives = path.join(process.env.LOCALAPPDATA, 'dlp-studio', 'archives');
+  const report = {};
+  const made = [];
+  const archive = (id) => (fs.existsSync(path.join(archives, `${id}.txt`)) ? fs.readFileSync(path.join(archives, `${id}.txt`), 'utf8').trim().split(/\r?\n/).filter(Boolean) : null);
+
+  const create = async (name, url, preset = 'video-best') => {
+    await st((s) => s.setView('lists'));
+    await page.getByRole('button', { name: '新建列表' }).click();
+    const d = page.getByRole('dialog', { name: '新建列表' });
+    await d.getByLabel('名字').fill(name);
+    await d.getByLabel('预设').selectOption(preset);
+    await d.getByLabel('保存到').fill(path.join(tmp, name));
+    await d.getByLabel('频道', { exact: true }).fill(url);
+    if (made.length === 0) await shot(page, 'lists-new');
+    await d.getByRole('button', { name: '创建' }).click();
+    await d.waitFor({ state: 'detached' });
+    const id = await st((s) => s.currentListId);
+    made.push(id);
+    await until(id, (r) => r.phase === 'checked' || r.phase === 'error');
+    return { id, dir: path.join(tmp, name) };
+  };
+  const look = (id) => st((s, id) => { const c = s.channelIds[id][0]; return { ch: s.channels[c], run: s.runs[c] ?? { phase: 'idle' }, redl: s.lists[id].redownloadNext }; }, id);
+  async function until(id, ok, ms = 180000) {
+    const end = Date.now() + ms;
+    let last = '';
+    while (Date.now() < end) {
+      const x = await look(id);
+      const line = `${x.run.phase} ${x.run.i}/${x.run.n} ${x.run.current ?? ''}`;
+      if (line !== last) { log('   ', line); last = line; }
+      if (ok(x.run, x)) return x;
+      await page.waitForTimeout(50);
+    }
+    throw new Error(`timed out: ${last}`);
+  }
+  const over = (r) => ['done', 'error', 'idle'].includes(r.phase);
+  const sync = async (id) => {
+    await page.getByRole('button', { name: '同步全部' }).click();
+    await page.waitForTimeout(50);
+    const x = await until(id, over);
+    return { phase: x.run.phase, ...x.run.result, error: x.run.error, total: x.ch.total, recorded: x.ch.recorded, fresh: x.ch.fresh, redl: x.redl };
+  };
+  const files = (dir) => (fs.existsSync(dir) ? listing(dir) : []);
+  const media = (dir) => files(dir).filter((f) => /\.(mp4|mkv|webm|mp3)$/.test(f));
+  const settingsBefore = JSON.stringify(await appState(page, (s) => s.settings));
+
+  try {
+    if (want('A')) {
+      log('A. sync, sync again, a 404 comes back, redownload fetches only the deleted file');
+      const l = await create('basic', `${base}/feed/basic.xml`);
+      const first = await sync(l.id);
+      await shot(page, 'lists-failed');
+      const again = await sync(l.id);
+      down.delete('/missing.mp4');
+      const healed = await sync(l.id);
+      const before = media(l.dir);
+      fs.rmSync(path.join(l.dir, before.find((f) => f.includes('one'))));
+      await page.getByRole('checkbox', { name: /重新下载/ }).click();
+      hits.length = 0;
+      const redo = await sync(l.id);
+      report.A = { first, again, healed, redo, fetched: hits.map((h) => h.p), files: media(l.dir), left: files(l.dir).filter((f) => f.includes('.dlp-studio')), archive: archive(l.id) };
+      log('RESULT A', JSON.stringify(report.A));
+    }
+    if (want('B')) {
+      log('B. a missing fragment fails and is not archived; back on the server, the next sync gets it');
+      const l = await create('gap', `${base}/feed/gap.xml`);
+      const first = await sync(l.id);
+      const held = { archive: archive(l.id), files: files(l.dir) };
+      down.delete('/gap/seg001.ts');
+      hits.length = 0;
+      const second = await sync(l.id);
+      report.B = { first, held, second, fetched: hits.filter((h) => h.p.endsWith('.ts')).map((h) => h.p), files: files(l.dir), archive: archive(l.id) };
+      log('RESULT B', JSON.stringify(report.B));
+    }
+    if (want('C')) {
+      log('C. two videos with one title');
+      const l = await create('same', `${base}/feed/same.xml`);
+      report.C = { first: await sync(l.id), files: files(l.dir), archive: archive(l.id) };
+      log('RESULT C', JSON.stringify(report.C));
+    }
+    if (want('D')) {
+      log('D. stop half way, no process left, resume; then a reload half way; then delete while busy');
+      const l = await create('slow', `${base}/feed/slow.xml`);
+      const half = async () => {
+        await page.getByRole('button', { name: '同步全部' }).click();
+        const c = await st((s, id) => s.channelIds[id][0], l.id);
+        await page.waitForFunction((k) => { const p = window.__dlp.store.progress.store.getState().byId[k]; return p?.percent > 15 && p.percent < 90; }, `ch:${c}`, { timeout: 60000, polling: 50 });
+      };
+      await half();
+      await shot(page, 'lists-syncing');
+      const running = tools();
+      const t = Date.now();
+      await page.getByRole('button', { name: '停止' }).click();
+      await until(l.id, (r) => r.phase === 'idle');
+      const stopped = { ms: Date.now() - t, running, tools: tools(), files: files(l.dir), archive: archive(l.id) };
+      hits.length = 0;
+      await half();
+      const resumedFrom = hits.filter((h) => h.p === '/slow/big.mp4').map((h) => h.from);
+      await page.reload();
+      await page.waitForFunction(() => window.__dlp?.store.app.getState().boot === 'ready', null, { timeout: 60000 });
+      await st((s, id) => { s.setView('lists'); s.selectList(id); }, l.id);
+      const reloaded = { tools: tools(), phase: (await look(l.id)).run.phase, name: (await look(l.id)).ch.name };
+      await half();
+      await page.getByRole('button', { name: '列表的更多操作' }).click();
+      await shot(page, 'lists-menu');
+      await page.getByRole('menuitem', { name: /删除列表/ }).click();
+      await shot(page, 'lists-delete');
+      await page.getByRole('dialog').getByRole('button', { name: '删除' }).click();
+      await page.waitForFunction((id) => !window.__dlp.store.app.getState().lists[id], l.id, { timeout: 30000 });
+      await page.waitForTimeout(500);
+      report.D = { stopped, resumedFrom, reloaded, deleted: { tools: tools(), files: files(l.dir), archive: archive(l.id) } };
+      log('RESULT D', JSON.stringify(report.D));
+    }
+    if (want('E')) {
+      const url = process.argv[4] || 'https://www.youtube.com/playlist?list=PLsPW4a25SvddUdEi4VGi_o78ZsOCnRG77';
+      log('E. a real playlist (default: Gregor Strnisa, CC BY 4.0), as MP3', url);
+      const l = await create('real', url, 'music-compat');
+      const found = await look(l.id);
+      await shot(page, 'lists-real-checked');
+      const first = await sync(l.id);
+      await shot(page, 'lists-real-done');
+      const t = Date.now();
+      const again = await sync(l.id);
+      report.E = {
+        checked: { name: found.ch.name, total: found.ch.total, fresh: found.ch.fresh, avatar: !!found.ch.avatar, banner: !!found.ch.banner },
+        first, again, againMs: Date.now() - t, files: files(l.dir), archive: archive(l.id),
+        codecs: media(l.dir).map((f) => codecs(path.join(l.dir, f))),
+      };
+      log('RESULT E', JSON.stringify(report.E));
+    }
+  } finally {
+    // plugin-sql directly: the app has no way to delete history yet, and these rows would stay in the user's.
+    const swept = await page.evaluate(async (ids) => {
+      const { dbUrl } = await window.__dlp.platform.paths();
+      const sql = (cmd, query, values) => window.__TAURI_INTERNALS__.invoke(`plugin:sql|${cmd}`, { db: dbUrl, query, values });
+      const rows = [];
+      for (const id of ids) {
+        rows.push(...(await sql('select', 'SELECT list_id, status, title, url, error FROM history WHERE list_id = $1', [id])));
+        await sql('execute', 'DELETE FROM history WHERE list_id = $1', [id]);
+        await window.__dlp.store.app.getState().deleteList(id);
+      }
+      return rows;
+    }, made).catch((e) => { log('cleanup failed:', e.message); return null; });
+    report.history = swept?.map((r) => `${made.indexOf(r.list_id)} ${r.status} ${r.title} ${r.url} ${r.error ?? ''}`);
+    report.left = { lists: await st((s, ids) => ids.filter((id) => s.lists[id]), made), archives: made.filter((id) => archive(id) !== null), tools: tools() };
+    report.settingsSame = settingsBefore === JSON.stringify(await appState(page, (s) => s.settings));
+    server.close();
+    fs.writeFileSync(path.join(OUT, 'lists-report.json'), JSON.stringify(report, null, 2));
+    log('left behind:', JSON.stringify(report.left), '| settings unchanged:', report.settingsSame);
+    log('report in lists-report.json; files left in', tmp);
+  }
+}
+
+const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, lists, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];

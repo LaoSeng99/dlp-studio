@@ -110,10 +110,12 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 
 ### 2.4 列表（v-lists）
 
-- ListTabs `.lp-tabs .ltab`、ListHead `.lhead`（含「重新下载」Checkbox `.chk`）、RedownloadWarn `.warn`
-- ChannelsHeader `.sec .addch`、ChannelGrid `#gch`
-  - **ChannelCard** `.card.ch .banner .stats .chbar .chst`，`chCard()`：进度条宽度 200ms 过渡，没有百分比时 `ind`
+- ListsPage：`.lp-tabs .ltab`、频道区标题和添加框、ChannelGrid `#gch`、RedownloadWarn `.warn`。没有列表时是居中的空状态（round8 L1）
+- ListHead `.lhead`：原地改名（round8 R1）、「⋯」菜单、「重新下载」Checkbox `.chk`、`</>` 打开列表的命令面板
+- **ChannelCard** `.card.ch .banner .stats .chbar .chst`：进度条宽度 200ms 过渡，没有百分比时 `ind`。同一个视频里进度条不后退，因为画面下完后音频又从 0% 数起
 - **NewListModal** `.modal.nl`：草稿是组件本地 state，校验调 `validateNewList`，选文件夹调 `ui.pickFolder()`
+- SyncBar（下载页顶部）：显示第一个正在运行的列表
+- 弹层都渲染在页面这一层。放进 `.glass` 里会偏位，因为 `backdrop-filter` 会让它成为 `position: fixed` 的包含块
 
 ### 2.5 历史（v-history）
 
@@ -204,10 +206,11 @@ interface QueueSlice { tasks: Record<string, Task>; order: string[]; draftUrl: s
 interface PickerSlice { picker: { taskId: string }|null; openPicker(id: string): void; applyPicker(c: FormatChoice): void; closePicker(): void }
 // 改参数在 queue 切片的 chooseFormat(id, choice)，因为 JobCtx 和 plan() 在它的闭包里
 
-interface ListsSlice { lists: Record<string, List>; listOrder: string[]; currentListId: string|null;
-  channels: Record<string, Channel>; runs: Record<string, ChannelRun>;
-  createList(d: NewListDraft): Promise<void>; addChannel(url: string): void; check(chIds: string[]): void;
-  sync(chIds: string[]): void; stop(chId: string): void; setRedownload(listId: string, on: boolean): void }
+// 完整签名见 src/store/slices/lists.ts
+interface ListsSlice { lists: Record<string, ListRow>; listOrder: string[]; currentListId: string|null;
+  channels: Record<string, ListItemRow>; channelIds: Record<string, string[]>; runs: Record<string, ChannelRun>;
+  loadLists(); createList(d); renameList(id, name); setListDir(id, dir); setListPreset(id, presetId); deleteList(id); setRedownload(id, on);
+  addChannels(listId, text); removeChannel(id); checkChannels(ids); syncChannels(ids); stopChannel(id) }
 
 interface HistorySlice { rows: Record<number, HistoryRow>; ids: number[]; filter: HistoryFilter; menuId: number|null;
   load(): Promise<void>; setFilter(f: Partial<HistoryFilter>): void; act(id: number, a: HistoryAction): Promise<void> }
@@ -288,18 +291,20 @@ export interface QueueRepo { list(): Promise<QueueRow[]>; upsert(r: QueueRow): P
 export interface SettingsRepo { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
 export interface PresetsRepo { list(): Promise<PresetRow[]>; upsert(r: PresetRow): Promise<void>; remove(id: string): Promise<void> }
 export interface ListsRepo {
-  list(): Promise<{ lists: ListRow[]; items: ListItemRow[] }>;
+  load(): Promise<{ lists: ListRow[]; items: ListItemRow[] }>;
   create(l: ListRow, items: ListItemRow[]): Promise<void>;
   update(id: string, patch: Partial<ListRow>): Promise<void>;
+  remove(id: string): Promise<void>;
   addItem(it: ListItemRow): Promise<void>;
   updateItem(id: string, patch: Partial<ListItemRow>): Promise<void>;
+  removeItem(id: string): Promise<void>;
 }
 export interface HistoryRepo {
   insert(r: NewHistoryRow): Promise<number>; insertMany(rs: NewHistoryRow[]): Promise<void>;
   query(f: { status?: 'ok'|'err'; source?: 'manual'|'list'; q?: string; limit: number }): Promise<HistoryRowDb[]>;
   remove(id: number): Promise<void>;
 }
-export interface ArchiveApi { read(listId: string): Promise<string[]>; removeLines(listId: string, lines: string[]): Promise<number> }
+export interface ArchiveApi { read(listId: string): Promise<string[]>; add(listId: string, lines: string[]): Promise<void>; remove(listId: string): Promise<void> }  // 删单行的 removeLines 留到阶段 6
 export interface ShellApi { openPath(p: string): Promise<void>; revealInFolder(p: string): Promise<void>; trash(paths: string[]): Promise<void> }
 export interface WindowApi {
   minimize(): Promise<void>; toggleMaximize(): Promise<void>; show(): Promise<void>; destroy(): Promise<void>;
@@ -343,11 +348,13 @@ export interface DialogApi { pickFolder(initial?: string): Promise<string | null
 | `cancel_all` | 关闭 Runner 里所有 job，等它们退出（最多 5 秒）再返回数量。webview 重载后恢复的任务会复用 id |
 | `trash_paths(paths)` | 移到回收站（`trash` crate）。只收已存在的绝对路径 |
 | `archive_read(list_id)` | 读 archive 的所有行。`list_id` 必须匹配 `^[a-z0-9_-]+$` |
-| `archive_remove(list_id, lines)` | 删掉完全相同的行，写临时文件再改名替换 |
+| `archive_add(list_id, lines)` | 补写还没有的行。只在「重新下载」之后用，因为那次没有传 `--download-archive` |
+| `archive_delete(list_id)` | 删除列表时删掉整个 archive 文件 |
+| `archive_remove(list_id, lines)` | （阶段 6）删掉完全相同的行，写临时文件再改名替换 |
 | `replace_file(tmp, target)` | 重新封装后用 `<target>.dlp-repair.tmp` 覆盖原文件，别的文件对一律拒绝 |
 | `discard_gap_output(file, temp)` | 删掉带缺口的成品，让同参数重跑时只补缺的片段。temp 目录里没有它的 `.part-FragN` 就拒绝（`docs/spikes/archive-and-gaps.md`、`stage3-io.md` 的「-P temp」） |
 | `prepare_temp(dir)` / `remove_temp(dir)` | 建任务的 temp 目录并给 `.dlp-studio` 设隐藏属性 / 删掉 temp 目录，`.dlp-studio` 空了也删。只收 `<目录>\.dlp-studio\<8 位 hex>` |
-| 迁移注册 | `include_str!` 注册 `migrations/*.sql`，用 `app_paths` 的同一个 `dbUrl`。`002_history_url_key.sql` 给 history 加 `url_key` 和两个索引，`003_queue.sql` 建 `queue_tasks` |
+| 迁移注册 | `include_str!` 注册 `migrations/*.sql`，用 `app_paths` 的同一个 `dbUrl`。`002_history_url_key.sql` 给 history 加 `url_key` 和两个索引，`003_queue.sql` 建 `queue_tasks`，`004_list_items_banner.sql` 给 `list_items` 加 `banner` 和 `fresh` |
 | 插件 | `tauri-plugin-sql`（sqlite）、`tauri-plugin-notification`、`tauri-plugin-dialog` |
 
 ### 4.4 迁移 001 在 design §6 上补的列
@@ -356,7 +363,7 @@ export interface DialogApi { pickFolder(initial?: string): Promise<string | null
 | --- | --- | --- |
 | `history` | `kind`、`status`（done / failed / interrupted）、`error`、`args_json`、`extractor`、`video_id`、`host`、`thumbnail` | 重试要用同一份参数。从 archive 移除时要拼出 archive 行 |
 | `lists` | `redownload_next`、`last_synced_at` | |
-| `list_items` | `name`、`thumbnail`、`total`、`recorded`、`last_synced_at` | 频道卡片的统计要跨重启 |
+| `list_items` | `name`、`thumbnail`（头像）、`total`、`recorded`、`last_synced_at`，迁移 004 再加 `banner`、`fresh` | 频道卡片的统计要跨重启。`fresh` 不能用 `total - recorded` 算，因为直播算在 `total` 里但不是新视频 |
 | `presets` | 只存「我的」预设，去掉 `builtin` 列 | 内置预设由代码生成，以后改内置预设不用迁移数据 |
 
 ## 5. core 新模块
@@ -403,7 +410,7 @@ export function reduceTask(t: Task, ev: TaskEvent): Task;
 - 并发分片在 Windows 上报 `.part-FragN` 找不到（用户遇到过，没复现）：`humanizeError` 识别出来以后，自动用 `-N 1` 续传重试一次。
 
 缺片段先问、下载过先问（round6 G1、D1，`docs/spikes/archive-and-gaps.md`）：
-- 参数：`--fragment-retries` 移到 mode 段，单个下载不论中止还是跳过都是 3 次，列表同步 10 次（列表不留片段，没法补）。跳过模式加 `--keep-fragments`（直播不加）。
+- 参数：`--fragment-retries` 移到 mode 段，单个下载不论中止还是跳过都是 3 次，列表同步 10 次，还下不到就中止这个视频，`.part` 留给下次同步。跳过模式加 `--keep-fragments`（直播不加）。
 - `awaiting-gap`：跳过过片段的非直播任务，verify 判出 incomplete 或 broken 时不结束，`verified` 带 `{ ok: 'gap', reason, broken }`，Task 记 `gap` 和 `gapRound`，不写历史。`queue.fillGaps` 调 `files.discardGapOutput` 后用同一份参数 `requeueWith`，`gapRound + 1`。`queue.acceptGaps` 发 `gap-accepted`：不是 broken 就 done 并带 `incomplete`，是 broken 就 failed。任务进入 done（或从 awaiting-gap 进入 failed）时，store 调 `files.removeTemp` 删掉整个 temp 目录，片段也在里面。卡片的片段条来自 `parse.ts` 的 `fragment-total`（`[hlsnative] Total fragments: N`），只有一路分片流时才画。
 - `awaiting-dup`：粘贴后的任务一律先 held 入池，`history.findDone({ urlKey })` 查完才放行（直链这时才进命名队列）。查到就发 `seen`，Task 记 `seen: { past, then }`，排进 `seenQueue`，由 `SeenModal` 一次问一个，它排在命名窗口前面。预取拿到非 Generic 的 extractor 和 id 时再查一次，这时任务必须还没开始（queued 的先 `pool.hold`）。`skipSeen` 走 cancel 但不弹「已取消」提示。`downloadAgain` 给 job 加 `forceOverwrites`，发 `seen-again` 回到 `then`。查库失败只弹提示，不拦下载。job 已有 `forceOverwrites` 时不再问，否则选了重新下载的任务会在预取回来后被问第二次。
 - `urlKey(u)` 是 `host + pathname`，保留非默认端口，不含查询参数和 `#`。
@@ -436,26 +443,15 @@ export function timelineState(plan: StagePlan, stage: Stage|null, status: TaskSt
 
 ### 5.4 `core/listSync.ts`
 
-```ts
-export type ChannelPhase = 'idle'|'wait'|'list'|'dl'|'done'|'checked'|'error';
-export interface ChannelRun { phase; mode:'check'|'sync'; redownload: boolean; i: number; n: number; current?: string;
-  result?: { added: number; skipped: number; failed: number }; error?: string; fresh?: number }
-export function parseFlatPlaylist(json: unknown): { name: string|null; thumbnail: string|null; entries: { id; extractor; title }[] };
-export const archiveKey: (extractor: string, id: string) => string;
-export function countAgainstArchive(entries, archiveLines: string[]): { total: number; recorded: number; fresh: number };
-export function reduceChannel(r: ChannelRun, ev: ChannelEvent): ChannelRun;
-export function aggregateList(chIds: string[], runs: Record<string, ChannelRun>): { busy: boolean; current: { chId; phase; i; n } | null };
-export function shouldClearRedownload(list, chIds, runs): boolean;
-export function validateNewList(d: { name; presetBase; dir; dirTouched; urls: string }, existingNames: string[], roots: { video; music }):
-  { problem: string|null; dir: string; urls: string[]; ignored: number };
-```
+签名见源码。要点：
 
-要测的边界：
-- 空频道。archive 行有 CRLF、多余空格或其他提取器的行。
-- 勾了「重新下载」时 `n = total`。
-- 同步中途停止：回到 idle，不清除「重新下载」。
-- 一个频道出错，不影响其他频道的聚合。`-i` 下单个视频失败计入 failed。
-- 新建列表：名字 trim 后判重，目录在用户手动改之前跟着名字变，音乐预设用音乐根目录。
+- `parseFlatPlaylist` 递归展开嵌套的分组，按 archive 键去重。单个视频当成只有一条的列表。
+- `countAgainstArchive` 估算新视频数。有条目拼不出 archive 键时返回 null，界面显示「—」。
+- `syncLine` / `syncEnd` 以 `Downloading item N of M` 为界，把输出切成一个个视频的结果：新增、硬盘上已有、已记录、直播跳过、失败。序号自己数，因为嵌套的频道每组都从 1 开始。
+- `reduceChannel` 是频道的状态机：`wait → list → wait → dl → done`，检查更新停在 `checked`。不合当前阶段的事件返回原对象。
+- `shouldClearRedownload`：至少一个频道完成，而且没有频道被中途停止，才取消勾选。
+- 退出码不等于 0 时，处理过视频就算完成并带失败数。一个视频都没处理，或者没有视频失败却还有剩下的，算频道出错。
+- 目录在用户手动改之前跟着名字变，音乐预设用音乐根目录。
 
 ### 5.5 `core/formats.ts`（design §5.2）
 
@@ -531,21 +527,22 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 
 真实端到端用 `node scripts/drive-real.cjs format`，结果在 `docs/spikes/stage4-formats.md` 末尾。带 `list=` 的链接问单个还是整个列表，留在阶段 7。
 
-### 阶段 5：列表
+### 阶段 5：列表（已完成 2026-12-25）
 
-0. **补 mock**：重命名列表、删除列表、移除频道（§7.2）。先出 2–3 个布局给用户挑。
-1. **spike（硬规则 5）**：`-J --flat-playlist` 在 CC 播放列表上返回哪些字段，archive 的行格式，有 archive 时 `--print video:` 对已记录的视频还打不打印，`-i` 下有失败时的退出码。
-2. core `listSync.ts`。V。
-3. args 加 `{kind:'list-check'}`，list 任务加 `--print video:DLPITEM…`。V。
-4. Rust 的 `archive_read`、`archive_remove`，lists 仓储，fake 的 archive。V、`cargo test`。
-5. lists 切片：每个频道先跑一个 `ch:<id>:check` 任务，再跑一个 `ch:<id>:sync` 任务，都进下载池。V：包括频道已删除的场景。
-6. ListsPage、ChannelCard 和补好的 CRUD 界面。F。
-7. NewListModal、SyncBar、导航的 `#lbadge`。F。
-8. 端到端 T：一个短的 CC 播放列表。同步一次，再同步一次（应该没有新视频）。删掉一个文件后勾「重新下载」，确认只补下那一个。
+0. mock 和 spike：round8（空列表 L1、原地改名 R1、改预设 P1），`docs/spikes/stage5-lists.md`。
+1. core `listSync.ts`，`parse.ts` 加 `item`、`archived`、`filtered` 三种行。
+2. args 加 `{kind:'list-check'}`。list 任务加 temp、中止参数和 `--match-filters`。每个视频的信息用现有的 `DLPMETA`，加了 `webpage_url`。
+3. 迁移 004、Rust 的 `archive.rs`、lists 仓储、fake 的 archive 和频道。
+4. lists 切片：每个频道先跑 `ch:<id>:check`，再跑 `ch:<id>:sync`，都进下载池。没有新视频就不跑第二个。
+5. ListsPage、ChannelCard、菜单和确认弹层。
+6. NewListModal、SyncBar、列表的命令面板、导航的转圈。
+7. 真实端到端用 `node scripts/drive-real.cjs lists`，结果在 `docs/spikes/stage5-lists.md` 末尾。
+
+`archive_remove` 只有历史页用，挪到阶段 6。
 
 ### 阶段 6：历史、预设、平台
 
-1. core `history.ts`、history 仓储的 query 和 remove、Rust 的 `trash_paths`。V。
+1. core `history.ts`、history 仓储的 query 和 remove、Rust 的 `trash_paths` 和 `archive_remove`。V。
 2. HistoryPage：筛选、按天分组、行菜单、删除时的 FLIP、用 `args_json` 重试。F。
 3. core `presetOptions.ts`、presets 仓储和切片，保存做 300ms 防抖。V。
 4. PresetsPage 和 compact 形态的 CommandPreview。F。
@@ -592,7 +589,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 | 先选规格，但预取关了或失败了 | 先选规格的任务强制预取。失败就按预设入队并提示 |
 | 命令预览里路径太长 | 只在显示时缩写，悬停看全文，复制时复制全文。参数数组本身不变，所以不违反硬规则 1 |
 | 字幕语言的默认值 | 阶段 6 先跑 `--help` 再定 |
-| 列表重命名、删除、移除频道没有 mock | 阶段 5 第 0 步先补 mock |
+| 列表重命名、删除、移除频道没有 mock | 菜单是 round3 B1，改名、改预设和空列表是 round8 的 R1、P1、L1 |
 | 退出确认、队列空状态、F2 的列表询问没有 mock | 阶段 7 先补 mock |
 
 ### 7.3 用户的决定（2026-12-12）

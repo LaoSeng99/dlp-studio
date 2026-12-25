@@ -24,3 +24,6 @@ export function lazyExecutor(open: () => Promise<SqlExecutor>): SqlExecutor {
     select: async <T,>(sql: string, params?: unknown[]) => (await get()).select<T>(sql, params),
   };
 }
+
+/** plugin-sql binds a boolean as the text `true`, which SQLite does not read as 1. */
+export const sqlParams = (params: unknown[]): unknown[] => params.map((p) => (typeof p === 'boolean' ? Number(p) : p));

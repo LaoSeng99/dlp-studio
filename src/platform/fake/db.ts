@@ -1,5 +1,5 @@
 import type { BindParams, SqlJsStatic } from 'sql.js';
-import type { SqlExecutor } from '../sql/executor';
+import { type SqlExecutor, sqlParams } from '../sql/executor';
 
 const MIGRATIONS = import.meta.glob<string>('../../../src-tauri/migrations/*.sql', {
   query: '?raw',
@@ -9,7 +9,7 @@ const MIGRATIONS = import.meta.glob<string>('../../../src-tauri/migrations/*.sql
 
 export const migrationFiles = (): string[] => Object.keys(MIGRATIONS).sort();
 
-const bind = (params: unknown[]) => params.map((p) => (typeof p === 'boolean' ? Number(p) : p)) as BindParams;
+const bind = (params: unknown[]) => sqlParams(params) as BindParams;
 
 /** Errors reject with a string, as plugin-sql's invoke does. */
 async function guard<T>(fn: () => T): Promise<T> {

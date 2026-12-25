@@ -51,7 +51,7 @@ React UI ──invoke/event──> Rust 后端 ──spawn──> yt-dlp.exe ─
 | 视频·车机兼容 | `-f "bestvideo[vcodec^=avc1][height<=1080]+(bestaudio[acodec^=mp4a][audio_channels<=?2]/bestaudio[acodec^=mp4a])/best[ext=mp4]" --merge-output-format mp4` | H.264 + AAC，≤1080p。优先双声道，只有 5.1 时才用 5.1。不用 MP3，因为 MP4 里的 MP3 音轨标记不标准 |
 | 视频·最高画质 | `-f "bestvideo+bestaudio/best" --merge-output-format mkv` | MKV 能装任何编码组合（VP9 / AV1 / Opus），永远不需要转码 |
 | 视频·强制转码 | `--recode-video mp4` | 慢，兼容性最好 |
-| 频道全量（S1） | `-o "%(uploader)s/%(title)s.%(ext)s" -i --download-archive <list archive>` | 叠加在任一视频预设上 |
+| 频道全量（S1） | `-o "%(uploader)s/%(title)s [%(id)s].%(ext)s" -i --download-archive <list archive> --abort-on-unavailable-fragments --match-filters "!is_live & live_status!=?is_upcoming"` | 叠加在任一预设上。文件名带 id，否则同名的第二个视频会被 yt-dlp 当成已下载，还写进 archive（用户 2026-12-25 定） |
 
 可叠加的开关：
 
@@ -94,9 +94,9 @@ F1 的输入栏有「粘贴后先选规格」开关。打开后新任务停在�
 ### 5.3 列表同步（F3 / S1）
 列表记录一组频道或播放列表。选列表 → 「同步全部」或单个频道「同步」→ 每个频道跑一次带该列表 archive 的下载（`-i --download-archive`）→ 只下载 archive 里没有的视频。
 - 「检查更新」只列出新视频数量，不下载。
-- 「重新下载」复选框只对下一次同步有效，同步完自动取消勾选。勾上时这次不传 `--download-archive`，也不加 `--force-overwrites`：硬盘上还在的文件跳过，只补下被删掉的。
+- 「重新下载」复选框只对下一次同步有效，同步完自动取消勾选。勾上时这次不传 `--download-archive`，也不加 `--force-overwrites`：硬盘上还在的文件跳过，只补下被删掉的。yt-dlp 这次不会记录，所以 App 自己把成功的补进 archive。有频道被中途停止时保留勾选。
 - 一个频道失败不影响其他频道。
-- 每个频道跑两个 yt-dlp 进程：先用 `-J --flat-playlist` 列出视频，算出有多少个新视频，再带 archive 下载。两个都和普通下载共用「同时下载」名额。
+- 每个频道跑两个 yt-dlp 进程：先用 `-J --flat-playlist` 列出视频，算出有多少个新视频，再带 archive 下载。没有新视频就不跑第二个。两个都和普通下载共用「同时下载」名额。
 
 ### 5.4 预设与设置
 - 预设页：每个开关旁显示对应参数，底部实时显示完整命令（F6）。内置预设只读，复制后可改。开关清单见 §4，命名模板另加「标题最多 200 字符」（`%(title).200s`）。
@@ -132,7 +132,15 @@ F1 的输入栏有「粘贴后先选规格」开关。打开后新任务停在�
 | 下载中更新 yt-dlp | 禁止，队列空闲后才允许 | 默认 |
 | 同时下载数 | 默认 2，可设置 | 默认 |
 | Windows 文件名 | 依赖 yt-dlp 在 Windows 自动启用的 `--windows-filenames`。超长路径待 M0 验证 | 待验证 |
-| 列表里某个视频失败 | `-i` 跳过继续，失败项记入历史，可单独重试 | 默认 |
+| 列表里某个视频失败 | `-i` 跳过继续，失败项记入历史，不进 archive，下次同步再试。同一个视频在历史里只留一条失败记录 | 默认 |
+| 列表里某个视频缺片段 | 算失败，不留残缺的成品。`.part` 留在 temp，下次同步接着下 | 已定（2026-12-25） |
+| 列表里正在直播或预定的直播 | 跳过，不进 archive。否则一个长直播会一直占着下载名额。结束后的回放由下次同步下载 | 已定（2026-12-25） |
+| 同步中停止、关掉 App | 已完成的视频保留，频道回到空闲。重启后不自动续，再点同步时靠 archive 和 temp 接上 | 已定（2026-12-25） |
+| 删除列表 | 正在同步就先停下来。删掉列表、archive 和 temp，视频文件和历史不动 | 默认 |
+| 移除频道 | archive 不动，加回来不会重下。正在同步的频道要先停止 | 默认 |
+| 重复的频道 | 同一个列表里提示并忽略。不同列表可以有同一个频道，各有各的 archive | 默认 |
+| 改列表的名字、保存位置、预设 | 改名不移动文件夹。改保存位置和预设只影响之后下载的视频，下过的不会重下 | 默认 |
+| 列表完成通知 | 整个列表都停下来后通知一次，只在有新增时 | 默认 |
 | 片段下载不到（HLS / DASH） | 设置「自动跳过无法下载的片段」默认打开：片段重试 3 次（约 7 秒）还下不到就跳过，并用 `--keep-fragments` 留下已下好的片段。关掉时普通下载加 `--abort-on-unavailable-fragments`，片段重试 3 次，中止后自动续传 3 轮（30 秒、2 分钟、5 分钟），再改用跳过模式。跳过过片段的任务下载完先用 ffprobe 检查，然后停在「等你决定」：「重下缺的片段」删掉成品、同参数重跑，只请求缺的片段；「就这样，完成」删掉片段，能打开就判完成并标「不完整」，打不开就判失败。直播始终跳过，不留片段，结束后检查。详见 `docs/spikes/retry-fragments.md`、`docs/spikes/archive-and-gaps.md` | 已定（2026-12-13） |
 | 分片扩展名不是媒体格式（`.image` 等） | m3u8 用 yt-dlp 默认的原生下载器，它不检查扩展名。只有直播必须用 ffmpeg 下载器时，加 `--downloader-args "ffmpeg_i:-extension_picky 0"` | 默认 |
 | 链接被拒绝（401 / 403 / 410） | 可能是 token 过期、换了网络（有的签名绑定 IP），或者需要 Referer。不自动重试。网页链接点「重试」时 yt-dlp 会重新解析，拿到新 token。直链显示「换新链接续传」：粘贴新链接后沿用原来的文件名，接着 `.part` 下载（已验证）。需要请求头的界面待 round3 J 项 | 默认 |

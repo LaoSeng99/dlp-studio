@@ -65,6 +65,22 @@ it("insertFromList replaces that video's earlier failure in the same list only",
   ]);
 });
 
+it('insertFromList tells failures apart by id when they share the link of their channel', async () => {
+  const db = await open();
+  const repo = historyRepo(db);
+  const failed: NewHistoryRow = {
+    kind: 'video', status: 'failed', url: 'https://example.com/feed.xml', urlKey: null, host: null, title: null, uploader: null, thumbnail: null, extractor: null,
+    videoId: 'a', filePath: null, sizeBytes: null, presetId: 'video-best', listId: 'l-1', argsJson: '[]', error: 'x', startedAt: null, finishedAt: 1,
+  };
+  await repo.insertFromList(failed);
+  await repo.insertFromList({ ...failed, videoId: 'b' });
+  await repo.insertFromList({ ...failed, status: 'done', url: 'https://example.com/a.mp4', extractor: 'generic' });
+  expect(await db.select('SELECT status, video_id FROM history ORDER BY id')).toEqual([
+    { status: 'failed', video_id: 'b' },
+    { status: 'done', video_id: 'a' },
+  ]);
+});
+
 describe('fake channel', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());

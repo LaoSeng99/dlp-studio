@@ -64,7 +64,11 @@ src-tauri/ Rust：进程、依赖、文件系统、窗口生命周期、SQLite �
 
 ### 3.3 列表同步
 
-每个频道先跑一个 `-J --flat-playlist` 任务列出视频，再跑一个 `kind: 'list'` 下载任务。两个都进同一个下载池（design §5.3）。同步进度按列表聚合，由 `core/listSync.ts` 从各频道任务的状态算出来，不单独存。
+每个频道先跑一个 `-J --flat-playlist` 任务列出视频，再跑一个 `kind: 'list'` 下载任务。两个都进同一个下载池（design §5.3），没有新视频就不跑第二个。同步进度按列表聚合，由 `core/listSync.ts` 从各频道任务的状态算出来，不单独存。
+
+- 一个频道的下载是一个进程，里面有很多视频。`syncLine` 按 `Downloading item` 行切开，每结束一个视频就写一条历史。
+- 每个频道有自己的 temp 目录 `.dlp-studio\<8 位 hex>`。停止或有失败时保留，全部成功后删掉。
+- 运行状态不存库，重启后频道回到空闲。存库的只有上次检查到的数字和图片地址。
 
 ## 4. 持久化
 
@@ -73,7 +77,7 @@ src-tauri/ Rust：进程、依赖、文件系统、窗口生命周期、SQLite �
 - 数据库文件放在 `%LOCALAPPDATA%\dlp-studio\data.db`，和 bin、archives 同一个根目录。
 - 预设的 `opts_json` 读出来时先跟 `defaultOptions()` 合并，再交给 `buildArgs`。以后加新开关，旧数据不用迁移。
 - 设置也存 SQLite 的 `settings(key, value)` 表，value 是 JSON。store 启动时读一次，改动时写回。读出来的值由 `core/settings.ts` 逐项校验，缺失或不合法就用默认值。
-- archive 文件归 yt-dlp 管，App 只在「从 archive 移除」时改它（design §7）。
+- archive 文件归 yt-dlp 管，App 只在三种情况下改它：「重新下载」之后补写成功的视频、删除列表时删掉整个文件、「从 archive 移除」（阶段 6，design §7）。
 
 ## 5. 测试和预览
 
