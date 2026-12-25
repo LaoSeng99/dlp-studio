@@ -65,6 +65,36 @@ test('picker · audio only shows output formats and says where it goes', async (
   await expect(dialog.locator('code')).toHaveText('-f 251 -x --audio-format flac');
 });
 
+test('picker · the whole playlist becomes a new list; backing out returns to the picker', async ({ page }) => {
+  const errors = await openApp(page, 'dark');
+  await pickFirst(page);
+  await paste(page, 'https://example.com/watch?v=ok&list=PLopen');
+  await page.getByRole('button', { name: '选择规格' }).click();
+  const picker = page.getByRole('dialog', { name: /^选择规格/ });
+  await expect(picker.getByText('这个链接在播放列表「Open Movie Projects」里')).toBeVisible();
+  await picker.getByRole('radio', { name: '整个播放列表 · 24 个' }).click();
+  await expect(picker.getByText('整个播放列表用预设「视频·车机兼容」')).toBeVisible();
+  await picker.getByRole('radio', { name: /^最高画质/ }).check();
+  await expect(picker.getByText('整个播放列表用预设「视频·最高画质」')).toBeVisible();
+  await picker.getByRole('button', { name: '新建列表…' }).click();
+
+  const list = page.getByRole('dialog', { name: '新建列表' });
+  await expect(list.getByLabel('名字')).toHaveValue('Open Movie Projects');
+  await expect(list.getByLabel('频道')).toHaveValue('https://example.com/playlist?list=PLopen');
+  await expect(list.getByLabel('预设')).toHaveValue('video-best');
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(picker).toBeVisible();
+
+  await picker.getByRole('button', { name: '新建列表…' }).click();
+  await list.getByRole('button', { name: '创建' }).click();
+  await expect(page.getByRole('heading', { name: 'Open Movie Projects' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: '下载', exact: true }).click();
+  await expect(page.getByText('粘贴链接开始下载')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('picker · arrow keys move the choice, Escape leaves the task waiting', async ({ page }) => {
   await openApp(page, 'dark');
   await pickFirst(page);

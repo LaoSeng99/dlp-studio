@@ -5,7 +5,7 @@ import { type FormatChoice, recommend } from '../core/formats';
 import { createFakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
 import { PICKED_TOAST, STARTED_TOAST } from './slices/picker';
-import { prefetchId } from './slices/queue';
+import { CANCELLED_TOAST, playlistJobId, prefetchId } from './slices/queue';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
 afterEach(() => vi.useRealTimers());
@@ -33,6 +33,91 @@ async function setup(settings: object = { pickFirst: true }) {
   return { platform, store, s, task, run, paste, argsOf, toasts };
 }
 const rec = (t: { streams: unknown }, i: number) => recommend(t.streams as Parameters<typeof recommend>[0])[i]!;
+
+describe('a link that names a playlist too (round3 F2)', () => {
+  const LINK = 'https://example.com/watch?v=ok&list=PLopen';
+  const OK = { state: 'ok', name: 'Open Movie Projects', count: 24, url: 'https://example.com/playlist?list=PLopen' };
+
+  it('picking first: looks the playlist up along with the formats, once', async () => {
+    const { s, run, paste } = await setup();
+    const id = await paste(LINK);
+    expect(s().playlists[id]).toEqual({ state: 'loading' });
+    await vi.runAllTimersAsync();
+    expect(s().playlists[id]).toEqual(OK);
+    s().openPicker(id);
+    await vi.runAllTimersAsync();
+    expect(run.mock.calls.map(([x]) => x)).toEqual([prefetchId(id), playlistJobId(id)]);
+    expect(run.mock.calls[1][1]).toEqual(expect.arrayContaining(['-J', '--flat-playlist', '--playlist-items', '0', LINK]));
+  });
+
+  it('without picking first nothing is looked up until the picker opens', async () => {
+    const { s, run, paste } = await setup({ pickFirst: false, downloadLimit: 1 });
+    await paste('https://example.com/v/slow');
+    const id = await paste(LINK);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s().playlists).toEqual({});
+    s().openPicker(id);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(s().playlists[id]).toEqual(OK);
+    expect(run.mock.calls.filter(([x]) => x === playlistJobId(id))).toHaveLength(1);
+  });
+
+  it('a list that cannot be opened, or a plain link, offers nothing', async () => {
+    const { s, paste } = await setup();
+    const gone = await paste('https://example.com/watch?v=ok&list=gone');
+    const plain = await paste('https://example.com/v/ok');
+    await vi.runAllTimersAsync();
+    expect(s().playlists).toEqual({ [gone]: { state: 'none' } });
+    s().openPicker(gone);
+    s().playlistToList('video-best');
+    expect(s().newList).toBeNull();
+    s().openPicker(plain);
+    expect(s().playlists[plain]).toBeUndefined();
+  });
+
+  it('the whole playlist: the new list takes the card’s place, without a cancel toast or a history row', async () => {
+    const { platform, s, task, paste, toasts } = await setup();
+    const id = await paste(LINK);
+    await vi.runAllTimersAsync();
+    s().openPicker(id);
+    s().playlistToList('video-best');
+    expect(s().newList).toEqual({ draft: { name: 'Open Movie Projects', presetId: 'video-best', urls: OK.url }, replaces: id });
+    // Backing out returns to the picker with the card still held.
+    s().closeNewList();
+    expect(s().picker).toEqual({ taskId: id });
+    expect(task(id).status).toBe('awaiting-format');
+
+    s().playlistToList('video-best');
+    const { draft } = s().newList!;
+    expect(await s().createList({ name: '', presetId: '', dir: '', dirTouched: false, urls: '', ...draft })).toBeNull();
+    await vi.runAllTimersAsync();
+    expect(s()).toMatchObject({ view: 'lists', picker: null, newList: null, order: [], playlists: {} });
+    expect(s().tasks).toEqual({});
+    const [listId] = s().listOrder;
+    expect(s().channelIds[listId].map((c) => s().channels[c].url)).toEqual([OK.url]);
+    expect(toasts).toEqual(['已创建「Open Movie Projects」，正在检查 1 个频道']);
+    expect((await platform.db.history.count({ status: 'all', source: 'all', q: '' }))).toBe(0);
+  });
+
+  it('a second list of the same playlist gets its own name', async () => {
+    const { s, paste } = await setup();
+    await s().createList({ name: 'Open Movie Projects', presetId: 'video-best', dir: '', dirTouched: false, urls: '' });
+    const id = await paste(LINK);
+    await vi.runAllTimersAsync();
+    s().openPicker(id);
+    s().playlistToList('video-best');
+    expect(s().newList?.draft.name).toBe('Open Movie Projects 2');
+  });
+
+  it('cancelling the card stops the lookup before it says everything has ended', async () => {
+    const { s, paste, toasts } = await setup();
+    const id = await paste(LINK);
+    s().cancel(id);
+    await vi.runAllTimersAsync();
+    expect(s().playlists).toEqual({});
+    expect(toasts).toEqual([CANCELLED_TOAST]);
+  });
+});
 
 describe('picking first', () => {
   it('waits, then downloads exactly what was picked', async () => {

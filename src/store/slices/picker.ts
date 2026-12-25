@@ -1,4 +1,5 @@
 import type { FormatChoice } from '../../core/formats';
+import { freeName } from '../../core/listSync';
 import type { Slice } from '../types';
 
 export const PICKED_TOAST = '规格已应用';
@@ -11,6 +12,8 @@ export interface PickerSlice {
   applyPicker(choice: FormatChoice): void;
   /** Without a pick: a queued task goes on as it was, one waiting for a format keeps waiting. */
   closePicker(): void;
+  /** Takes the whole playlist the open task's link names: the new-list window opens over the picker, filled in (round3 F2). */
+  playlistToList(presetId: string): void;
 }
 
 export const createPickerSlice: Slice<PickerSlice> = (set, get, { pools }) => {
@@ -33,6 +36,7 @@ export const createPickerSlice: Slice<PickerSlice> = (set, get, { pools }) => {
       if (!t?.streams || (t.status !== 'queued' && t.status !== 'awaiting-format')) return;
       if (!pools.download.hold(id)) return get().showToast(STARTED_TOAST);
       set({ picker: { taskId: id } });
+      get().lookupPlaylist(id);
     },
 
     applyPicker(choice) {
@@ -45,6 +49,14 @@ export const createPickerSlice: Slice<PickerSlice> = (set, get, { pools }) => {
     closePicker() {
       const id = leave();
       if (id !== null) release(id);
+    },
+
+    playlistToList(presetId) {
+      const { picker, playlists, lists } = get();
+      const p = picker && playlists[picker.taskId];
+      if (p?.state !== 'ok') return;
+      const name = freeName(p.name, Object.values(lists).map((l) => l.name));
+      get().openNewList({ draft: { name, presetId, urls: p.url }, replaces: picker!.taskId });
     },
   };
 };

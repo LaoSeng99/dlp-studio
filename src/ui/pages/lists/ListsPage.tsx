@@ -15,7 +15,7 @@ import s from './ListsPage.module.css';
 import { NewListModal } from './NewListModal';
 
 export function ListsPage() {
-  const creating = useApp((a) => a.newListOpen);
+  const creating = useApp((a) => a.newList !== null);
   return (
     <>
       <Current />
@@ -77,7 +77,7 @@ function NoLists() {
         <br />
         同步时只下载还没下过的视频
       </div>
-      <Button onClick={openNewList}>
+      <Button onClick={() => openNewList()}>
         <Icon name="plus" />
         新建列表
       </Button>
@@ -93,7 +93,7 @@ function Tabs() {
       {order.map((id) => (
         <Tab key={id} id={id} />
       ))}
-      <button type="button" className={`${s.tab} ${s.add}`} onClick={openNewList}>
+      <button type="button" className={`${s.tab} ${s.add}`} onClick={() => openNewList()}>
         <Icon name="plus" />
         新建列表
       </button>

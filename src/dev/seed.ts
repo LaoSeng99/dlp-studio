@@ -78,6 +78,12 @@ function seedPicker(store: AppStore, diy: boolean) {
   store.app.setState({ tasks: { ...tasks, ed: { ...tasks.ed, streams, choice } }, picker: { taskId: 'ed' } });
 }
 
+/** round3 F2: the link names a playlist too. */
+function seedPickerList(store: AppStore, loading: boolean) {
+  seedPicker(store, false);
+  store.app.setState({ playlists: { ed: loading ? { state: 'loading' } : { state: 'ok', name: 'Open Movie Projects', count: 24, url: 'https://example.com/playlist?list=PLopen' } } });
+}
+
 function seedPickFirst(store: AppStore) {
   seedQueue(store);
   const { tasks, order } = store.app.getState();
@@ -187,6 +193,8 @@ const SEEDS: Record<string, (store: AppStore, platform: Platform) => void> = {
   queue: seedQueue,
   'picker-rec': (s) => seedPicker(s, false),
   'picker-diy': (s) => seedPicker(s, true),
+  'picker-list': (s) => seedPickerList(s, false),
+  'picker-list-loading': (s) => seedPickerList(s, true),
   'pick-first': seedPickFirst,
   exit: (s) => seedExit(s),
   'exit-live': (s) => seedExit(s, { live: true }),

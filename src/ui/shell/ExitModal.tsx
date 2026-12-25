@@ -30,7 +30,7 @@ function Exit({ saving }: { saving: boolean }) {
 
   return (
     <Modal
-      top
+      level={2}
       title={title}
       sub={sub}
       width={480}

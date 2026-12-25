@@ -9,6 +9,7 @@ import { CardSlot, SecSlot } from '../../components/CardSlot';
 import { Icon } from '../../components/Icon';
 import l from '../../components/layout.module.css';
 import { Enter } from '../../motion/Enter';
+import { NewListModal } from '../lists/NewListModal';
 import { FormatPicker } from './FormatPicker';
 import s from './QueuePage.module.css';
 import { NameModal } from './NameModal';
@@ -28,6 +29,7 @@ const isEditable = (el: EventTarget | null) =>
 export function QueuePage() {
   const empty = useApp((a) => a.order.length === 0);
   const picking = useApp((a) => a.picker !== null);
+  const creating = useApp((a) => a.newList !== null);
   const hasSeen = useApp((a) => a.seenQueue.length > 0);
   const { addFromText } = useActions();
   // The grid outlives the last card until its exit has played, then the empty state takes over.
@@ -56,6 +58,7 @@ export function QueuePage() {
       {showGrid ? <QueueGrid onDrained={() => setShowGrid(false)} /> : <EmptyQueue />}
       {/* One window at a time. An open picker stays, so a paste cannot drop a half-made pick; then seen-before, then names. */}
       {picking ? <FormatPicker /> : hasSeen ? <SeenModal /> : <NameModal />}
+      {creating && <NewListModal />}
       <ReplaceUrlModal />
     </>
   );

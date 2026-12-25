@@ -33,6 +33,13 @@ export function videosOf(url: string): FakeVideo[] {
 
 export const channelName = (url: string): string => slugOf(url).replace(/-/g, ' ');
 
+/** `-J --flat-playlist --playlist-items 0`. `list=gone` answers as the video alone, as yt-dlp does (stage7-errors.md). */
+export function playlistJson(url: string): Record<string, unknown> {
+  const list = new URL(url).searchParams.get('list');
+  if (list === 'gone') return { _type: 'video', id: 'fake-id', title: 'Sample Clip', webpage_url: url };
+  return { _type: 'playlist', id: list, title: 'Open Movie Projects', playlist_count: 24, webpage_url: `https://example.com/playlist?list=${list}`, entries: [] };
+}
+
 /** `-J --flat-playlist`. `no-ids` lists like an RSS feed (stage5-lists.md L3); `tabs` nests like a channel root (L1). */
 export function flatJson(url: string): Record<string, unknown> {
   const entries = videosOf(url).map((v) => ({

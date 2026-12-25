@@ -3,13 +3,16 @@ import { psQuote } from '../../../core/args/display';
 import { fmtSize } from '../../../core/fmt';
 import {
   type AudioOut, type AudioStream, choiceToSceneArgs, coerceContainer, comboWarning, type Container, containerAllowed, estimateSize,
-  extOfChoice, findAudio, findVideo, type FormatChoice, initialChoice, isSurround, kindOfChoice, recommend, type StreamSet, type Tag, type VideoStream,
+  extOfChoice, findAudio, findVideo, type FormatChoice, initialChoice, isSurround, kindOfChoice, presetForChoice, recommend, sameChoice, type StreamSet, type Tag, type VideoStream,
 } from '../../../core/formats';
 import type { SceneId } from '../../../core/args/types';
 import { kindOfPreset, baseOf } from '../../../core/queue';
 import type { Task } from '../../../core/task';
 import { useActions, useApp } from '../../../store/context';
+import { presetFor } from '../../../store/slices/presets';
+import c from '../../components/Card.module.css';
 import { Button, Seg } from '../../components/controls';
+import { Icon } from '../../components/Icon';
 import { Modal } from '../../components/Modal';
 import s from './FormatPicker.module.css';
 
@@ -57,9 +60,13 @@ export function FormatPicker() {
 }
 
 function Picker({ t, streams }: { t: Task; streams: StreamSet }) {
-  const { applyPicker, closePicker } = useActions();
+  const { applyPicker, closePicker, playlistToList } = useActions();
   const base = baseOf(t);
-  const [draft, setDraft] = useState<FormatChoice | null>(() => t.choice ?? initialChoice(streams, base));
+  const start = initialChoice(streams, base);
+  const [draft, setDraft] = useState<FormatChoice | null>(() => t.choice ?? start);
+  const [scope, setScope] = useState<Scope>('one');
+  // Untouched, the preset it was pasted with says more than the nearest built-in one.
+  const listPreset = useApp((a) => presetFor(a, draft && !(start && sameChoice(draft, start)) ? presetForChoice(draft) : t.presetId));
   const [tab, setTab] = useState<'rec' | 'diy'>(t.choice && t.choice.rec < 0 ? 'diy' : 'rec');
   if (!draft) return null;
 
@@ -78,15 +85,29 @@ function Picker({ t, streams }: { t: Task; streams: StreamSet }) {
       onClose={closePicker}
       lead={<div className={s.lead}>{t.meta.thumbnail && <img src={t.meta.thumbnail} alt="" />}</div>}
       tabs={
-        <div className={s.tabs} role="tablist">
-          {([['rec', '推荐组合'], ['diy', '自己搭配']] as const).map(([k, text]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
-              {text}
-            </button>
-          ))}
-        </div>
+        <>
+          <PlaylistRow id={t.id} scope={scope} onChange={setScope} />
+          <div className={s.tabs} role="tablist">
+            {([['rec', '推荐组合'], ['diy', '自己搭配']] as const).map(([k, text]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+                {text}
+              </button>
+            ))}
+          </div>
+        </>
       }
-      foot={
+      foot={scope === 'all' ? (
+        <>
+          <div className={s.sum}>
+            <b>整个播放列表用预设「{listPreset.name}」</b>
+            <small>每个视频能选的规格不一样，所以按最接近的预设下载，下一步还能换</small>
+          </div>
+          <Button variant="soft" onClick={closePicker}>
+            取消
+          </Button>
+          <Button onClick={() => playlistToList(listPreset.id)}>新建列表…</Button>
+        </>
+      ) : (
         <>
           <div className={s.sum}>
             <b>
@@ -101,7 +122,7 @@ function Picker({ t, streams }: { t: Task; streams: StreamSet }) {
           </Button>
           <Button onClick={() => applyPicker(draft)}>{t.status === 'awaiting-format' ? '用这个规格开始' : '应用到这个任务'}</Button>
         </>
-      }
+      )}
     >
       {tab === 'rec' ? (
         <Recs streams={streams} base={base} draft={draft} durationSec={t.meta.durationSec} onPick={setDraft} />
@@ -110,6 +131,30 @@ function Picker({ t, streams }: { t: Task; streams: StreamSet }) {
       )}
       {warn && <div className={s.warn}>{warn}</div>}
     </Modal>
+  );
+}
+
+type Scope = 'one' | 'all';
+
+/** round3 F2: the link names a playlist besides the video. Gone again when the lookup finds none. */
+function PlaylistRow({ id, scope, onChange }: { id: string; scope: Scope; onChange(v: Scope): void }) {
+  const p = useApp((a) => a.playlists[id]);
+  if (!p || p.state === 'none') return null;
+  if (p.state === 'loading') {
+    return (
+      <div className={s.plist}>
+        <i className={c.mini} />
+        正在查看播放列表…
+      </div>
+    );
+  }
+  const all = p.count === null ? '整个播放列表' : `整个播放列表 · ${p.count} 个`;
+  return (
+    <div className={s.plist}>
+      <Icon name="list" />
+      <span title={p.name}>这个链接在播放列表「{p.name}」里</span>
+      <Seg label="下载范围" value={scope} options={[['one', '只下这个视频'], ['all', all]]} onChange={onChange} />
+    </div>
   );
 }
 

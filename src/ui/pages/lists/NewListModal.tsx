@@ -16,7 +16,8 @@ const BLANK: NewListDraft = { name: '', presetId: 'video-best', dir: '', dirTouc
 
 /** mock `openNewList`. */
 export function NewListModal() {
-  const [d, setD] = useState(BLANK);
+  const from = useApp((a) => a.newList);
+  const [d, setD] = useState<NewListDraft>({ ...BLANK, ...from?.draft });
   const [failed, setFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const names = useApp(useShallow((a) => a.listOrder.map((id) => a.lists[id].name)));
@@ -47,6 +48,7 @@ export function NewListModal() {
   return (
     <Modal
       title="新建列表"
+      level={from?.replaces ? 1 : 0}
       sub="一个列表记录一组频道，同步时只下载还没下过的视频"
       width={560}
       onClose={closeNewList}

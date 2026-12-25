@@ -1,5 +1,5 @@
 import type { RunEvent } from '../../shared/events';
-import { channelName, flatJson, videosOf } from './channel';
+import { channelName, flatJson, playlistJson, videosOf } from './channel';
 import { containerOf, type FileFacts } from './files';
 import { DURATION, type FakeFormat, infoJson, LIVE_TITLE, selectFormats, sizeOf, TITLE } from './fixtures';
 
@@ -120,6 +120,7 @@ function flatScript(args: string[]): ScriptLine[] {
   const { url, tick } = context(args);
   const fail = failureOf(url);
   if (fail) return [err(fail, tick * 4), out('null'), exit(1)];
+  if (valueAfter(args, '--playlist-items') === '0') return [out(JSON.stringify(playlistJson(url)), tick * 4), exit(0)];
   return [out(JSON.stringify(flatJson(url)), tick * 6), exit(0)];
 }
 

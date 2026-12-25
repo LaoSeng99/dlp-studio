@@ -3,7 +3,7 @@ import { URL_PLACEHOLDER } from '../../core/args/display';
 import { LIST_TEMPLATE } from '../../core/args/presets';
 import type { Job, Paths, Preset, Segment } from '../../core/args/types';
 import { estimateSize, findAudio, findVideo, type FormatChoice, isPickable, kindOfChoice, requestedOf } from '../../core/formats';
-import { archiveKey } from '../../core/listSync';
+import { archiveKey, parsePlaylistInfo, type PlaylistInfo } from '../../core/listSync';
 import { fromJson } from '../../core/meta';
 import { type Kind, kindOfPreset } from '../../core/queue';
 import type { Settled } from '../../core/runner/pool';
@@ -11,7 +11,7 @@ import { planStages } from '../../core/stage';
 import { createTask, isRestorable, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
 import { judge, needsVerify, parseProbe, probeArgs, repairArgs, repairTmp } from '../../core/verify';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
-import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, sanitizeName, tempKey, urlHash8, urlKey } from '../../core/urls';
+import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, playlistIdOf, sanitizeName, tempKey, urlHash8, urlKey } from '../../core/urls';
 import type { NewHistoryRow, QueueRow, SourceQuery } from '../../platform/sql/repos';
 import type { ListRow } from '../../platform/types';
 import type { Settings } from '../../core/settings';
@@ -32,6 +32,9 @@ export interface Counters {
   prefetching: number;
   live: number;
 }
+
+/** `none`: asked, and the link's `list=` is not a playlist that can be downloaded. */
+export type PlaylistLookup = { state: 'loading' } | { state: 'none' } | ({ state: 'ok' } & PlaylistInfo);
 
 export interface QueueSlice {
   /** Processes the two pools have started and not yet settled. Queued tasks are not counted. */
@@ -60,6 +63,8 @@ export interface QueueSlice {
   /** Tasks whose source history already has, in the order found; the window shows the first (round6 D1). */
   seenQueue: string[];
   /** Drops the task quietly; nothing is written to history. */
+  discard(id: string): void;
+  /** discard, for a task whose source was seen before. */
   skipSeen(id: string): void;
   skipAllSeen(): void;
   /** Downloads it again with --force-overwrites, so a file still on disk is replaced instead of reported as there. */
@@ -67,6 +72,10 @@ export interface QueueSlice {
   /** Empty or unusable text means the title-hash8 default. Starts the task unless it waits for a format pick. */
   nameTask(id: string, raw: string): void;
   nameAllDefault(): void;
+  /** By task id: the playlist its link names besides the video. Missing until asked, and for links that name none. */
+  playlists: Record<string, PlaylistLookup>;
+  /** Asks yt-dlp once per task; later calls do nothing. */
+  lookupPlaylist(id: string): void;
   /** Rebuilds a waiting task's args from the user's pick. False when it is too late. The picker slice holds and releases it. */
   chooseFormat(id: string, choice: FormatChoice): boolean;
   /** On a task waiting to auto-resume: resume now, or give up on the missing fragments and skip them. */
@@ -93,6 +102,7 @@ export interface QueueSlice {
 }
 
 export const prefetchId = (id: string) => `${id}:prefetch`;
+export const playlistJobId = (id: string) => `${id}:playlist`;
 
 const CANCELLABLE: ReadonlySet<Task['status']> = new Set(['awaiting-dup', 'awaiting-name', 'queued', 'awaiting-format', 'running', 'waiting-retry']);
 
@@ -144,6 +154,14 @@ function readJob(json: string | null): JobCtx | null {
   }
 }
 
+function readPlaylist(stdout: string): PlaylistInfo | null {
+  try {
+    return parsePlaylistInfo(JSON.parse(stdout));
+  } catch {
+    return null;
+  }
+}
+
 const PLACEHOLDER_URL = 'https://example.invalid/';
 export const TEMP_KEY_PLACEHOLDER = '<链接的 hash>';
 
@@ -169,8 +187,8 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
   };
   let closing = false;
   let restored = false;
-  /** Task ids whose prefetch is still in the prefetch pool, queued or running. */
-  const prefetchLive = new Set<string>();
+  /** Prefetch pool ids still queued or running. */
+  const helpers = new Set<string>();
   const jobs = new Map<string, JobCtx>();
 
   const snapshot = (): QueueRow[] => {
@@ -368,16 +386,17 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
 
   /** The toast promises every process has ended, so it waits for the prefetch too. */
   const finishCancel = (id: string): void => {
-    if (get().tasks[id]?.status !== 'cancelled' || prefetchLive.has(id)) return;
+    if (get().tasks[id]?.status !== 'cancelled' || helpers.has(prefetchId(id)) || helpers.has(playlistJobId(id))) return;
     const { [id]: _gone, ...tasks } = get().tasks;
+    const { [id]: _p, ...playlists } = get().playlists;
     // Every process has ended, so nothing still writes there.
     dropTemp(id);
     jobs.delete(id);
-    set({ tasks, order: get().order.filter((x) => x !== id) });
+    set({ tasks, playlists, order: get().order.filter((x) => x !== id) });
     if (!quiet.delete(id)) get().showToast(CANCELLED_TOAST);
   };
 
-  /** Skipped as seen before: leaves like a cancel, without the cancel toast. */
+  /** Discarded: leaves like a cancel, without the cancel toast. */
   const quiet = new Set<string>();
 
   /** Where a task goes once nothing holds it back: the name window, the format pick, or the download pool. */
@@ -431,7 +450,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
 
   const enqueuePrefetch = (id: string, url: string, preset: Preset, paths: Paths, planArgs: string[], anyFormat: boolean) => {
     const stdout: string[] = [];
-    prefetchLive.add(id);
+    helpers.add(prefetchId(id));
     pools.prefetch.enqueue({
       id: prefetchId(id),
       segments: buildArgs({ kind: 'prefetch', url, anyFormat }, preset, paths),
@@ -439,7 +458,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
         if (ev.type === 'line' && ev.stream === 'stdout') stdout.push(ev.text);
       },
       onSettled: (r: Settled) => {
-        prefetchLive.delete(id);
+        helpers.delete(prefetchId(id));
         const cancelled = r.kind === 'removed' || (r.kind === 'exit' && r.cancelled);
         if (!cancelled) {
           const info = r.kind === 'exit' && r.code === 0 ? fromJson(stdout.join('\n')) : null;
@@ -508,6 +527,33 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     order: [],
     draftUrl: '',
     naming: [],
+    playlists: {},
+
+    lookupPlaylist(id) {
+      const t = get().tasks[id];
+      const c = jobs.get(id);
+      if (!t || !c || get().playlists[id] || playlistIdOf(t.url) === null) return;
+      const show = (p: PlaylistLookup) => {
+        if (get().tasks[id]) set({ playlists: { ...get().playlists, [id]: p } });
+      };
+      const stdout: string[] = [];
+      const poolId = playlistJobId(id);
+      show({ state: 'loading' });
+      helpers.add(poolId);
+      pools.prefetch.enqueue({
+        id: poolId,
+        segments: buildArgs({ kind: 'playlist-info', url: t.url }, c.preset, c.paths),
+        onEvent: (ev) => {
+          if (ev.type === 'line' && ev.stream === 'stdout') stdout.push(ev.text);
+        },
+        onSettled: (r) => {
+          helpers.delete(poolId);
+          const info = r.kind === 'exit' && r.code === 0 ? readPlaylist(stdout.join('\n')) : null;
+          show(info ? { state: 'ok', ...info } : { state: 'none' });
+          finishCancel(id);
+        },
+      });
+    },
 
     async restoreQueue() {
       if (restored) return 0;
@@ -650,10 +696,15 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
 
     seenQueue: [],
 
-    skipSeen(id) {
-      if (get().tasks[id]?.status !== 'awaiting-dup') return;
+    discard(id) {
+      const t = get().tasks[id];
+      if (!t || !CANCELLABLE.has(t.status) || !get().order.includes(id)) return;
       quiet.add(id);
       get().cancel(id);
+    },
+
+    skipSeen(id) {
+      if (get().tasks[id]?.status === 'awaiting-dup') get().discard(id);
     },
 
     skipAllSeen() {
@@ -754,8 +805,8 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       const gone = new Set(order.filter((id) => tasks[id]?.status === 'done' || tasks[id]?.status === 'failed'));
       if (gone.size === 0) return;
       for (const id of gone) jobs.delete(id);
-      const kept = Object.fromEntries(Object.entries(tasks).filter(([id]) => !gone.has(id)));
-      set({ tasks: kept, order: order.filter((id) => !gone.has(id)) });
+      const without = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([id]) => !gone.has(id)));
+      set({ tasks: without(tasks), playlists: without(get().playlists), order: order.filter((id) => !gone.has(id)) });
     },
 
     addFromText(text) {
@@ -796,6 +847,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
         set({ tasks: { ...get().tasks, [id]: task }, order: [...get().order, id] });
         // Picking first forces a prefetch even with prefetch off: the picker needs the format list.
         if (settings.prefetch || pickFirst) enqueuePrefetch(id, url, preset, argPaths, planArgs, pickFirst);
+        if (pickFirst) get().lookupPlaylist(id);
         // Held until history says this source is new; a direct link is named only after that (round6 D1).
         enqueueDownload(id, segments, true);
         void checkHistory(id, { urlKey: urlKey(url) }).then((seen) => seen || admit(id));
@@ -816,6 +868,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       });
       // Prefetch first: if it was only queued, it leaves synchronously and the download's settle can toast right away.
       pools.prefetch.cancel(prefetchId(id));
+      pools.prefetch.cancel(playlistJobId(id));
       pools.download.cancel(id);
       if (checking.has(id)) {
         checkCancelled.add(id);

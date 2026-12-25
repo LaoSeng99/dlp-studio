@@ -43,6 +43,13 @@ export const CHANNEL_ADDED_TOAST = '已添加，先检查一下有多少个视�
 export const CHANNEL_STOPPED_TOAST = '已停止这个频道的同步';
 export const LIST_DELETED_TOAST = '列表已删除，文件都还在';
 
+/** What the new-list window starts with. */
+export interface NewListStart {
+  draft: Partial<NewListDraft>;
+  /** The queue card this playlist came from; the new list holds its video too, so creating it removes the card. */
+  replaces: string | null;
+}
+
 export interface ListsSlice {
   lists: Record<string, ListRow>;
   listOrder: string[];
@@ -52,12 +59,13 @@ export interface ListsSlice {
   channelIds: Record<string, string[]>;
   /** What each channel is doing, or did last since the app started. Not kept across restarts. */
   runs: Record<string, ChannelRun>;
-  newListOpen: boolean;
+  /** Set while the new-list window is open. */
+  newList: NewListStart | null;
   loadLists(): Promise<void>;
   /** After the queue is saved: ignores the exits of the processes being killed. */
   closeLists(): void;
   selectList(id: string): void;
-  openNewList(): void;
+  openNewList(from?: NewListStart): void;
   closeNewList(): void;
   /** Resolves with why it refused, or null once created; its channels are then checked. */
   createList(d: NewListDraft): Promise<string | null>;
@@ -337,7 +345,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
     channels: {},
     channelIds: {},
     runs: {},
-    newListOpen: false,
+    newList: null,
 
     async loadLists() {
       try {
@@ -361,8 +369,8 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
     },
 
     selectList: (id) => set({ currentListId: get().lists[id] ? id : get().currentListId }),
-    openNewList: () => set({ newListOpen: true }),
-    closeNewList: () => set({ newListOpen: false }),
+    openNewList: (from) => set({ newList: from ?? { draft: {}, replaces: null } }),
+    closeNewList: () => set({ newList: null }),
 
     async createList(d) {
       const v = validateNewList(d, names(), listRoot(presetFor(get(), d.presetId), get().settings));
@@ -377,14 +385,19 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
         return `没能保存：${errText(e)}`;
       }
       const ids = items.map((i) => i.id);
+      const replaces = get().newList?.replaces ?? null;
       set({
         lists: { ...get().lists, [l.id]: l },
         listOrder: [...get().listOrder, l.id],
         currentListId: l.id,
         channels: { ...get().channels, ...Object.fromEntries(items.map((i) => [i.id, i])) },
         channelIds: { ...get().channelIds, [l.id]: ids },
-        newListOpen: false,
+        newList: null,
       });
+      if (replaces !== null) {
+        get().discard(replaces);
+        get().setView('lists');
+      }
       toast(ids.length > 0 ? `已创建「${l.name}」，正在检查 ${ids.length} 个频道` : `已创建「${l.name}」，可以开始添加频道了`);
       begin(ids, 'check');
       return null;
