@@ -18,7 +18,7 @@ const BLANK: NewListDraft = { name: '', presetId: 'video-best', dir: '', dirTouc
 export function NewListModal() {
   const from = useApp((a) => a.newList);
   const [d, setD] = useState<NewListDraft>({ ...BLANK, ...from?.draft });
-  // The name of a pasted playlist arrives after the window opened; what the user typed meanwhile wins.
+  // The name of a pasted page arrives after the window opened; what the user typed meanwhile wins.
   const given = from?.draft.name;
   const [seen, setSeen] = useState(given);
   if (given !== seen) {
@@ -82,7 +82,7 @@ export function NewListModal() {
             className={f.fi}
             autoFocus
             autoComplete="off"
-            placeholder={from?.naming ? '正在读取播放列表的名字…' : '例如：动画短片'}
+            placeholder={from?.naming ? '正在读取名字…' : '例如：动画短片'}
             value={d.name}
             onChange={(e) => patch({ name: e.target.value })}
             onKeyDown={(e) => {

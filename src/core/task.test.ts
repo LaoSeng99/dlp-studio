@@ -13,6 +13,8 @@ const run = (t: Task, evs: TaskEvent[]) => evs.reduce(reduceTask, t);
 const started = (o?: Partial<Parameters<typeof createTask>[0]>) => reduceTask(make(o), { type: 'start', segments: SEGS, at: 200 });
 const exit = (code: number | null, cancelled = false): TaskEvent => ({ type: 'settled', settled: { kind: 'exit', code, cancelled }, at: 900 });
 
+const finished = (o?: Partial<Parameters<typeof createTask>[0]>) => run(started(o), [{ type: 'file', path: 'D:\\out\\v.mp4' }, exit(0)]);
+
 describe('createTask', () => {
   it('starts queued with meta off when neither prefetch nor pick-first is on', () => {
     const t = make();
@@ -37,7 +39,7 @@ describe('planned', () => {
   it('never rewrites what was spawned', () => {
     const t = started();
     expect(reduceTask(t, { type: 'planned', segments: OTHER })).toBe(t);
-    const done = reduceTask(t, exit(0));
+    const done = run(t, [{ type: 'file', path: 'D:\\out\\v.mp4' }, exit(0)]);
     expect(reduceTask(done, { type: 'planned', segments: OTHER })).toBe(done);
   });
 });
@@ -75,7 +77,11 @@ describe('awaiting-gap', () => {
 
 describe('settled', () => {
   it('exit 0 is done', () => {
-    expect(reduceTask(started(), exit(0))).toMatchObject({ status: 'done', error: null, finishedAt: 900 });
+    expect(finished()).toMatchObject({ status: 'done', error: null, finishedAt: 900 });
+  });
+
+  it('exit 0 without a file is failed', () => {
+    expect(reduceTask(started(), exit(0))).toMatchObject({ status: 'failed', error: { code: 'empty' }, finishedAt: 900 });
   });
 
   it('exit 0 with cancelled is cancelled', () => {
@@ -109,7 +115,7 @@ describe('settled', () => {
   it('a second settled after a finish is ignored', () => {
     const cancelled = reduceTask(started(), exit(1, true));
     expect(reduceTask(cancelled, exit(0))).toBe(cancelled);
-    const done = reduceTask(started(), exit(0));
+    const done = finished();
     expect(reduceTask(done, exit(1))).toBe(done);
   });
 
@@ -155,7 +161,7 @@ describe('meta', () => {
   });
 
   it('still lands after the task finished', () => {
-    const done = reduceTask(started({ prefetch: true }), exit(0));
+    const done = finished({ prefetch: true });
     expect(reduceTask(done, { type: 'meta', meta: { title: 'late' }, source: 'prefetch' }).meta.title).toBe('late');
   });
 
@@ -302,7 +308,7 @@ describe('requeue', () => {
   });
 
   it('is ignored for done and running tasks', () => {
-    const done = reduceTask(started(), exit(0));
+    const done = finished();
     expect(reduceTask(done, { type: 'requeue' })).toBe(done);
     const r = started();
     expect(reduceTask(r, { type: 'requeue' })).toBe(r);
@@ -339,7 +345,7 @@ describe('auto retry', () => {
   it('denied, other errors and anything not failed get no plan', () => {
     expect(retryPlan(run(started(), [{ type: 'stderr', line: 'ERROR: HTTP Error 403: Forbidden' }, exit(1)]))).toBeNull();
     expect(retryPlan(started())).toBeNull();
-    expect(retryPlan(run(started(), [exit(0)]))).toBeNull();
+    expect(retryPlan(finished())).toBeNull();
   });
 
   it('auto-retry applies only to a failed task; cancel while waiting ends as cancelled', () => {

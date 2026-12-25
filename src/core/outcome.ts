@@ -20,6 +20,8 @@ export type ErrorCode =
   | 'spawn'
   /** The download finished but the after-check found the file unusable. */
   | 'broken'
+  /** Exit 0 without a file: a page that lists nothing. */
+  | 'empty'
   | 'unknown';
 
 export interface TaskError {
@@ -101,6 +103,8 @@ export function humanizeError(lines: string[], exitCode: number | null = null): 
   const last = errors.length > 0 ? errors[errors.length - 1] : lastNonEmpty(lines);
   return { code: 'unknown', message: last ?? `yt-dlp 退出码 ${exitCode ?? '未知'}` };
 }
+
+export const noFile = (): TaskError => ({ code: 'empty', message: '这个链接里没有找到可以下载的视频' });
 
 export const spawnFailed = (message: string): TaskError => ({ code: 'spawn', message: `无法启动：${message}` });
 

@@ -43,14 +43,14 @@ export const CHANNEL_DUPLICATE_TOAST = '这个频道已经在列表里了';
 export const CHANNEL_ADDED_TOAST = '已添加，先检查一下有多少个视频';
 export const CHANNEL_STOPPED_TOAST = '已停止这个频道的同步';
 export const LIST_DELETED_TOAST = '列表已删除，文件都还在';
-export const NEW_LIST_OPEN_TOAST = '先创建或取消正在填的列表，再粘贴播放列表';
+export const NEW_LIST_OPEN_TOAST = '先创建或取消正在填的列表，再粘贴播放列表或频道';
 
 /** What the new-list window starts with. */
 export interface NewListStart {
   draft: Partial<NewListDraft>;
   /** The queue card this playlist came from; the new list holds its video too, so creating it removes the card. */
   replaces: string | null;
-  /** The playlist's name is still being read; it arrives in `draft.name`. */
+  /** The pasted page's name is still being read; it arrives in `draft.name`. */
   naming?: boolean;
 }
 
@@ -70,9 +70,9 @@ export interface ListsSlice {
   closeLists(): void;
   selectList(id: string): void;
   openNewList(from?: NewListStart): void;
-  /** Pasted links to whole playlists: opens the window with them filled in. A single one is also asked for its name.
+  /** Pasted links to whole playlists or channels: opens the window with them filled in. A single one is also asked for its name.
    * False when the window is already open. */
-  openPlaylists(urls: string[]): boolean;
+  openListPages(urls: string[]): boolean;
   closeNewList(): void;
   /** Resolves with why it refused, or null once created; its channels are then checked. */
   createList(d: NewListDraft): Promise<string | null>;
@@ -411,7 +411,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
 
     selectList: (id) => set({ currentListId: get().lists[id] ? id : get().currentListId }),
     openNewList: (from) => set({ newList: from ?? { draft: {}, replaces: null } }),
-    openPlaylists(urls) {
+    openListPages(urls) {
       const { newList, paths, settings } = get();
       if (newList || !paths) {
         toast(NEW_LIST_OPEN_TOAST);

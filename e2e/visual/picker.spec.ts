@@ -121,7 +121,7 @@ test('a pasted playlist link opens the new list; its name fills in unless one wa
   await expect(list).toHaveCount(0);
 
   await paste(page, link);
-  await expect(list.getByPlaceholder('正在读取播放列表的名字…')).toBeVisible();
+  await expect(list.getByPlaceholder('正在读取名字…')).toBeVisible();
   await list.getByLabel('名字').fill('我的动画');
   await expect(list.getByPlaceholder('例如：动画短片')).toBeVisible();
   await expect(list.getByLabel('名字')).toHaveValue('我的动画');

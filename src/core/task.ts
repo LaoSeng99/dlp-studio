@@ -1,6 +1,6 @@
 import type { SceneId, Segment } from './args/types';
 import type { FormatChoice, StreamSet } from './formats';
-import { humanizeError, spawnFailed, type TaskError } from './outcome';
+import { humanizeError, noFile, spawnFailed, type TaskError } from './outcome';
 import type { DownloadMeta, RequestedFormat } from './runner/parse';
 import type { Settled } from './runner/pool';
 import type { Node, StagePlan } from './stage';
@@ -283,7 +283,9 @@ function settle(t: Task, s: Settled, at: number): Task {
   if (s.kind === 'removed' || (s.kind === 'exit' && s.cancelled)) {
     status = 'cancelled';
   } else if (s.kind === 'exit' && s.code === 0) {
-    status = 'done';
+    // yt-dlp names the file even when it was already on disk.
+    status = t.files.length > 0 ? 'done' : 'failed';
+    if (status === 'failed') error = noFile();
   } else if (s.kind === 'exit') {
     status = 'failed';
     error = humanizeError(t.stderrTail, s.code);

@@ -11,7 +11,7 @@ import { planStages } from '../../core/stage';
 import { canRetry, createTask, isRestorable, reduceTask, type RetryPlan, retryPlan, type Task, type TaskEvent, type ToolRun } from '../../core/task';
 import { judge, needsVerify, parseProbe, probeArgs, repairArgs, repairTmp } from '../../core/verify';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
-import { extractUrls, findDuplicate, isDirectUrl, isPlaylistPage, normalizeUrl, playlistIdOf, sanitizeName, tempKey, urlHash8, urlKey } from '../../core/urls';
+import { extractUrls, findDuplicate, isDirectUrl, isListPage, normalizeUrl, playlistIdOf, sanitizeName, tempKey, urlHash8, urlKey } from '../../core/urls';
 import type { NewHistoryRow, QueueRow, SourceQuery } from '../../platform/sql/repos';
 import type { ListRow } from '../../platform/types';
 import type { Settings } from '../../core/settings';
@@ -45,7 +45,7 @@ export interface QueueSlice {
   /** The URL box. In the store because the command preview shows it. */
   draftUrl: string;
   /** Throws before boot. Duplicates are skipped with a toast; text without a link toasts too.
-   * Links to a whole playlist open the new-list window instead. Returns how many links were taken. */
+   * Links to a whole playlist or channel open the new-list window instead. Returns how many links were taken. */
   addFromText(text: string): number;
   setDraft(text: string): void;
   /** Adds the draft and clears it; a draft without a link stays so the user can fix it. */
@@ -173,8 +173,8 @@ export const TEMP_KEY_PLACEHOLDER = '<链接的 hash>';
 /** What a paste would run: the first link in the URL box, or `<url>` when there is none. Null before boot. */
 export function previewSegments(a: Pick<AppState, 'paths' | 'settings' | 'draftUrl'>, preset: Preset): Segment[] | null {
   if (!a.paths) return null;
-  // A playlist's page never runs as a card.
-  const url = extractUrls(a.draftUrl).urls.find((u) => !isPlaylistPage(u));
+  // A list page never runs as a card.
+  const url = extractUrls(a.draftUrl).urls.find((u) => !isListPage(u));
   const segments = segmentsOf(jobCtxFor(url ?? PLACEHOLDER_URL, preset, a.settings, a.paths).ctx);
   if (url) return segments;
   // The temp folder is named after the link, so without one its name is a placeholder too.
@@ -835,10 +835,10 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       }
       let duplicate = false;
       let added = 0;
-      const pages = urls.filter(isPlaylistPage);
-      if (pages.length > 0 && get().openPlaylists(pages)) added += pages.length;
+      const pages = urls.filter(isListPage);
+      if (pages.length > 0 && get().openListPages(pages)) added += pages.length;
       for (const url of urls) {
-        if (isPlaylistPage(url)) continue;
+        if (isListPage(url)) continue;
         // All tasks, not just `order`: a cancelled task whose process has not ended still owns its .part file.
         if (findDuplicate(url, Object.values(get().tasks))) {
           duplicate = true;

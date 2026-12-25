@@ -82,6 +82,14 @@ describe('reading', () => {
   });
 });
 
+it('a link that lists nothing is a failure, not a download without a file', async () => {
+  const { s, open, tasks } = await setup();
+  s().addFromText('https://example.com/empty-feed');
+  await all();
+  expect(tasks()[0]).toMatchObject({ status: 'failed', error: { code: 'empty' } });
+  expect((await open())[0]).toMatchObject({ status: 'failed', filePath: null, error: '这个链接里没有找到可以下载的视频' });
+});
+
 describe('retrying a pasted link', () => {
   it('brings back the pick and the args; success takes the place of the failure', async () => {
     const { s, open, tasks, toasts, lastArgs, platform } = await setup();

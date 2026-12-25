@@ -194,6 +194,8 @@ export function downloadScript(args: string[], healed = false): ScriptLine[] {
   const fail = failureOf(c.url);
   if (fail) return [head, err(fail, c.tick), exit(1)];
   if (c.url.includes('livestream')) return liveScript(c, head);
+  // The site's home page: a feed that is empty without an account.
+  if (c.url.includes('empty-feed')) return [head, out('[download] Downloading playlist: recommended', c.tick), exit(0)];
 
   const spec = valueAfter(args, '-f');
   const pick = selectFormats(spec, c.url);

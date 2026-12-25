@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTask, reduceTask, type TaskStatus } from './task';
-import { extractUrls, findDuplicate, hostOf, isDirectUrl, isPlaylistPage, normalizeUrl, playlistIdOf, sanitizeName, urlHash8, urlKey } from './urls';
+import { extractUrls, findDuplicate, hostOf, isDirectUrl, isListPage, normalizeUrl, playlistIdOf, sanitizeName, urlHash8, urlKey } from './urls';
 
 const PLAN = { nodes: ['start', 'av', 'done'] as const, ppLabel: '' };
 
@@ -27,7 +27,7 @@ describe('playlistIdOf', () => {
   });
 });
 
-describe('isPlaylistPage', () => {
+describe('isListPage', () => {
   it.each([
     ['https://example.com/playlist?list=PLopen', true],
     ['https://example.com/playlist/?list=PLopen&si=x', true],
@@ -38,9 +38,23 @@ describe('isPlaylistPage', () => {
     ['https://example.com/playlist?list=WL', false],
     ['https://example.com/playlist', false],
     ['https://example.com/search?list=PLopen', false],
+    ['https://www.youtube.com/@open-movies', true],
+    ['https://www.youtube.com/@open-movies/videos?view=0', true],
+    ['https://m.youtube.com/channel/UCx/', true],
+    ['https://www.youtube.com/c/OpenMovies/shorts', true],
+    ['https://www.youtube.com/user/openmovies', true],
+    ['https://www.youtube.com/@open-movies/live', false],
+    ['https://www.youtube.com/channel/UCx/live', false],
+    ['https://www.youtube.com/', false],
+    ['https://www.youtube.com/watch?v=a', false],
+    ['https://example.com/@someone', true],
+    ['https://example.com/@someone/video/123', false],
+    ['https://example.com/@someone/a-post', false],
+    ['https://example.com/user/clip', false],
+    ['https://notyoutube.com/c/clip', false],
     ['nope', false],
   ])('%s', (url, page) => {
-    expect(isPlaylistPage(url)).toBe(page);
+    expect(isListPage(url)).toBe(page);
   });
 });
 

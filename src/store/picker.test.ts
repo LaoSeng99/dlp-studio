@@ -155,6 +155,13 @@ describe('a link to a whole playlist', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('a channel goes the same way', async () => {
+    const { s } = await setup({ pickFirst: false });
+    s().addFromText('https://example.com/@open-movies');
+    await vi.runAllTimersAsync();
+    expect(s()).toMatchObject({ order: [], newList: { draft: { name: 'open movies', urls: 'https://example.com/@open-movies' }, naming: false } });
+  });
+
   it('a name that cannot be read is left to the user', async () => {
     const { s } = await setup({ pickFirst: false });
     s().addFromText('https://example.com/playlist?list=gone');

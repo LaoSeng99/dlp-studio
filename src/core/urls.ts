@@ -63,8 +63,21 @@ export function playlistIdOf(u: string): string | null {
   return l && !l.page ? l.id : null;
 }
 
-/** A link to a playlist and no video. `--no-playlist` does nothing for it, so as a card it would download every video (stage7-errors.md). */
-export const isPlaylistPage = (u: string): boolean => !!listOf(u)?.page;
+const HANDLE = /^\/@[^/]+(\/(featured|videos|shorts|streams|releases|podcasts|courses|playlists|community|posts))?\/?$/;
+const CHANNEL = /^\/(channel|c|user)\/[^/]+(\/(?!live\/?$)[^/]+)?\/?$/;
+
+/** A channel's page or one of its tabs. Not `/live`: that is the one video on air. */
+function isChannelPage(u: string): boolean {
+  try {
+    const x = new URL(u.trim());
+    return HANDLE.test(x.pathname) || (/(^|\.)youtube\.com$/.test(x.hostname) && CHANNEL.test(x.pathname));
+  } catch {
+    return false;
+  }
+}
+
+/** A playlist or channel and no video. `--no-playlist` does nothing for it, so as a card it would download every video (stage7-errors.md). */
+export const isListPage = (u: string): boolean => !!listOf(u)?.page || isChannelPage(u);
 
 /** FNV-1a over host and path, query left out, so a re-signed link of the same file keeps its name. */
 const fnv8 = (s: string): string => {

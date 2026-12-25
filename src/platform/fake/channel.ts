@@ -37,6 +37,7 @@ export const channelName = (url: string): string => slugOf(url).replace(/-/g, ' 
 export function playlistJson(url: string): Record<string, unknown> {
   const list = new URL(url).searchParams.get('list');
   if (list === 'gone') return { _type: 'video', id: 'fake-id', title: 'Sample Clip', webpage_url: url };
+  if (!list) return { _type: 'playlist', id: slugOf(url), title: channelName(url), playlist_count: 3, webpage_url: url, entries: [] };
   return { _type: 'playlist', id: list, title: 'Open Movie Projects', playlist_count: 24, webpage_url: `https://example.com/playlist?list=${list}`, entries: [] };
 }
 

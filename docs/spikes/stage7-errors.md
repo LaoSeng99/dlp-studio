@@ -46,4 +46,5 @@ yt-dlp 2026.12.12，2026-12-25。「触发」是在本机真的跑出来的，�
 | --- | --- |
 | `/playlist?list=…`、`/watch?list=…`（没有 `v=`）、`music.youtube.com/playlist?list=…` | 列出整个列表，`--no-playlist` 无效 |
 | `/playlist?v=…&list=…` | 只有这一个视频 |
-| 频道页（`/@name/videos`） | 列出整个频道，`--no-playlist` 无效 |
+| 频道页（`/@name`、`/@name/videos`、`/channel/…`） | 列出整个频道，`--no-playlist` 无效 |
+| 网站首页（`youtube.com/`） | 转到推荐页，没登录时 0 个条目，退出码 0 |
