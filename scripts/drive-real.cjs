@@ -975,6 +975,20 @@ async function format(page) {
       report.D = facts(await until(local('restart'), ended));
       log('RESULT D', JSON.stringify(report.D));
     }
+    if (want('E')) {
+      log('E. the music car preset: the picker opens on MP3, and the preset makes a stereo MP3');
+      await add(CC_URL, { ...base, queuePresetId: 'music-compat' });
+      const t = await open(CC_URL, '选择规格');
+      await shot(page, 'format-mp3');
+      report.footerE = await dialog().locator('code').innerText();
+      await dialog().getByRole('button', { name: '取消' }).click();
+      await st((s, id) => s.cancel(id), t.id);
+      await page.waitForTimeout(500);
+      await add(CC_URL, { ...base, queuePresetId: 'music-compat', pickFirst: false });
+      report.E = facts(await until(CC_URL, ended));
+      report.E.audio = pwsh(`& '${FFPROBE}' -v error -select_streams a -show_entries stream=codec_name,channels,bit_rate -of csv=p=0 '${report.E.file}'`).trim();
+      log('RESULT E', report.footerE, JSON.stringify(report.E));
+    }
     for (let i = 0; i < 20 && [videoDir, musicDir].some((d) => listing(d).some((x) => x.startsWith('.dlp-studio'))); i++) await page.waitForTimeout(250);
     report.outEnd = { video: listing(videoDir), music: listing(musicDir) };
     report.toolsEnd = tools();

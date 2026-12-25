@@ -46,9 +46,9 @@ React UI ──invoke/event──> Rust 后端 ──spawn──> yt-dlp.exe ─
 
 | 预设 | 参数 | 备注 |
 | --- | --- | --- |
-| 音乐·车机兼容 | `-f "bestaudio[ext=m4a]/bestaudio" -x --audio-format m4a --audio-quality 0` | 优先拿原生 AAC 流，避免 Opus→AAC 的有损转码。拿不到才转码 |
+| 音乐·车机兼容 | `-f "bestaudio[acodec^=mp3]/bestaudio/best" -x --audio-format mp3 --audio-quality 0` | MP3 在车机上兼容性最好（用户 2026-12-25 定），代价是一次有损转码。有原生 MP3 就不转 |
 | 音乐·最高音质 | `-f "bestaudio/best" -x` | 不指定 `--audio-format`，保留原始编码（通常 Opus） |
-| 视频·车机兼容 | `-f "bestvideo[vcodec^=avc1][height<=1080]+bestaudio[acodec^=mp4a]/best[ext=mp4]" --merge-output-format mp4` | H.264 + AAC，≤1080p |
+| 视频·车机兼容 | `-f "bestvideo[vcodec^=avc1][height<=1080]+(bestaudio[acodec^=mp4a][audio_channels<=?2]/bestaudio[acodec^=mp4a])/best[ext=mp4]" --merge-output-format mp4` | H.264 + AAC，≤1080p。优先双声道，只有 5.1 时才用 5.1。不用 MP3，因为 MP4 里的 MP3 音轨标记不标准 |
 | 视频·最高画质 | `-f "bestvideo+bestaudio/best" --merge-output-format mkv` | MKV 能装任何编码组合（VP9 / AV1 / Opus），永远不需要转码 |
 | 视频·强制转码 | `--recode-video mp4` | 慢，兼容性最好 |
 | 频道全量（S1） | `-o "%(uploader)s/%(title)s.%(ext)s" -i --download-archive <list archive>` | 叠加在任一视频预设上 |

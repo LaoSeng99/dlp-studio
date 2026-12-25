@@ -5,8 +5,8 @@ export const SCENES: Record<SceneId, { name: string; short: string; desc: string
   'music-compat': {
     name: '音乐·车机兼容',
     short: '音乐·车机',
-    desc: '优先拿原生 AAC，拿不到才转码成 m4a',
-    args: ['-f', 'bestaudio[ext=m4a]/bestaudio', '-x', '--audio-format', 'm4a', '--audio-quality', '0'],
+    desc: '转成 MP3，有原生 MP3 就不转码',
+    args: ['-f', 'bestaudio[acodec^=mp3]/bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '0'],
   },
   'music-best': {
     name: '音乐·最高音质',
@@ -18,9 +18,10 @@ export const SCENES: Record<SceneId, { name: string; short: string; desc: string
     name: '视频·车机兼容',
     short: '视频·车机',
     desc: 'H.264 + AAC，最高 1080p，MP4',
+    // Stereo first, as some car players are silent on 5.1; `<=?` keeps tracks with unknown channels.
     args: [
       '-f',
-      'bestvideo[vcodec^=avc1][height<=1080]+bestaudio[acodec^=mp4a]/best[ext=mp4]',
+      'bestvideo[vcodec^=avc1][height<=1080]+(bestaudio[acodec^=mp4a][audio_channels<=?2]/bestaudio[acodec^=mp4a])/best[ext=mp4]',
       '--merge-output-format',
       'mp4',
     ],

@@ -291,7 +291,7 @@ describe('queue slice', () => {
     await settle();
     expect(only()).toMatchObject({ kind: 'music', plan: { nodes: ['start', 'audio', 'pp', 'done'] } });
     await vi.runAllTimersAsync();
-    expect(only().files).toEqual(['C:\\Users\\fake\\Music\\Sample Clip.m4a']);
+    expect(only().files).toEqual(['C:\\Users\\fake\\Music\\Sample Clip.mp3']);
   });
 
   it('an unknown queuePresetId falls back to the default preset', async () => {

@@ -64,7 +64,6 @@ export function selectFormats(spec: string | null, url = ''): { formatId: string
   if (list !== FORMATS) return !spec || /\/best(\[ext=mp4\])?$/.test(spec) ? { formatId: list[list.length - 1].format_id, requested: [] } : null;
   const first = spec?.split('/')[0] ?? 'bv*+ba';
   let ids: string[];
-  if (first.startsWith('bestaudio[ext=m4a]')) return { formatId: '140', requested: [] };
   if (first.startsWith('bestaudio') || first === 'ba') return { formatId: '251', requested: [] };
   if (!first.includes('+')) return spec?.includes('/') ? selectFormats(spec.split('/').slice(1).join('/'), url) : null;
   if (first.includes('vcodec^=avc1')) ids = ['137', '140'];

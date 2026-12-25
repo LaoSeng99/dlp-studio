@@ -103,6 +103,19 @@ describe('recommend', () => {
     ]);
   });
 
+  it('compat prefers stereo AAC over a better 5.1 one, and takes 5.1 when that is all there is', () => {
+    const six = a('258', 'mp4a.40.2', 388, { audio_channels: 6 });
+    const s = streamsFromFormats([a('140', 'mp4a.40.2', 129, { audio_channels: 2 }), six, v('1', 1920, 1080, 'avc1.64')]);
+    expect(recommend(s).map((c) => c?.audio)).toEqual(['140', '258', '140', '258']);
+    expect(s.audio.map((x) => x.tags)).toEqual([['hq'], ['compat']]);
+    expect(recommend(streamsFromFormats([six, v('1', 1920, 1080, 'avc1.64')]))[0]?.audio).toBe('258');
+  });
+
+  it('audio only is an MP3 for the car preset, as the preset itself makes', () => {
+    expect(initialChoice(S, 'music-compat')).toMatchObject({ video: null, audio: '251', audioOut: 'mp3', rec: 3 });
+    expect(initialChoice(S, 'music-best')).toMatchObject({ audioOut: 'keep', rec: 3 });
+  });
+
   it('muxed only: no compat without a known codec, no audio only, never an audio id', () => {
     expect(recommend(HLS).map((c) => c && [c.video, c.audio])).toEqual([null, ['1500', null], ['400', null], null]);
   });

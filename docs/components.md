@@ -464,6 +464,7 @@ export function validateNewList(d: { name; presetBase; dir; dirTouched; urls: st
 - `streamsFromFormats`：`-J` 的 `formats` 从差到好，倒过来就是显示顺序。丢掉 storyboard、`has_drm`、DRC 音轨，重复的只留最好的一条。只有完全没有纯视频流时才列合一格式（`muxed`）。
 - 分辨率按 `max(短边, 长边×9/16)` 归到标准档位，宽银幕和竖屏都显示网站标的那一档。
 - `recommend`：凑不出来的位置是 null。「体积最小」取 480p 以上、低于最高档的最低一档，没有就取次高档。
+- 「车机兼容」优先双声道 AAC，和 `video-compat` 预设一致。用 `music-compat` 粘贴时，「只要音频」是转成 MP3。
 - `choiceToSceneArgs`：`-f v+a --merge-output-format …`、`-f a -x [--audio-format …]`，合一格式只有 `-f <id>`。有损转码加 `--audio-quality 0`。
 - `Job.single.choice` 存在时整段替换 scene，`opts` 段保留。
 - `Task.streams` 只存挑过的流（真实 4K 视频约 4 KB，`-J` 原文约 700 KB），跟着任务落库，重启后不用重新预取。

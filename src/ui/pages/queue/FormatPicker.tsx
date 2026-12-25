@@ -3,8 +3,9 @@ import { psQuote } from '../../../core/args/display';
 import { fmtSize } from '../../../core/fmt';
 import {
   type AudioOut, type AudioStream, choiceToSceneArgs, coerceContainer, comboWarning, type Container, containerAllowed, estimateSize,
-  extOfChoice, findAudio, findVideo, type FormatChoice, initialChoice, kindOfChoice, recommend, type StreamSet, type Tag, type VideoStream,
+  extOfChoice, findAudio, findVideo, type FormatChoice, initialChoice, isSurround, kindOfChoice, recommend, type StreamSet, type Tag, type VideoStream,
 } from '../../../core/formats';
+import type { SceneId } from '../../../core/args/types';
 import { kindOfPreset } from '../../../core/queue';
 import type { Task } from '../../../core/task';
 import { useActions, useApp } from '../../../store/context';
@@ -27,7 +28,7 @@ const EXPLAIN: Record<Topic, readonly [string, string]> = {
   other: ['未知编码', '网站没有说明编码，能不能播要下载后才知道。'],
   none: ['不要视频', '只下载音轨，适合听歌、播客。'],
   'a-opus': ['Opus', '同样码率下音质最好、体积小。部分车机和老设备不支持。'],
-  'a-aac': ['AAC（m4a）', '兼容性最好的音频，车机、苹果设备都能放。同码率下音质略逊于 Opus。'],
+  'a-aac': ['AAC（m4a）', '多数车机和苹果设备都能放，装 MP4 首选。标着 5.1 的是环绕声，部分车机会没有声音。'],
   'a-other': ['其他音频', '杜比之类的格式，要播放器或功放支持，只能装进 MKV。'],
   mp4: ['MP4', '兼容性最好的封装，最适合 H.264 + AAC。装 Opus 或 VP9 时部分老设备放不了。'],
   mkv: ['MKV', '什么编码都能装，永远不用转码。部分电视和车机不认 MKV。'],
@@ -41,7 +42,8 @@ const EXPLAIN: Record<Topic, readonly [string, string]> = {
 
 const approx = (n: number | null) => (n === null ? '大小未知' : `约 ${fmtSize(n)}`);
 const nameOf = (x: { name: string }) => (x.name.startsWith('未知编码') ? '' : ` ${x.name}`);
-const audioText = (a: AudioStream) => `${a.name}${a.kbps === null ? '' : ` ${a.kbps}k`}`;
+const surround = (a: AudioStream) => (!isSurround(a) ? '' : a.channels === 6 ? ' 5.1' : a.channels === 8 ? ' 7.1' : ` ${a.channels} 声道`);
+const audioText = (a: AudioStream) => `${a.name}${a.kbps === null ? '' : ` ${a.kbps}k`}${surround(a)}`;
 
 function specOf(v: VideoStream | null, a: AudioStream | null): string {
   if (!v) return a ? audioText(a) : '';
@@ -103,7 +105,7 @@ function Picker({ t, streams }: { t: Task; streams: StreamSet }) {
       }
     >
       {tab === 'rec' ? (
-        <Recs streams={streams} draft={draft} durationSec={t.meta.durationSec} onPick={setDraft} />
+        <Recs streams={streams} base={base} draft={draft} durationSec={t.meta.durationSec} onPick={setDraft} />
       ) : (
         <Diy streams={streams} draft={draft} onChange={setDraft} />
       )}
@@ -128,17 +130,18 @@ function whyOf(c: FormatChoice, v: VideoStream | null, a: AudioStream | null): s
   if (c.rec === 0) return v?.muxed ? 'H.264，几乎所有车机都能播' : 'H.264 + AAC 装 MP4，几乎所有车机都能播';
   if (c.rec === 1) return v?.muxed ? '网站给的最高一档，不转码' : 'MKV 原样封装，不转码';
   if (c.rec === 2) return '画面和声音都选小的，适合手机离线看';
+  if (c.audioOut === 'mp3') return '转成 MP3，几乎所有车机都能播';
   return `原样保存${a ? nameOf(a) : ''} 音轨，音质零损失`;
 }
 
-function Recs({ streams, draft, durationSec, onPick }: { streams: StreamSet; draft: FormatChoice; durationSec?: number; onPick(c: FormatChoice): void }) {
+function Recs({ streams, base, draft, durationSec, onPick }: { streams: StreamSet; base: SceneId; draft: FormatChoice; durationSec?: number; onPick(c: FormatChoice): void }) {
   return (
     <div className={s.recs} role="radiogroup" aria-label="推荐组合">
-      {recommend(streams).map((c) => {
+      {recommend(streams, base).map((c) => {
         if (!c) return null;
         const v = findVideo(streams, c.video);
         const a = findAudio(streams, c.audio);
-        const tags = [...REC_TAGS[c.rec], ...(v?.tags.includes('slow') ? (['slow'] as const) : [])];
+        const tags = [...(c.audioOut === 'mp3' ? (['compat'] as const) : REC_TAGS[c.rec]), ...(v?.tags.includes('slow') ? (['slow'] as const) : [])];
         return (
           <label key={c.rec} className={s.rec}>
             <input type="radio" name="rec" checked={draft.rec === c.rec} onChange={() => onPick(c)} />
@@ -225,7 +228,7 @@ function Diy({ streams, draft, onChange }: { streams: StreamSet; draft: FormatCh
               <input type="radio" name="audio" checked={draft.audio === x.id} onChange={() => change({ audio: x.id })} />
               <i className={s.rd} />
               <span className={s.codec}>{x.name}</span>
-              {x.kbps !== null && <span>{x.kbps} kbps</span>}
+              {(x.kbps !== null || isSurround(x)) && <span>{x.kbps !== null && `${x.kbps} kbps`}{surround(x)}</span>}
               <Tags tags={x.tags} />
               <span className={s.size}>{x.sizeBytes === null ? '' : approx(x.sizeBytes)}</span>
             </label>

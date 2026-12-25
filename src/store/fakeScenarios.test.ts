@@ -61,7 +61,7 @@ describe('fake download scripts through parse, stage and task', () => {
     const { t, stages } = await drive('music-compat', 'https://example.com/v/ok');
     expect(streams(stages)).toEqual(['audio', 'ExtractAudio', 'MoveFiles']);
     expect(t.plan.nodes).toEqual(['start', 'audio', 'pp', 'done']);
-    expect(t.files).toEqual(['D:\\Videos\\Sample Clip.m4a']);
+    expect(t.files).toEqual(['D:\\Videos\\Sample Clip.mp3']);
   });
 
   it('retry: the retry shows, then the next progress line clears it', async () => {
@@ -121,7 +121,7 @@ describe('fake -J through fromJson', () => {
   it('a single audio format gives requested [] and its exact size', async () => {
     const { info } = await prefetch('music-compat');
     expect(info?.requested).toEqual([]);
-    expect(info?.meta).toMatchObject({ sizeBytes: 10 * 1024 * 1024, sizeApprox: false });
+    expect(info?.meta).toMatchObject({ sizeBytes: 12 * 1024 * 1024, sizeApprox: false });
   });
 
   it('the plan from -J matches the plan from DLPFMTS', async () => {

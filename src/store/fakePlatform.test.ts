@@ -46,7 +46,7 @@ describe('fake runner through the real parser', () => {
   it('an audio preset extracts instead of merging', async () => {
     const { parsed } = await runToExit(argsFor('music-compat'));
     expect(parsed.filter((p) => p.kind === 'postprocess').map((p) => p.postprocessor)).toEqual(['ExtractAudio', 'ExtractAudio', 'MoveFiles', 'MoveFiles']);
-    expect(parsed.find((p) => p.kind === 'file')).toEqual({ kind: 'file', path: 'D:\\Videos\\Sample Clip.m4a' });
+    expect(parsed.find((p) => p.kind === 'file')).toEqual({ kind: 'file', path: 'D:\\Videos\\Sample Clip.mp3' });
   });
 
   it('progress percent climbs to 100 and keeps every field numeric', async () => {

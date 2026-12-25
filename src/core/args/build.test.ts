@@ -71,9 +71,9 @@ describe('single download', () => {
   });
 
   it.each<[SceneId, string[]]>([
-    ['music-compat', ['-f', 'bestaudio[ext=m4a]/bestaudio', '-x', '--audio-format', 'm4a', '--audio-quality', '0']],
+    ['music-compat', ['-f', 'bestaudio[acodec^=mp3]/bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '0']],
     ['music-best', ['-f', 'bestaudio/best', '-x']],
-    ['video-compat', ['-f', 'bestvideo[vcodec^=avc1][height<=1080]+bestaudio[acodec^=mp4a]/best[ext=mp4]', '--merge-output-format', 'mp4']],
+    ['video-compat', ['-f', 'bestvideo[vcodec^=avc1][height<=1080]+(bestaudio[acodec^=mp4a][audio_channels<=?2]/bestaudio[acodec^=mp4a])/best[ext=mp4]', '--merge-output-format', 'mp4']],
     ['video-best', ['-f', 'bestvideo+bestaudio/best', '--merge-output-format', 'mkv']],
     ['video-recode', ['--recode-video', 'mp4']],
   ])('builtin %s scene args', (id, expected) => {

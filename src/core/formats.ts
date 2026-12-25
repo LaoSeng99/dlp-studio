@@ -26,6 +26,8 @@ export interface AudioStream {
   codec: AudioCodec;
   name: string;
   kbps: number | null;
+  /** Missing on tasks saved before 2026-12-25. */
+  channels?: number | null;
   sizeBytes: number | null;
   tags: Tag[];
 }
@@ -149,17 +151,20 @@ export function streamsFromFormats(formats: unknown, durationSec?: number): Stre
     sounds.map((f): AudioStream => {
       const { codec, name } = codecOf(str(f.acodec), AUDIO, 'other');
       const kbps = num(f.abr) ?? num(f.tbr);
-      return { id: str(f.format_id)!, codec, name, kbps: kbps === null ? null : Math.round(kbps), sizeBytes: sizeOf(f), tags: [] };
+      return { id: str(f.format_id)!, codec, name, kbps: kbps === null ? null : Math.round(kbps), channels: num(f.audio_channels), sizeBytes: sizeOf(f), tags: [] };
     }),
-    (a) => (a.kbps === null ? a.id : `${a.name} ${a.kbps}`),
+    (a) => (a.kbps === null ? a.id : `${a.name} ${a.kbps} ${a.channels}`),
   );
   audio.forEach((a, i) => {
     if (i === 0) a.tags.push('hq');
-    if (a.codec === 'aac') a.tags.push('compat');
+    if (a.codec === 'aac' && !isSurround(a)) a.tags.push('compat');
     if (i > 0 && a.kbps !== null && a.kbps <= 96) a.tags.push('small');
   });
   return { video, audio };
 }
+
+/** Unknown counts as stereo, like `<=?2` in the video-compat preset. */
+export const isSurround = (a: AudioStream) => (a.channels ?? 2) > 2;
 
 /** False when there is nothing to choose, or a music preset would find no audio-only stream. */
 export function isPickable(s: StreamSet, kind: 'video' | 'music'): boolean {
@@ -192,20 +197,21 @@ function smallAudio(audio: AudioStream[]): AudioStream | undefined {
   return above.length > 0 ? smallest(above) : audio[0];
 }
 
-/** In RECS order; null where this link cannot offer it. */
-export function recommend(s: StreamSet): Recs {
+/** In RECS order; null where this link cannot offer it. `base` makes audio only an MP3 for the car preset. */
+export function recommend(s: StreamSet, base?: SceneId): Recs {
   const both = (rec: number, v: VideoStream | undefined, a: AudioStream | undefined, container: Container): FormatChoice | null => {
     if (!v || (!a && !v.muxed && s.audio.length > 0)) return null;
     return { video: v.id, audio: v.muxed ? null : (a?.id ?? null), container, audioOut: 'keep', rec, label: RECS[rec] };
   };
-  const aac = s.audio.find((a) => a.codec === 'aac');
+  const aacs = s.audio.filter((a) => a.codec === 'aac');
+  const aac = aacs.find((a) => !isSurround(a)) ?? aacs[0];
   const best = both(1, s.video[0], s.audio[0], 'mkv');
   const small = both(2, smallVideo(s.video), smallAudio(s.audio), 'mkv');
   return [
     both(0, s.video.find((v) => v.codec === 'avc1' && (v.tier ?? 0) <= 1080), aac, 'mp4'),
     best,
     small && best && small.video === best.video && small.audio === best.audio ? null : small,
-    s.audio[0] ? { video: null, audio: s.audio[0].id, container: 'mkv', audioOut: 'keep', rec: 3, label: RECS[3] } : null,
+    s.audio[0] ? { video: null, audio: s.audio[0].id, container: 'mkv', audioOut: base === 'music-compat' ? 'mp3' : 'keep', rec: 3, label: RECS[3] } : null,
   ];
 }
 
@@ -213,7 +219,7 @@ export function recommend(s: StreamSet): Recs {
 export const defaultRec = (base: SceneId): number => (base.startsWith('music') ? 3 : base === 'video-compat' ? 0 : 1);
 
 export function initialChoice(s: StreamSet, base: SceneId): FormatChoice | null {
-  const recs = recommend(s);
+  const recs = recommend(s, base);
   return recs[defaultRec(base)] ?? recs.find((r) => r !== null) ?? null;
 }
 

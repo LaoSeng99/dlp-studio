@@ -69,7 +69,7 @@ node scripts/drive-real.cjs paste       # ffmpeg 生成测试片、本地限速�
 node scripts/drive-real.cjs persist [split,cancel]   # 隐藏 temp 目录、下到一半 reload 后续传、打开和位置、取消后删掉 temp，结果写 out/real/persist-report.json
 node scripts/drive-real.cjs sysclose    # 下载中发系统关窗（同 Alt+F4），查工具进程残留，自己重启 tauri dev 看续传，再试标题栏关闭。结果写 out/real/sysclose-report.json，结束后 App 留在后台
 node scripts/drive-real.cjs cc [A,B,C] [url]   # 真实平台的 CC 视频：A 合并时取消，B 车机兼容下完，C 最高画质下到 40% 系统关窗再续传。结果写 out/real/cc-report.json。历史里有完成记录会弹「下载过」，脚本选重新下载，这时 C 测不到续传
-node scripts/drive-real.cjs format [A,B,C,D]   # 规格选择：A AV1+Opus 装 MKV，B 只要音频，C 改排队中的任务，D 等规格时关掉再重启。结果写 out/real/format-report.json，D 之后 App 留在后台
+node scripts/drive-real.cjs format [A,B,C,D,E]   # 规格选择：A AV1+Opus 装 MKV，B 只要音频，C 改排队中的任务，D 等规格时关掉再重启，E 音乐车机预设出 MP3。结果写 out/real/format-report.json，D 之后 App 留在后台
 node scripts/drive-real.cjs shot <名字>  # 截一张图
 ```
 
