@@ -1,8 +1,23 @@
 import { expect, type Page, test } from '@playwright/test';
-import { openApp } from './app';
+import { openApp, SKINS } from './app';
 
 const row = (page: Page, text: string) => page.locator('[data-history]').filter({ hasText: text });
 const more = (page: Page, text: string) => row(page, text).getByRole('button', { name: '更多' });
+
+for (const skin of SKINS) {
+  test(`history · ${skin}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-25T14:30:00'));
+    const errors = await openApp(page, skin, 'history', 'history');
+    await expect(page.getByText('共 12 条')).toBeVisible();
+    await expect(page).toHaveScreenshot(`history-${skin}.png`, { animations: 'disabled' });
+    if (skin === 'dark') {
+      await more(page, 'Spring').click();
+      await expect(page.getByRole('menu')).toBeVisible();
+      await expect(page).toHaveScreenshot('history-menu-dark.png', { animations: 'disabled' });
+    }
+    expect(errors).toEqual([]);
+  });
+}
 
 test('history · filters, search and the counts', async ({ page }) => {
   const errors = await openApp(page, 'dark', 'history', 'history');

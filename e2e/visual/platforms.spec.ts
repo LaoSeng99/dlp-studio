@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { openApp } from './app';
+import { openApp, SKINS } from './app';
+
+for (const skin of SKINS) {
+  test(`platforms · ${skin}`, async ({ page }) => {
+    const errors = await openApp(page, skin, 'platforms');
+    await expect(page.getByText(/^共 \d+ 个$/)).toBeVisible();
+    await expect(page).toHaveScreenshot(`platforms-${skin}.png`, { animations: 'disabled' });
+    expect(errors).toEqual([]);
+  });
+}
 
 test('platforms · search highlights and counts; nothing found points at the generic extractor', async ({ page }) => {
   const errors = await openApp(page, 'dark', 'platforms');

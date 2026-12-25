@@ -1,8 +1,21 @@
 import { expect, type Page, test } from '@playwright/test';
-import { openApp } from './app';
+import { openApp, SKINS } from './app';
 
 const mine = (page: Page) => page.evaluate(() => (window as any).__dlp.store.app.getState().myPresets);
 const command = (page: Page) => page.getByRole('region', { name: '命令' });
+
+for (const skin of SKINS) {
+  test(`presets · ${skin}`, async ({ page }) => {
+    const errors = await openApp(page, skin, 'presets', 'presets');
+    await page.getByRole('button', { name: /我的 · 车机加字幕/ }).click();
+    await expect(page).toHaveScreenshot(`presets-${skin}.png`, { animations: 'disabled' });
+    if (skin === 'dark') {
+      await page.getByLabel('命名模板').scrollIntoViewIfNeeded();
+      await expect(page).toHaveScreenshot('presets-end-dark.png', { animations: 'disabled' });
+    }
+    expect(errors).toEqual([]);
+  });
+}
 
 test('presets · a built-in one is read-only; a copy can be edited and its command follows', async ({ page }) => {
   const errors = await openApp(page, 'dark', 'presets');
