@@ -131,7 +131,7 @@ describe('settled', () => {
 describe('meta', () => {
   const dl: DownloadMeta = {
     id: 'abc', title: 'From download', durationSec: 12, sizeBytes: 500, sizeApprox: true, uploader: null,
-    thumbnail: null, extractor: 'Generic', isLive: false, formatId: '0', vcodec: null, acodec: null,
+    thumbnail: null, extractor: 'Generic', webpageUrl: null, isLive: false, formatId: '0', vcodec: null, acodec: null,
   };
 
   it('maps a DLPMETA line, dropping nulls', () => {

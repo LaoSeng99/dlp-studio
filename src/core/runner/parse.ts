@@ -22,6 +22,7 @@ export interface DownloadMeta {
   uploader: string | null;
   thumbnail: string | null;
   extractor: string | null;
+  webpageUrl: string | null;
   isLive: boolean;
   formatId: string | null;
   vcodec: string | null;
@@ -46,6 +47,10 @@ export type ParsedLine =
   | { kind: 'fragment-skip'; index: number }
   | { kind: 'fragment-total'; count: number }
   | { kind: 'already-downloaded'; path: string }
+  /** Playlists only (stage5-lists.md S2, S3, S11): the next entry begins; it is in the archive; --match-filters skipped it. */
+  | { kind: 'item'; index: number; count: number }
+  | { kind: 'archived' }
+  | { kind: 'filtered' }
   | { kind: 'ffmpeg-progress'; sizeBytes: number | null; timeSec: number | null }
   | { kind: 'log'; text: string };
 
@@ -106,6 +111,7 @@ export function metaFromObject(o: Obj): DownloadMeta {
     uploader: str(o.uploader),
     thumbnail: str(o.thumbnail),
     extractor: str(o.extractor_key),
+    webpageUrl: str(o.webpage_url),
     isLive: o.is_live === true,
     formatId: str(o.format_id),
     vcodec: str(o.vcodec),
@@ -140,6 +146,9 @@ function ffmpegProgress(line: string): ParsedLine | null {
 const RETRY_RE = /^\[[\w:]+\] Got error: (.*?)\.? Retrying(?: fragment (\d+))? \((\d+)\/(\d+)\)\.\.\.$/;
 const SKIP_RE = /^\[download\] .*Skipping fragment (\d+) \.\.\.$/;
 const TOTAL_RE = /^\[(?:hlsnative|dashsegments)\] Total fragments: (\d+)$/;
+const ITEM_RE = /^\[download\] Downloading item (\d+) of (\d+)$/;
+const ARCHIVED_RE = /^\[download\] .*has already been recorded in the archive$/;
+const FILTERED_RE = /^\[download\] .* does not pass filter \(.*\), skipping \.\.$/;
 const ALREADY_RE = /^\[download\] (.+) has already been downloaded$/;
 
 function prefixed(line: string, prefix: string): string | null {
@@ -174,5 +183,8 @@ export function parseLine(line: string): ParsedLine {
   if ((m = SKIP_RE.exec(line))) return { kind: 'fragment-skip', index: Number(m[1]) };
   if ((m = TOTAL_RE.exec(line))) return { kind: 'fragment-total', count: Number(m[1]) };
   if ((m = ALREADY_RE.exec(line))) return { kind: 'already-downloaded', path: m[1] };
+  if ((m = ITEM_RE.exec(line))) return { kind: 'item', index: Number(m[1]), count: Number(m[2]) };
+  if (ARCHIVED_RE.test(line)) return { kind: 'archived' };
+  if (FILTERED_RE.test(line)) return { kind: 'filtered' };
   return ffmpegProgress(line) ?? log;
 }

@@ -60,6 +60,7 @@ describe('parseLine', () => {
         uploader: null,
         thumbnail: null,
         extractor: null,
+        webpageUrl: null,
         isLive: true,
         formatId: null,
         vcodec: null,
@@ -68,6 +69,14 @@ describe('parseLine', () => {
     });
     const m = parseLine('DLPMETA|{"id": "x", "duration": 12, "filesize_approx": 2048, "extractor_key": "Generic", "format_id": "0+1", "vcodec": "avc1.f4001e"}');
     expect(m).toMatchObject({ meta: { durationSec: 12, sizeBytes: 2048, sizeApprox: true, extractor: 'Generic', formatId: '0+1', isLive: false } });
+  });
+
+  it('parses the playlist lines (stage5-lists.md S2, S3, S11)', () => {
+    expect(parseLine('[download] Downloading item 3 of 61')).toEqual({ kind: 'item', index: 3, count: 61 });
+    expect(parseLine('[download] one: One has already been recorded in the archive')).toEqual({ kind: 'archived' });
+    expect(parseLine('[download] dQw: has already been recorded in the archive')).toEqual({ kind: 'archived' });
+    expect(parseLine('[download] Live 2026-12-25 13:14 does not pass filter (!is_live & live_status!=?is_upcoming), skipping ..')).toEqual({ kind: 'filtered' });
+    expect(parseLine('[download] Downloading playlist: Feed basic')).toMatchObject({ kind: 'log' });
   });
 
   it('parses requested formats, empty for a single format', () => {
