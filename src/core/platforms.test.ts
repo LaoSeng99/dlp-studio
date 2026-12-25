@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { filterExtractors, groupByInitial, highlight, parseExtractors } from './platforms';
 
-const all = parseExtractors(['10film', 'arccast', 'Arcova:playlist (CURRENTLY BROKEN)', '', 'zorvid']);
+const all = parseExtractors(['10film', 'arccast', 'Arcova:playlist (CURRENTLY BROKEN)', '', 'zorvid', 'zorvid']);
 
-it('reads names and the broken mark', () => {
+it('reads names and the broken mark, each name once', () => {
   expect(all).toEqual([
     { name: '10film', broken: false },
     { name: 'arccast', broken: false },

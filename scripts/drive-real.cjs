@@ -1004,7 +1004,7 @@ async function format(page) {
   }
 }
 
-/** Feeds and media for `lists`: `down` paths 404 until removed from it, /slow/ is throttled, ranges work so a stop can resume. */
+/** Feeds and media for `lists`: `down` paths 404 and drop open connections until removed from it, /slow/ is throttled, ranges work so a stop can resume. */
 function serveFeeds(root, down, hits) {
   const http = require('http');
   const feeds = {
@@ -1036,6 +1036,7 @@ function serveFeeds(root, down, hits) {
     if (!p.startsWith('/slow/')) return res.end(data.subarray(from));
     let at = from;
     const timer = setInterval(() => {
+      if (down.has(p)) res.destroy();
       if (at >= data.length || res.destroyed) { clearInterval(timer); res.end(); return; }
       res.write(data.subarray(at, (at += 64 * 1024)));
     }, 50);
@@ -1214,7 +1215,278 @@ async function lists(page) {
   }
 }
 
-const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, lists, shot: (page) => shot(page, process.argv[3] || 'shot') };
+/** What the Recycle Bin holds from under `dir`. */
+const recycled = (dir) => pwsh(`(New-Object -ComObject Shell.Application).NameSpace(10).Items() | Where-Object { $_.ExtendedProperty('System.Recycle.DeletedFrom') -like '${dir}*' } | ForEach-Object { $_.Name + '|' + $_.Path }; exit 0`)
+  .trim().split(/\r?\n/).filter(Boolean).map((l) => { const [name, file] = l.split('|'); return { name, file }; });
+/** Takes only those out again: each item is an $R file with an $I file beside it. */
+function unrecycle(dir) {
+  for (const { file } of recycled(dir)) {
+    const base = path.basename(file);
+    if (!base.startsWith('$R')) continue;
+    for (const f of [base, `$I${base.slice(2)}`]) fs.rmSync(path.join(path.dirname(file), f), { force: true });
+  }
+  return recycled(dir).length;
+}
+const sql = (page, cmd, query, values = []) => page.evaluate(async ([cmd, query, values]) => {
+  const { dbUrl } = await window.__dlp.platform.paths();
+  return window.__TAURI_INTERNALS__.invoke(`plugin:sql|${cmd}`, { db: dbUrl, query, values });
+}, [cmd, query, values]);
+
+/** Stage 6: the three deletes with the real Recycle Bin, and both kinds of retry. Its list, files and rows are its own. */
+async function history(page) {
+  const want = (k) => !process.argv[3] || process.argv[3].split(',').includes(k);
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-history-'));
+  const www = path.join(tmp, 'www');
+  const listDir = path.join(tmp, 'list');
+  const outDir = path.join(tmp, 'out');
+  fs.mkdirSync(outDir);
+  const clip = (rel, sec, size) => {
+    fs.mkdirSync(path.dirname(path.join(www, rel)), { recursive: true });
+    execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=25:duration=${sec}`, '-c:v', 'libx264', '-preset', 'ultrafast', path.join(www, rel)]);
+  };
+  for (const f of ['one', 'two', 'missing', 'three']) clip(`${f}.mp4`, 1, '320x180');
+  clip('slow/big.mp4', 20, '1280x720');
+  makeHls(path.join(www, 'gap'), 'testsrc2', 6, 2);
+  const down = new Set(['/missing.mp4', '/gap/seg001.ts']);
+  const hits = [];
+  const server = await serveFeeds(www, down, hits);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const slow = `${base}/slow/big.mp4`;
+  const report = {};
+  const made = [];
+  let listId = null;
+  const archive = () => fs.readFileSync(path.join(process.env.LOCALAPPDATA, 'dlp-studio', 'archives', `${listId}.txt`), 'utf8').trim().split(/\r?\n/).filter(Boolean).sort();
+  const media = (d) => fs.readdirSync(d, { recursive: true }).map(String).filter((f) => /\.mp4$/.test(f) && !f.includes('.dlp-studio')).sort();
+  const rows = () => sql(page, 'select', 'SELECT id, status, title, url, list_id, file_path, error, job_json IS NOT NULL AS job FROM history WHERE url LIKE $1 ORDER BY id', [`${base}%`]);
+  const row = async (name) => (await rows()).filter((r) => (r.url + r.title).includes(name)).pop();
+  const before = { settings: JSON.stringify(await st((s) => s.settings)), n: (await sql(page, 'select', 'SELECT count(*) AS n FROM history'))[0].n };
+  const videoDir = await st((s) => s.settings.videoDir);
+
+  const create = async (name, feed, dir) => {
+    const refused = await st((s, x) => s.createList(x), { name, presetId: 'video-best', dir, dirTouched: true, urls: `${base}/feed/${feed}.xml` });
+    listId = await st((s, n) => Object.values(s.lists).find((l) => l.name === n)?.id ?? null, name);
+    if (!listId) throw new Error(`no list: ${refused}`);
+    made.push(listId);
+    await settle();
+  };
+  const settle = async (ms = 120000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const r = await st((s, id) => { const c = s.channelIds[id][0]; return s.runs[c] ?? { phase: 'idle' }; }, listId);
+      if (['done', 'error', 'checked'].includes(r.phase)) return { phase: r.phase, ...r.result };
+      await page.waitForTimeout(50);
+    }
+    throw new Error('the list did not settle');
+  };
+  const sync = async () => { hits.length = 0; await st((s, id) => s.syncChannels(s.channelIds[id]), listId); await page.waitForTimeout(100); return { ...(await settle()), fetched: [...new Set(hits.map((h) => h.p))] }; };
+  const task = (u) => st((s, u) => Object.values(s.tasks).filter((t) => t.url === u).pop() ?? null, u);
+  const until = async (u, pred, ms = 120000) => {
+    const end = Date.now() + ms;
+    let last = '';
+    while (Date.now() < end) {
+      const t = await task(u);
+      const now = `${t?.status}/${t?.stage?.kind ?? '-'}`;
+      if (now !== last) { log(`  ${now}`); last = now; }
+      if (t && pred(t)) return t;
+      if (t?.status === 'awaiting-name') { report.asked = [...(report.asked ?? []), u]; await st((s, id) => s.nameTask(id, ''), t.id); }
+      await page.waitForTimeout(100);
+    }
+    throw new Error(`timeout on ${u}: ${last}`);
+  };
+  const ended = (t) => ['done', 'failed'].includes(t.status);
+  const open = async () => { await st((s) => s.setView('history')); await page.locator('[data-history]').first().waitFor(); };
+  const rowEl = (r) => page.locator(`[data-history="${r.id}"]`);
+  const toast = () => st((s) => s.toast?.text ?? s.toast);
+  const pick = async (r, item) => {
+    await rowEl(r).getByRole('button', { name: '更多' }).click();
+    if (!report.menuShot) { report.menuShot = true; await page.waitForTimeout(300); await shot(page, 'history-menu'); }
+    await page.getByRole('menuitem', { name: item }).click();
+    await rowEl(r).waitFor({ state: 'detached', timeout: 30000 });
+    return toast();
+  };
+
+  try {
+    if (want('A')) {
+      log('A. the three deletes on a list, each followed by what the next sync does');
+      await create('dlp 历史测试', 'basic', listDir);
+      const first = await sync();
+      const a = { first, archive: archive(), files: media(listDir) };
+      await open();
+      await page.waitForTimeout(400);
+      await shot(page, 'history-page');
+      a.record = await pick(await row('one'), /^删除记录(?!和)/);
+      a.file = await pick(await row('two'), /^删除记录和文件(?!，)/);
+      a.resync = await pick(await row('three'), /^删除记录和文件，/);
+      Object.assign(a, { recycled: recycled(tmp).map((x) => x.name), filesAfter: media(listDir), archiveAfter: archive(), rowsAfter: (await rows()).map((r) => `${r.status} ${r.title ?? r.url}`) });
+      a.sync = await sync();
+      a.filesSynced = media(listDir);
+      await open();
+      await rowEl(await row('feed/basic')).getByRole('button', { name: '重试' }).click();
+      a.noLink = await toast();
+      report.A = a;
+      log('RESULT A', JSON.stringify(a));
+    }
+    if (want('B')) {
+      log('B. a list video that failed on a missing fragment, retried from history: still missing, then filled; the next sync leaves it alone');
+      const dir = path.join(tmp, 'gap');
+      await create('dlp 重试测试', 'gap', dir);
+      const url = `${base}/gap/master.m3u8`;
+      const b = { first: await sync(), archived: archive(), failed: await row('gap/master') };
+      const of = async () => (await rows()).filter((r) => r.url === url).map((r) => `${r.id} ${r.status} list=${r.list_id === listId}`);
+      await open();
+      await rowEl(b.failed).getByRole('button', { name: '重试' }).click();
+      b.toast = await toast();
+      await st((s) => s.setView('queue'));
+      const t = await until(url, (x) => ended(x) || x.status === 'awaiting-gap');
+      await shot(page, 'history-retry');
+      b.again = { status: t.status, rows: await of(), archive: archive() };
+      down.delete('/gap/seg001.ts');
+      await st((s, id) => s.fillGaps(id), t.id);
+      const done = await until(url, ended);
+      await page.waitForTimeout(500);
+      b.args = done.segments.flatMap((x) => x.args).filter((x) => x.includes('archive') || x.includes('%('));
+      b.done = { status: done.status, files: listing(dir), duration: done.files?.[0] && probe(done.files[0]).duration, rows: await of(), archive: archive() };
+      b.sync = await sync();
+      report.B = b;
+      log('RESULT B', JSON.stringify(b));
+    }
+    if (want('C')) {
+      log('C. a manual download cut half way, its card cleared, then retried from history: it goes on from the .part');
+      await st((s, d) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: d, queuePresetId: 'video-best' }); }, outDir);
+      await st((s, u) => s.addFromText(u), slow);
+      await until(slow, (t) => t.status === 'running');
+      await page.waitForFunction((u) => { const t = Object.values(window.__dlp.store.app.getState().tasks).find((x) => x.url === u); const p = window.__dlp.store.progress.store.getState().byId[t?.id]?.percent; return p > 25 && p < 90; }, slow, { timeout: 60000, polling: 50 });
+      down.add('/slow/big.mp4');
+      const cut = await until(slow, ended, 180000);
+      await page.waitForTimeout(500);
+      await st((s) => s.clearFinished());
+      const c = { cut: cut.status, error: cut.error?.message, row: await row('big'), left: listing(outDir) };
+      down.delete('/slow/big.mp4');
+      hits.length = 0;
+      await open();
+      await rowEl(c.row).getByRole('button', { name: '重试' }).click();
+      const done = await until(slow, ended);
+      for (let i = 0; i < 20 && listing(outDir).some((x) => x.startsWith('.dlp-studio')); i++) await page.waitForTimeout(250);
+      Object.assign(c, { done: done.status, from: hits.filter((h) => h.p === '/slow/big.mp4').map((h) => h.from), files: listing(outDir), rows: (await rows()).filter((r) => r.url === slow).map((r) => `${r.id} ${r.status}`) });
+      c.duration = done.files?.[0] && probe(done.files[0]).duration;
+      report.C = c;
+      log('RESULT C', JSON.stringify(c));
+    }
+  } finally {
+    await st((s, b) => { for (const t of Object.values(s.tasks)) if (t.url.startsWith(b)) s.cancel(t.id); s.clearFinished(); }, base).catch(() => {});
+    for (const id of made) await st((s, id) => s.deleteList(id), id).catch((e) => log('list not deleted:', e.message));
+    const o = JSON.parse(before.settings);
+    await st((s, o) => s.updateSettings(o), { videoDir, queuePresetId: o.queuePresetId }).catch((e) => log('restore failed:', e.message));
+    await sql(page, 'execute', 'DELETE FROM history WHERE url LIKE $1', [`${base}%`]).catch((e) => log('rows not deleted:', e));
+    await st((s) => s.openHistory()).catch(() => {});
+    report.left = { recycled: unrecycle(tmp), rows: (await sql(page, 'select', 'SELECT count(*) AS n FROM history'))[0].n - before.n, lists: await st((s) => Object.keys(s.lists).length), tools: tools(), settingsSame: before.settings === JSON.stringify(await st((s) => s.settings)) };
+    server.close();
+    fs.writeFileSync(path.join(OUT, 'history-report.json'), JSON.stringify(report, null, 2));
+    log('left behind:', JSON.stringify(report.left));
+    log('report in history-report.json; files left in', tmp);
+  }
+}
+
+/** Stage 6: a preset made by hand on the page, then a real video with it (default: Spring, Blender Studio, CC BY 4.0). */
+async function presets(page) {
+  const url = process.argv[3] || 'https://www.youtube.com/watch?v=WhWc3b3KhnY';
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-presets-'));
+  const before = { settings: JSON.stringify(await st((s) => s.settings)), id: (await sql(page, 'select', 'SELECT coalesce(max(id), 0) AS n FROM history'))[0].n };
+  const { videoDir, queuePresetId } = JSON.parse(before.settings);
+  const name = 'dlp 预设测试';
+  const report = {};
+  const mine = () => st((s, n) => s.myPresets.find((p) => p.name === n) ?? null, name);
+  const reload = async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.__dlp?.store.app.getState().boot === 'ready', null, { timeout: 60000 });
+  };
+  try {
+    await st((s) => s.setView('presets'));
+    await page.getByRole('button', { name: /^视频·车机兼容/ }).click();
+    await page.getByRole('button', { name: '复制为我的预设' }).click();
+    await page.getByRole('button', { name: '重命名' }).click();
+    await page.getByLabel('预设名字').fill(name);
+    await page.keyboard.press('Enter');
+    const on = async (label) => {
+      const t = page.getByRole('switch', { name: label, exact: true });
+      if ((await t.getAttribute('aria-checked')) !== 'true') await t.click();
+    };
+    for (const l of ['元数据', '封面', '嵌入字幕']) await on(l);
+    await on('包含自动生成的字幕');
+    const stepper = page.getByRole('group', { name: '并发分片' });
+    while ((await mine()).opts.concurrentFragments < 4) await stepper.getByRole('button').last().click();
+    await page.waitForTimeout(700);
+    await shot(page, 'presets-page');
+    await reload();
+    report.saved = await mine();
+    const shown = await st((s) => s.setView('presets')).then(async () => {
+      await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      return page.getByRole('region', { name: '命令' }).innerText();
+    });
+    report.command = shown;
+
+    await st((s, x) => { s.setView('queue'); return s.updateSettings(x); }, { videoDir: tmp, queuePresetId: report.saved.id });
+    await st((s, u) => s.addFromText(u), url);
+    let t;
+    let last = '';
+    for (const end = Date.now() + 20 * 60000; Date.now() < end; await page.waitForTimeout(250)) {
+      t = await st((s, u) => Object.values(s.tasks).filter((t) => t.url === u).pop() ?? null, url);
+      if (t?.status === 'awaiting-dup') await st((s, id) => s.downloadAgain(id), t.id);
+      const now = `${t?.status}/${t?.stage?.kind ?? '-'}/${t?.stage?.name ?? t?.stage?.stream ?? ''}`;
+      if (now !== last) { log(`  ${now}`); last = now; }
+      if (t && ['done', 'failed'].includes(t.status)) break;
+    }
+    await shot(page, 'presets-done');
+    const file = t.files?.[t.files.length - 1];
+    report.task = { status: t.status, error: t.error?.message ?? null, incomplete: t.incomplete ?? null, args: t.segments.flatMap((x) => x.args), files: listing(tmp) };
+    if (file) {
+      const p = JSON.parse(execFileSync(FFPROBE, ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name:stream_disposition=attached_pic:stream_tags=language:format=duration:format_tags', '-of', 'json', file], { encoding: 'utf8' }));
+      report.file = {
+        streams: p.streams.map((x) => [x.codec_type, x.codec_name, x.disposition?.attached_pic ? 'cover' : '', x.tags?.language ?? ''].filter(Boolean).join(' ')),
+        tags: Object.fromEntries(Object.entries(p.format.tags).map(([k, v]) => [k, v.slice(0, 60)])),
+        duration: p.format.duration,
+      };
+    }
+    log('RESULT', JSON.stringify(report.file), '| files:', report.task.files.join(', '));
+
+    await st((s) => s.setView('presets'));
+    await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+    await page.getByRole('main').getByRole('button', { name: '删除', exact: true }).click();
+    report.warning = await page.getByRole('dialog').innerText();
+    await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click();
+    await page.waitForFunction((n) => !window.__dlp.store.app.getState().myPresets.some((p) => p.name === n), name);
+    await page.waitForTimeout(500);
+    report.fellBackTo = await st((s) => s.settings.queuePresetId);
+  } finally {
+    await st((s, u) => { for (const t of Object.values(s.tasks)) if (t.url === u) s.cancel(t.id); s.clearFinished(); }, url).catch(() => {});
+    const left = await mine().catch(() => null);
+    if (left) await st((s, id) => s.deletePreset(id), left.id);
+    await st((s, o) => s.updateSettings(o), { videoDir, queuePresetId }).catch((e) => log('restore failed:', e.message));
+    await sql(page, 'execute', 'DELETE FROM history WHERE id > $1 AND url = $2', [before.id, url]).catch((e) => log('rows not deleted:', e));
+    report.left = { rows: (await sql(page, 'select', 'SELECT count(*) AS n FROM history WHERE id > $1', [before.id]))[0].n, presets: (await sql(page, 'select', 'SELECT count(*) AS n FROM presets'))[0].n, tools: tools(), settingsSame: before.settings === JSON.stringify(await st((s) => s.settings)) };
+    fs.writeFileSync(path.join(OUT, 'presets-report.json'), JSON.stringify(report, null, 2));
+    log('left behind:', JSON.stringify(report.left), '| back to', report.fellBackTo);
+    log('report in presets-report.json; files left in', tmp);
+  }
+}
+
+/** Stage 6: the page says what yt-dlp itself says. */
+async function platforms(page) {
+  const own = execFileSync(path.join(BIN, 'yt-dlp', 'yt-dlp.exe'), ['--ignore-config', '--encoding', 'utf-8', '--list-extractors'], { encoding: 'utf8' }).split(/\r?\n/).filter((l, i, all) => l && all.indexOf(l) === i);
+  const t = Date.now();
+  await page.evaluate(() => window.__dlp.store.app.getState().setView('platforms'));
+  await page.getByText(/^共 \d+ 个$/).waitFor({ timeout: 30000 });
+  const ms = Date.now() - t;
+  const s = await appState(page, (s) => ({ version: s.extractors.version, names: s.extractors.list.map((e) => e.name), broken: s.extractors.list.filter((e) => e.broken).length }));
+  await page.waitForTimeout(500);
+  await shot(page, 'platforms-page');
+  const strip = own.map((l) => l.replace(/ \(CURRENTLY BROKEN\)$/, ''));
+  log('RESULT', JSON.stringify({ version: s.version, ms, app: s.names.length, ytdlp: own.length, same: JSON.stringify(s.names) === JSON.stringify(strip), broken: s.broken, brokenOwn: own.length - own.filter((l) => !l.endsWith('(CURRENTLY BROKEN)')).length }));
+}
+
+const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, lists, history, presets, platforms, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];

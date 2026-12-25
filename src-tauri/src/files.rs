@@ -40,14 +40,15 @@ fn is_fragment_of(name: &str, stem: &str) -> bool {
     }
 }
 
-/// Kept fragments live in the task's `-P temp:` folder, not beside the finished file.
+/// Kept fragments live in the task's `-P temp:` folder, under the same subfolder the template put the finished file in.
 fn fragments_of(file: &Path, temp: &Path) -> Result<Vec<PathBuf>, String> {
     if !file.is_absolute() {
         return Err("path must be absolute".into());
     }
-    check_temp(temp)?;
+    let out = check_temp(temp)?.parent();
+    let sub = file.parent().zip(out).and_then(|(dir, out)| dir.strip_prefix(out).ok()).unwrap_or(Path::new(""));
     let stem = file.file_stem().and_then(|s| s.to_str()).ok_or("file has no name")?;
-    let Ok(entries) = std::fs::read_dir(temp) else { return Ok(vec![]) };
+    let Ok(entries) = std::fs::read_dir(temp.join(sub)) else { return Ok(vec![]) };
     Ok(entries
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
@@ -196,6 +197,21 @@ mod tests {
         assert!(!file.exists());
         assert!(discard_gap_output_inner(&file, &temp).is_err());
         assert!(discard_gap_output_inner(Path::new("v.mp4"), &temp).is_err());
+    }
+
+    #[test]
+    fn finds_the_fragments_of_a_file_in_a_subfolder() {
+        let dir = scratch("gap-sub");
+        let temp = dir.join(TEMP_PARENT).join("0a1b2c3d");
+        let file = dir.join("up").join("v.mp4");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::create_dir_all(temp.join("up")).unwrap();
+        fs::write(&file, b"gappy").unwrap();
+        fs::write(temp.join("v.mp4.part-Frag1"), b"another file's").unwrap();
+        assert!(discard_gap_output_inner(&file, &temp).is_err());
+        fs::write(temp.join("up").join("v.mp4.part-Frag1"), b"f").unwrap();
+        discard_gap_output_inner(&file, &temp).unwrap();
+        assert!(!file.exists());
     }
 
     fn is_hidden(p: &Path) -> bool {

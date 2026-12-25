@@ -6,9 +6,9 @@ export interface Extractor {
 
 const BROKEN = / \(CURRENTLY BROKEN\)$/;
 
-/** Reads `--list-extractors`, one name per line, already sorted without case. */
+/** Reads `--list-extractors`, one name per line, already sorted without case. yt-dlp prints `generic` twice. */
 export const parseExtractors = (lines: string[]): Extractor[] =>
-  lines.map((l) => l.trim()).filter(Boolean).map((l) => ({ name: l.replace(BROKEN, ''), broken: BROKEN.test(l) }));
+  [...new Set(lines.map((l) => l.trim()))].filter(Boolean).map((l) => ({ name: l.replace(BROKEN, ''), broken: BROKEN.test(l) }));
 
 export const INITIALS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] as const;
 
