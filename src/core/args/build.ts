@@ -43,7 +43,7 @@ const fragmentRetries = (refillable: boolean) => ['--fragment-retries', refillab
 /** A live stream would hold a download slot until it ends; its replay is picked up by a later sync (stage5-lists.md S11). */
 const SKIP_LIVE = ['--match-filters', '!is_live & live_status!=?is_upcoming'];
 
-const RATE_RE = /^\d+(\.\d+)?[KMG]?$/;
+export const RATE_RE = /^\d+(\.\d+)?[KMG]?$/;
 
 function assertUrl(url: string) {
   if (!/^https?:\/\//i.test(url)) throw new Error(`invalid url: ${url}`);
