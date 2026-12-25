@@ -29,7 +29,7 @@ if (bench === "flip") {
     const booted = store.app.getState().bootstrap();
     if (import.meta.env.MODE === 'fake') {
       const scenario = new URLSearchParams(location.search).get('scenario');
-      booted.then(() => import('./dev/seed')).then(({ seed }) => seed(store, scenario));
+      booted.then(() => import('./dev/seed')).then(({ seed }) => seed(store, scenario, platform));
     }
   });
 }

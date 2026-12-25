@@ -13,6 +13,8 @@ export type HistoryRemoval = 'record' | 'file' | 'resync';
 
 export interface HistorySlice {
   historyFilter: HistoryFilter;
+  /** The filter `history` was read with; `historyFilter` may already be ahead of it. */
+  historyShown: HistoryFilter;
   /** Newest first; null until the page was first opened. */
   history: HistoryItem[] | null;
   /** Older rows match the filter but are not loaded yet. */
@@ -45,7 +47,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
     const f = get().historyFilter;
     try {
       const [rows, matched, all] = await Promise.all([db.page(f, null, limit), db.count(f), db.count(ALL)]);
-      if (mine === turn) set({ history: rows, historyMore: matched > rows.length, historyCounts: { all, matched } });
+      if (mine === turn) set({ history: rows, historyShown: f, historyMore: matched > rows.length, historyCounts: { all, matched } });
     } catch (e) {
       if (mine === turn) toast(`没能读取历史：${errText(e)}`);
     }
@@ -82,6 +84,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
 
   return {
     historyFilter: ALL,
+    historyShown: ALL,
     history: null,
     historyMore: false,
     historyCounts: { all: 0, matched: 0 },

@@ -5,6 +5,7 @@ import { createTask, type Task } from '../core/task';
 import { streamsFromFormats } from '../core/formats';
 import { FORMATS } from '../platform/fake/fixtures';
 import type { ChannelRun } from '../core/listSync';
+import type { Platform } from '../platform/types';
 import type { AppStore } from '../store';
 import { channelProgressId } from '../store/slices/lists';
 
@@ -141,7 +142,37 @@ function seedPresets(store: AppStore) {
   });
 }
 
-const SEEDS: Record<string, (store: AppStore) => void> = {
+/** The mock's HIST, on the days before the page's clock. */
+async function seedHistory(store: AppStore, platform: Platform) {
+  seedLists(store, false);
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  const at = (days: number, h: number, m: number) => midnight - days * 86_400_000 + (h * 60 + m) * 60_000;
+  const [a, b] = ['l-3f2a9c1e-0000', 'l-77b0d2aa-0000'];
+  const rows: [title: string | null, up: string, preset: SceneId, mb: number | null, list: string | null, finishedAt: number, g: number, error?: string][] = [
+    ['Sintel', 'Open Movie Studio', 'video-best', 486, null, at(0, 12, 1), 1],
+    ['Spring', 'CC Music Collective', 'music-compat', 7.2, b, at(0, 11, 40), 2],
+    [null, '', 'video-best', null, null, at(0, 11, 2), 0, '需要登录才能观看，v1 暂不支持 cookies'],
+    ['Cosmos Laundromat', 'Open Movie Studio', 'video-best', 512, a, at(0, 9, 15), 3],
+    ['Caminandes 3: Llamigos', 'Open Movie Studio', 'video-best', 88, a, at(1, 21, 34), 4],
+    ['Glass Half', 'Short Film Commons', 'video-best', 104, a, at(1, 21, 32), 5],
+    ['Charge', 'Short Film Commons', 'video-best', 131, a, at(1, 21, 31), 0, '视频已不可用，archive 没有记录它，下次同步会再试'],
+    ['Tears of Steel', 'Open Movie Studio', 'video-compat', 9.4, null, at(1, 18, 20), 6],
+    ['Big Buck Bunny', 'Open Movie Studio', 'video-compat', 263, null, at(22, 20, 0), 0],
+    ['Wing It!', 'Short Film Commons', 'video-best', 142, a, at(22, 19, 0), 2],
+    ['Elephants Dream', 'Open Movie Studio', 'music-best', 9.9, null, at(23, 20, 0), 5],
+    ['Agent 327: Operation Barbershop', 'Open Movie Studio', 'video-best', 301, null, at(24, 20, 0), 1],
+  ];
+  for (const [i, [title, uploader, presetId, mb, listId, finishedAt, g, error]] of rows.entries()) {
+    await platform.db.history.insert({
+      kind: presetId.startsWith('music') ? 'music' : 'video', status: error ? 'failed' : 'done', url: `https://example.com/watch?v=${title ? `h${i}` : 'members-only'}`, urlKey: null, host: 'example.com',
+      title, uploader: uploader || null, thumbnail: error ? null : scene(g), extractor: 'FakeSite', videoId: `h${i}`, filePath: error ? null : `C:\\Users\\fake\\Videos\\${title}.mkv`,
+      sizeBytes: mb === null ? null : mb * MB, presetId, listId, argsJson: '[]', jobJson: null, error: error ?? null, startedAt: null, finishedAt,
+    });
+  }
+  await store.app.getState().openHistory();
+}
+
+const SEEDS: Record<string, (store: AppStore, platform: Platform) => void> = {
   queue: seedQueue,
   'picker-rec': (s) => seedPicker(s, false),
   'picker-diy': (s) => seedPicker(s, true),
@@ -149,8 +180,9 @@ const SEEDS: Record<string, (store: AppStore) => void> = {
   lists: (s) => seedLists(s, false),
   'lists-sync': (s) => seedLists(s, true),
   presets: seedPresets,
+  history: (s, p) => void seedHistory(s, p),
 };
 
-export function seed(store: AppStore, scenario: string | null): void {
-  if (scenario) SEEDS[scenario]?.(store);
+export function seed(store: AppStore, scenario: string | null, platform: Platform): void {
+  if (scenario) SEEDS[scenario]?.(store, platform);
 }

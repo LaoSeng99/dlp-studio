@@ -1,0 +1,23 @@
+/* mock hybrid.html main#v-history */
+.bar { display: flex; align-items: center; gap: 8px; padding: 6px 20px 0 8px; flex-shrink: 0 }
+.count { margin-left: auto; font-size: 12px; color: var(--ink3); white-space: nowrap }
+.sec.sec { margin: 14px 2px 10px }
+.list { border-radius: 16px; padding: 4px }
+.row { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 12px }
+.row:hover, .row.menu { background: var(--sel) }
+.thumb { width: 64px; height: 36px; border-radius: 7px; overflow: hidden; flex-shrink: 0; background: linear-gradient(135deg, var(--ph1), var(--ph2)); display: flex; align-items: center; justify-content: center; color: var(--ink3) }
+.thumb img { width: 100%; height: 100%; object-fit: cover }
+.main { flex: 1; min-width: 0 }
+.main > div:first-child { font-size: 13px; animation: none }
+.main > div:last-child { margin-top: 1px }
+.meta { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums }
+.chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 9px; background: var(--sel); color: var(--ink2); max-width: 130px; overflow: hidden; text-overflow: ellipsis }
+.size { width: 56px; text-align: right }
+.time { min-width: 44px; text-align: right }
+.st { width: 18px; display: flex; justify-content: center }
+.st :global(.ico) { width: 15px; height: 15px; stroke-width: 2.4 }
+.ok { color: var(--ok) }
+.err.err { color: var(--err) }
+.act { display: flex; gap: 4px; width: 104px; justify-content: flex-end }
+.none { padding: 40px 10px; text-align: center; color: var(--ink3); line-height: 1.8 }
+.more { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; font-size: 12px; color: var(--ink3) }
