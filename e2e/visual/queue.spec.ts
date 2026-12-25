@@ -16,6 +16,14 @@ for (const skin of ['dark', 'warm'] as const) {
   });
 }
 
+for (const skin of ['dark', 'warm'] as const) {
+  test(`queue-failed · ${skin}`, async ({ page }) => {
+    await openApp(page, skin, 'queue', 'queue-failed');
+    await expect(page.getByRole('button', { name: '重试失败的 2 个' })).toBeVisible();
+    await expect(page).toHaveScreenshot(`queue-failed-${skin}.png`, { animations: 'disabled' });
+  });
+}
+
 test('queue · 重试失败的 runs every failed card again but the refused one', async ({ page }) => {
   const errors = await openApp(page, 'dark');
   await page.evaluate(() => (window as any).__dlp.store.app.getState().addFromText(['removed', 'offline', 'denied'].map((x) => `https://example.com/v/slow-${x}`).join('\n')));

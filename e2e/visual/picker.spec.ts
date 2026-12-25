@@ -22,6 +22,19 @@ for (const skin of ['dark', 'warm'] as const) {
   }
 }
 
+for (const skin of ['dark', 'warm'] as const) {
+  test(`picker-list · ${skin}`, async ({ page }) => {
+    await openApp(page, skin, 'queue', 'picker-list');
+    await expect(page.getByRole('radiogroup', { name: '下载范围' })).toBeVisible();
+    await expect(page).toHaveScreenshot(`picker-list-${skin}.png`, { animations: 'disabled' });
+    if (skin !== 'dark') return;
+    await page.getByRole('radio', { name: '整个播放列表 · 24 个' }).click();
+    await expect(page).toHaveScreenshot('picker-list-all-dark.png', { animations: 'disabled' });
+    await page.getByRole('button', { name: '新建列表…' }).click();
+    await expect(page).toHaveScreenshot('picker-list-new-dark.png', { animations: 'disabled' });
+  });
+}
+
 test('picker · toggle, paste, combine by hand, download what the footer showed', async ({ page }) => {
   const errors = await openApp(page, 'dark');
   await pickFirst(page);

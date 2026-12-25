@@ -5,6 +5,14 @@ const add = (page: Page, text: string) => page.evaluate((t) => (window as any)._
 const calls = (page: Page) => page.evaluate(() => (window as any).__dlp.platform.win.calls as string[]);
 const close = (page: Page) => page.getByTitle('关闭', { exact: true }).click();
 
+for (const [scenario, skin] of [['exit', 'dark'], ['exit', 'warm'], ['exit-live', 'dark'], ['exit-saving', 'dark']] as const) {
+  test(`${scenario} · ${skin}`, async ({ page }) => {
+    await openApp(page, skin, 'queue', scenario);
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page).toHaveScreenshot(`${scenario}-${skin}.png`, { animations: 'disabled' });
+  });
+}
+
 test('exit · nothing unfinished closes at once', async ({ page }) => {
   await openApp(page, 'dark');
   await close(page);
