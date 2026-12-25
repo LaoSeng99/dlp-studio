@@ -120,18 +120,18 @@ e2e/visual/*.spec.ts          Playwright：app（fake）和 mock 并排截图
 ### 2.5 历史（v-history）
 
 - HistoryBar `.hbar`：SearchBox、两个 Seg（状态、来源）、计数
-- HistoryBody：`groupByDay` 的结果。删除用 AnimatePresence 加 layout 补位
+- HistoryBody：`groupByDay` 的结果。每次读 100 条，滚到底再读。删除用 AnimatePresence，滑出后高度收到 0
   - DayGroup `.sec .hlist` → **HistoryRow** `.hr`，`hRow()` → **Menu** `.hmenu`（靠近底部时向上弹）
 
 ### 2.6 预设（v-presets）
 
 - PresetList `.plist .pli`：内置组和我的组
-- PresetEditor `.peditor`：OptToggle、OptStepper、OptSelect、OptText、OptLater（`.opt2.dis`）
-- CommandPreview `compact` 形态 `.pe-cmd`：刚变的参数 `flash`，由 `diffArgs` 决定
+- PresetEditor `.peditor`：格式单选（C1），下面按组列出开关。限速和字幕语言在回车或失去焦点时才保存，不合法就提示
+- CommandCode 的 `preset` 形态：隔离和进度参数各收成一个「×N」，刚变的参数闪一下并滚到可见处，`--hls-use-mpegts` 单独标「仅直播」
 
 ### 2.7 平台、设置、首次启动
 
-- **PlatformsPage**：SearchBox、`.pnote`、LetterPanel `.ppanel`、LetterRail `.rail`。数字开头的解析器归到 `#`
+- **PlatformsPage**：SearchBox、`.pnote`、LetterPanel `.ppanel`、LetterRail `.rail`。数字开头的解析器归到 `#`，yt-dlp 标为坏掉的变灰
 - **SettingsPage** `.set .setcard`：下载卡（两个 Stepper、视频和音乐两个目录、完成通知）、外观卡、组件卡（DepRow ×3、检查更新）、隐私卡
 - **SetupPage** `.setup .tiles`：DepTile + Ring（`stroke-dashoffset` 300ms）、「开始使用」
 
@@ -212,15 +212,16 @@ interface ListsSlice { lists: Record<string, ListRow>; listOrder: string[]; curr
   loadLists(); createList(d); renameList(id, name); setListDir(id, dir); setListPreset(id, presetId); deleteList(id); setRedownload(id, on);
   addChannels(listId, text); removeChannel(id); checkChannels(ids); syncChannels(ids); stopChannel(id) }
 
-interface HistorySlice { rows: Record<number, HistoryRow>; ids: number[]; filter: HistoryFilter; menuId: number|null;
-  load(): Promise<void>; setFilter(f: Partial<HistoryFilter>): void; act(id: number, a: HistoryAction): Promise<void> }
+// 完整签名见 src/store/slices/{history,presets,platforms}.ts。选中的预设和平台的搜索词是页面的本地 state
+interface HistorySlice { history: HistoryItem[]|null; historyFilter: HistoryFilter; historyMore: boolean; historyCounts: { all: number; matched: number };
+  openHistory(); setHistoryFilter(f); loadMoreHistory(); historyChanged();
+  removeHistory(id, how: 'record'|'file'|'resync'); retryHistory(id); openHistoryFile(id); revealHistoryFile(id) }
 
-interface PresetsSlice { presets: Record<string, Preset>; userOrder: string[]; selectedId: string;
-  select(id: string): void; duplicate(id: string): void; patchOptions(id: string, p: Partial<PresetOptions>): void;
-  rename(id: string, name: string): void; remove(id: string): void }
+interface PresetsSlice { myPresets: Preset[];                // 只有「我的」。按 id 取预设一律用 presetFor(state, id)
+  loadPresets(); copyPreset(id): string; renamePreset(id, name): string|null; setPresetBase(id, base); setPresetOptions(id, patch);
+  deletePreset(id): Promise<boolean>; flushPresets() }
 
-interface PlatformsSlice { platforms: { state: 'idle'|'loading'|'ok'|'error'; version: string|null; names: string[] };
-  query: string; loadPlatforms(): Promise<void> }
+interface PlatformsSlice { extractors: { version: string|null; list: Extractor[] }|null; extractorsError: string|null; loadExtractors() }
 
 // 阶段 1 只有 toast / showToast。sheet、modal、escape 随各自的组件加，pickFolder 随阶段 2 第 5 步（要装 plugin-dialog）
 interface UiSlice { toast: { id: number; text: string }|null; sheet: SheetState|null; modal: ModalKind|null;
@@ -299,13 +300,13 @@ export interface ListsRepo {
   updateItem(id: string, patch: Partial<ListItemRow>): Promise<void>;
   removeItem(id: string): Promise<void>;
 }
-export interface HistoryRepo {
-  insert(r: NewHistoryRow): Promise<number>; insertMany(rs: NewHistoryRow[]): Promise<void>;
-  query(f: { status?: 'ok'|'err'; source?: 'manual'|'list'; q?: string; limit: number }): Promise<HistoryRowDb[]>;
-  remove(id: number): Promise<void>;
+export interface HistoryRepo {                 // 完整签名见 src/platform/sql/repos/history.ts
+  insert(r: NewHistoryRow, replaces?: number): Promise<number>;   // replaces：重试的结果替换掉旧的失败记录
+  page(f: HistoryFilter, before: HistoryItem | null, limit: number): Promise<HistoryItem[]>;   // 游标分页，不读 args_json
+  count(f: HistoryFilter): Promise<number>; jobOf(id: number): Promise<string | null>; remove(id: number): Promise<void>;
 }
-export interface ArchiveApi { read(listId: string): Promise<string[]>; add(listId: string, lines: string[]): Promise<void>; remove(listId: string): Promise<void> }  // 删单行的 removeLines 留到阶段 6
-export interface ShellApi { openPath(p: string): Promise<void>; revealInFolder(p: string): Promise<void>; trash(paths: string[]): Promise<void> }
+export interface ArchiveApi { read(listId: string): Promise<string[]>; add(listId: string, lines: string[]): Promise<void>; removeLines(listId: string, lines: string[]): Promise<void>; remove(listId: string): Promise<void> }
+export interface ShellApi { openPath(p: string): Promise<void>; revealInFolder(p: string): Promise<void>; trash(path: string): Promise<boolean> }  // false：文件早就不在了
 export interface WindowApi {
   minimize(): Promise<void>; toggleMaximize(): Promise<void>; show(): Promise<void>; destroy(): Promise<void>;
   theme(): Promise<'light'|'dark'>; onThemeChange(h: (t: 'light'|'dark') => void): () => void;
@@ -315,7 +316,7 @@ export interface NotifyApi { notify(title: string, body: string): Promise<void> 
 export interface DialogApi { pickFolder(initial?: string): Promise<string | null> }
 ```
 
-- 仓储只依赖 `SqlExecutor`，tauri 和 fake 共用一份代码。`opts_json` 原样返回，和默认值合并由 core 的 `mergeOptions` 做。
+- 仓储只依赖 `SqlExecutor`，tauri 和 fake 共用一份代码。`opts_json` 原样返回，和默认值合并由 core 的 `parseOptions` 做。
 - 剪贴板不经过 platform。粘贴读 DOM `paste` 事件的 `clipboardData`，复制用 `navigator.clipboard.writeText`。
 
 ### 4.1 tauri 实现
@@ -346,22 +347,22 @@ export interface DialogApi { pickFolder(initial?: string): Promise<string | null
 | --- | --- |
 | `app_paths` | 返回各目录的绝对路径和 `dbUrl` |
 | `cancel_all` | 关闭 Runner 里所有 job，等它们退出（最多 5 秒）再返回数量。webview 重载后恢复的任务会复用 id |
-| `trash_paths(paths)` | 移到回收站（`trash` crate）。只收已存在的绝对路径 |
+| `trash_file(path)` | 移到回收站（微软的 `windows` crate，`IFileOperation`，和资源管理器的删除一样）。只收绝对路径的文件。没有回收站的盘由 Windows 弹窗问是否永久删除 |
 | `archive_read(list_id)` | 读 archive 的所有行。`list_id` 必须匹配 `^[a-z0-9_-]+$` |
 | `archive_add(list_id, lines)` | 补写还没有的行。只在「重新下载」之后用，因为那次没有传 `--download-archive` |
 | `archive_delete(list_id)` | 删除列表时删掉整个 archive 文件 |
-| `archive_remove(list_id, lines)` | （阶段 6）删掉完全相同的行，写临时文件再改名替换 |
+| `archive_remove(list_id, lines)` | 删掉完全相同的行，写临时文件再改名替换 |
 | `replace_file(tmp, target)` | 重新封装后用 `<target>.dlp-repair.tmp` 覆盖原文件，别的文件对一律拒绝 |
-| `discard_gap_output(file, temp)` | 删掉带缺口的成品，让同参数重跑时只补缺的片段。temp 目录里没有它的 `.part-FragN` 就拒绝（`docs/spikes/archive-and-gaps.md`、`stage3-io.md` 的「-P temp」） |
+| `discard_gap_output(file, temp)` | 删掉带缺口的成品，让同参数重跑时只补缺的片段。temp 目录里（和成品相同的子文件夹下）没有它的 `.part-FragN` 就拒绝（`docs/spikes/archive-and-gaps.md`、`stage3-io.md` 的「-P temp」） |
 | `prepare_temp(dir)` / `remove_temp(dir)` | 建任务的 temp 目录并给 `.dlp-studio` 设隐藏属性 / 删掉 temp 目录，`.dlp-studio` 空了也删。只收 `<目录>\.dlp-studio\<8 位 hex>` |
-| 迁移注册 | `include_str!` 注册 `migrations/*.sql`，用 `app_paths` 的同一个 `dbUrl`。`002_history_url_key.sql` 给 history 加 `url_key` 和两个索引，`003_queue.sql` 建 `queue_tasks`，`004_list_items_banner.sql` 给 `list_items` 加 `banner` 和 `fresh` |
+| 迁移注册 | `include_str!` 注册 `migrations/*.sql`，用 `app_paths` 的同一个 `dbUrl`。`002_history_url_key.sql` 给 history 加 `url_key` 和两个索引，`003_queue.sql` 建 `queue_tasks`，`004_list_items_banner.sql` 给 `list_items` 加 `banner` 和 `fresh`，`005_history_job.sql` 给 history 加 `job_json` |
 | 插件 | `tauri-plugin-sql`（sqlite）、`tauri-plugin-notification`、`tauri-plugin-dialog` |
 
 ### 4.4 迁移 001 在 design §6 上补的列
 
 | 表 | 补什么 | 为什么 |
 | --- | --- | --- |
-| `history` | `kind`、`status`（done / failed / interrupted）、`error`、`args_json`、`extractor`、`video_id`、`host`、`thumbnail` | 重试要用同一份参数。从 archive 移除时要拼出 archive 行 |
+| `history` | `kind`、`status`（done / failed / interrupted）、`error`、`args_json`、`extractor`、`video_id`、`host`、`thumbnail` | 从 archive 移除时要拼出 archive 行。迁移 005 再加 `job_json`：只有失败的记录有，存队列的 `JobCtx`，重试时据此重建任务，所以能续传 |
 | `lists` | `redownload_next`、`last_synced_at` | |
 | `list_items` | `name`、`thumbnail`（头像）、`total`、`recorded`、`last_synced_at`，迁移 004 再加 `banner`、`fresh` | 频道卡片的统计要跨重启。`fresh` 不能用 `total - recorded` 算，因为直播算在 `total` 里但不是新视频 |
 | `presets` | 只存「我的」预设，去掉 `builtin` 列 | 内置预设由代码生成，以后改内置预设不用迁移数据 |
@@ -468,14 +469,14 @@ export function timelineState(plan: StagePlan, stage: Stage|null, status: TaskSt
 
 ### 5.6 `core/presetOptions.ts`
 
-`mergeOptions(raw)`、`validateOptions(o)`、`duplicatePreset(p, id)`（名字改成「我的 · <原名>」）、`OUTPUT_TEMPLATES`、`presetFromRow`、`presetToRow`。
+`parseOptions(json)`、`presetOfRow(row)`、`copyName`（重名就加序号）、`presetNameProblem`、`readLimitRate`、`readSubLangs`、`OUTPUT_TEMPLATES`。
 
 要测的边界：`opts_json` 是 null、非法 JSON 或数组。未知的键直接丢掉。类型不对的字段用默认值。`concurrentFragments` 是 0、17 或 2.5 时用默认值。`limitRate` 是 `5M` 或 `5MB`。`base` 不认识时回退到 video-compat。
 
 ### 5.7 其他
 
-- `core/history.ts`：`filterRows`、`groupByDay`、`timeLabel`、`historyMenu`（规则照 design §7 和 mock 第 1021–1025 行）
-- `core/platforms.ts`：`parseExtractors`（去掉 `(CURRENTLY BROKEN)` 之类的标注）、`groupByInitial`（数字开头的归到 `#`）
+- `core/history.ts`：`groupByDay`、`timeLabel`、`presetLabel`、`historyActions`（规则照 design §7）。筛选和搜索在 SQL 里做
+- `core/platforms.ts`：`parseExtractors`（`(CURRENTLY BROKEN)` 读成 `broken`，重复的名字只留一个）、`groupByInitial`（数字开头的归到 `#`）、`highlight`
 - `core/deps.ts`：`hasUpdate`、`tileReducer`
 - `core/fmt.ts`：字节、速度、剩余时间、时长的格式化
 
@@ -538,16 +539,17 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 6. NewListModal、SyncBar、列表的命令面板、导航的转圈。
 7. 真实端到端用 `node scripts/drive-real.cjs lists`，结果在 `docs/spikes/stage5-lists.md` 末尾。
 
-`archive_remove` 只有历史页用，挪到阶段 6。
+### 阶段 6：历史、预设、平台（已完成 2026-12-25）
 
-### 阶段 6：历史、预设、平台
-
-1. core `history.ts`、history 仓储的 query 和 remove、Rust 的 `trash_paths` 和 `archive_remove`。V。
-2. HistoryPage：筛选、按天分组、行菜单、删除时的 FLIP、用 `args_json` 重试。F。
-3. core `presetOptions.ts`、presets 仓储和切片，保存做 300ms 防抖。V。
-4. PresetsPage 和 compact 形态的 CommandPreview。F。
-5. 平台页：`--list-extractors` 不进池，按 yt-dlp 版本缓存。F。
-6. 端到端 T：历史删除的三个选项，用自定义预设下载一次。
+0. spike：预设开关的真实行为，`docs/spikes/stage6-presets.md`，结论写进 `core/args/build.ts`。
+1. core `history.ts`、`presetOptions.ts`、`platforms.ts`。
+2. 迁移 005，Rust 的 `trash_file` 和 `archive_remove`，history 和 presets 仓储。
+3. presets 切片，所有页面改用 `presetFor`，保存做 300ms 防抖，关窗前写完。
+4. PresetsPage。
+5. history 切片：三种删除，用 `job_json` 重试，列表里的单个视频重试。
+6. HistoryPage：筛选、分页、按天分组、行菜单。
+7. 平台页：`--list-extractors` 不进池，按 yt-dlp 版本缓存在内存里。
+8. 真实端到端用 `node scripts/drive-real.cjs` 的 `history`、`presets`、`platforms`，结果在 `docs/spikes/stage6-presets.md` 末尾。
 
 ### 阶段 7：打磨
 
@@ -588,7 +590,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 | cancelled 和 interrupted 进不进历史 | cancelled 不进。（2026-12-14 改）没结束的任务跨重启接着下，不再写 interrupted，见 architecture §3.2 |
 | 先选规格，但预取关了或失败了 | 先选规格的任务强制预取。失败就按预设入队并提示 |
 | 命令预览里路径太长 | 只在显示时缩写，悬停看全文，复制时复制全文。参数数组本身不变，所以不违反硬规则 1 |
-| 字幕语言的默认值 | 阶段 6 先跑 `--help` 再定 |
+| 字幕语言的默认值 | `zh-Hans,zh-CN,zh,en`（用户 2026-12-25 定） |
 | 列表重命名、删除、移除频道没有 mock | 菜单是 round3 B1，改名、改预设和空列表是 round8 的 R1、P1、L1 |
 | 退出确认、队列空状态、F2 的列表询问没有 mock | 阶段 7 先补 mock |
 
@@ -601,7 +603,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 - 片段缺失（round3 I 项）：I2 默认中止，加上自动续传重试 3 次，然后自动跳过，最后用 ffprobe 检查。
 - round3 挑定：A3、B1、C1、D1、E1、F2、G2、H1、I2、J1。直播录制留在 v1，直播不占下载名额。
 - 「流式视频」指点播的 HLS / DASH（有 `#EXT-X-ENDLIST`，长度有限），按普通视频处理，有百分比。yt-dlp 对点播 m3u8 也会打印 `Live HLS streams are not supported by the native downloader` 这条 WARNING，App 过滤掉，不显示给用户，免得用户照它的建议加 `--hls-use-mpegts`。
-- 删除历史：默认只删记录，另有「同时删文件（回收站）」和「同时从 archive 移除」两个选项（design §7 那一行改为已定）。
+- 删除历史：默认只删记录，另有两个连文件一起删的选项（2026-12-25 改，见 design §7）。
 - 只有合一格式的链接（2026-12-25）：合一格式列进视频流，标「自带音轨」。
 - 视频预设的任务选「只要音频」（2026-12-25）：存到音乐目录，反过来存到视频目录。
 - 伪装分片（`docs/spikes/disguised-hls.md`）：不另写下载引擎，按 yt-dlp 原生下载器、FixupM3u8 和下载后检查修复来做。不做 `--probe` 诊断模式。

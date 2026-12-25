@@ -57,15 +57,17 @@ React UI ──invoke/event──> Rust 后端 ──spawn──> yt-dlp.exe ─
 
 | 开关 | 参数 | 依赖 |
 | --- | --- | --- |
-| 嵌入元数据 / 封面 / 章节 | `--embed-metadata --embed-thumbnail --embed-chapters` | ffmpeg |
-| 嵌入字幕 | `--embed-subs --sub-langs <langs>` | MKV / MP4 |
-| 包含自动生成的字幕 | `--write-auto-subs` | 只在开了嵌入字幕时生效 |
+| 嵌入元数据 / 封面 / 章节 | `--embed-metadata --embed-thumbnail --embed-chapters` | ffmpeg。视频开封面时加 `--remux-video`，把 WebM 换成 MKV，因为 WebM 放不了封面 |
+| 嵌入字幕 | `--embed-subs --sub-langs <langs>`，单个下载再加 `-i` | MKV / MP4。默认 `zh-Hans,zh-CN,zh,en`。没有 `-i` 的话，一个字幕下载失败整个视频就失败。音乐预设不输出字幕参数 |
+| 包含自动生成的字幕 | `--write-subs --write-auto-subs --compat-options no-keep-subs` | 只在开了嵌入字幕时生效。少了 `--write-subs`，自动字幕会顶掉人工字幕 |
 | SponsorBlock 去片段 | `--sponsorblock-remove default --force-keyframes-at-cuts` | ffmpeg，网络访问 SponsorBlock API |
-| 按章节拆成多个文件 | `--split-chapters` | ffmpeg |
+| 按章节拆成多个文件 | `--split-chapters -o "chapter:…"` | ffmpeg。章节文件不走主模板，要单独给，才会落在同一个子文件夹 |
 | 并发分片 | `-N <n>` | 无 |
 | 限速 | `--limit-rate <rate>` | 无 |
 | 浏览器伪装 | `--impersonate chrome:windows` | curl_cffi，官方 exe 已内置（M0 验证） |
 | 直播 | `--hls-use-mpegts` | 只对直播任务生效。点播用了会跳过重新封装，时间戳不连续的源会变成几十小时的坏文件（`docs/spikes/disguised-hls.md`） |
+
+每一条的依据见 `docs/spikes/stage6-presets.md`。
 
 说明：yt-dlp 默认不写字幕，加了 `--ignore-config` 后 `--no-write-subs --no-write-auto-subs` 是多余的，所以预设里不放。
 aria2c 外部下载器不进 v1（多一个依赖），先用 `-N`。
@@ -100,6 +102,9 @@ F1 的输入栏有「粘贴后先选规格」开关。打开后新任务停在�
 
 ### 5.4 预设与设置
 - 预设页：每个开关旁显示对应参数，底部实时显示完整命令（F6）。内置预设只读，复制后可改。开关清单见 §4，命名模板另加「标题最多 200 字符」（`%(title).200s`）。
+- 改动立刻显示，300 ms 后保存。已经入队的任务用入队时的快照，列表从下次同步开始用新的。
+- 历史页：按标题和上传者搜索，按结果和来源筛选。
+- 平台页：yt-dlp 标为坏掉的平台保留并变灰。
 - 设置页：同时下载数、预取并发数、视频和音乐两个默认保存位置、完成通知、皮肤、组件版本、是否预取。
 - `--limit-rate` 和 `-N` 都按单个进程生效，界面要写明「同时下 N 个时总带宽最多 N 倍」。
 
@@ -110,8 +115,8 @@ F1 的输入栏有「粘贴后先选规格」开关。打开后新任务停在�
 
 - `lists(id, name, preset_id, output_dir, created_at)`
 - `list_items(id, list_id, url, label, position)`
-- `presets(id, name, builtin, base, opts_json)`：存场景 id 和开关，参数由 `src/core/args/build.ts` 现算
-- `history(id, url, title, uploader, file_path, preset_id, list_id?, status, started_at, finished_at, size_bytes)`
+- `presets(id, name, base, opts_json, created_at)`：只存「我的」，存场景 id 和开关，参数由 `src/core/args/build.ts` 现算
+- `history(id, url, title, uploader, file_path, preset_id, list_id?, status, started_at, finished_at, size_bytes, job_json)`
 - `settings(key, value)`
 
 最终文件路径用 `--print "after_move:DLPFILE|%(filepath)s"` 获取（M0 已验证）。
@@ -120,7 +125,14 @@ F1 的输入栏有「粘贴后先选规格」开关。打开后新任务停在�
 
 | 情况 | 默认 | 状态 |
 | --- | --- | --- |
-| 删除一条历史 | 只删记录，文件和 archive 都不动。另提供「同时删文件」（移到回收站）「同时从 archive 移除（下次会重新下载）」两个选项。archive 选项只对列表来源的成功记录出现，失败记录没有删文件选项 | 默认 |
+| 删除一条历史 | 只删记录，文件和 archive 都不动。另提供「删除记录和文件」（移到回收站）和「删除记录和文件，下次同步重新下载」。第三个只对列表来源的成功记录出现，因为文件还在的话 yt-dlp 会跳过并把 archive 行补回来。失败记录没有删文件选项 | 已定（2026-12-25） |
+| 删除时的顺序和失败 | 先移文件，再删 archive 行，最后删记录。文件早就不在就继续，文件被占用就停下并保留记录。按章节拆分的只删主文件 | 默认 |
+| 列表正在同步 | 不能用第三个删除选项，也不能重试它的失败记录，提示先停止。否则 App 和 yt-dlp 会同时写 archive | 默认 |
+| 重试一条失败的历史 | 出一张普通卡片，接着 `.part` 下。新结果替换旧记录，取消则保留旧的 | 默认 |
+| 重试列表里失败的视频 | 只下这一个，存到列表的文件夹，用列表的命名，完整下完后由 App 记进 archive。只记到频道链接的记录不能单独重试，会提示重新同步 | 已定（2026-12-25） |
+| 历史记录的列表已删除 | 显示「已删除的列表」，重试当作普通下载 | 默认 |
+| 删除预设 | 用到它的列表和下载页改用它基于的内置预设 | 默认 |
+| 标题太长 | NTFS 的单个文件名最多 255 个字符，超过就下载失败。预设里的「标题最多 200 个字符」能避免，内置预设没有开 | 待定 |
 | 新建列表 | 名字必填且不能和已有列表重名。保存位置默认是设置里的视频目录加 `\<名字>`（音乐预设用音乐目录）。两个目录的初始值是系统的「视频」和「音乐」文件夹，手动改过就不再跟着名字变。频道每行一个，非 `http(s)://` 的行忽略并提示 | 默认 |
 | 粘贴的 watch URL 带 `list=` 参数 | F1 只下单个视频（`--no-playlist`）。F2 在规格弹层顶部问下单个还是整个列表（round3 F2） | 默认 |
 | 同一 URL 重复入队 | 提示并去重 | 默认 |

@@ -75,9 +75,10 @@ src-tauri/ Rust：进程、依赖、文件系统、窗口生命周期、SQLite �
 - SQLite 用 `tauri-plugin-sql`。迁移脚本在 Rust 侧注册，查询写在 TS 的仓储层（`platform/sql/repos/*`），只依赖 `SqlExecutor`。表结构以 design §6 为起点。
 - 迁移一旦在某台机器上执行过就不能再改。sqlx 会校验 checksum，对不上就拒绝打开数据库。所以 v1 发布后改表结构一律新增 `00N_*.sql`。fake 用 glob 读同一个目录，Rust 的测试会检查每个文件都注册了。
 - 数据库文件放在 `%LOCALAPPDATA%\dlp-studio\data.db`，和 bin、archives 同一个根目录。
-- 预设的 `opts_json` 读出来时先跟 `defaultOptions()` 合并，再交给 `buildArgs`。以后加新开关，旧数据不用迁移。
+- 预设的 `opts_json` 读出来时先跟 `defaultOptions()` 合并、逐项校验，再交给 `buildArgs`。以后加新开关，旧数据不用迁移，一行坏数据也不会让 `buildArgs` 抛错。
+- 失败的历史记录带 `job_json`（迁移 005），内容是队列的 `JobCtx`。重试从它重建任务，不重放 `args_json`，所以重试的任务也能续传、存队列。旧记录没有这一列，用链接加预设重下。
 - 设置也存 SQLite 的 `settings(key, value)` 表，value 是 JSON。store 启动时读一次，改动时写回。读出来的值由 `core/settings.ts` 逐项校验，缺失或不合法就用默认值。
-- archive 文件归 yt-dlp 管，App 只在三种情况下改它：「重新下载」之后补写成功的视频、删除列表时删掉整个文件、「从 archive 移除」（阶段 6，design §7）。
+- archive 文件归 yt-dlp 管，App 只在四种情况下改它：「重新下载」之后补写成功的视频、列表里的单个视频重试成功后补写、删除列表时删掉整个文件、历史页「下次同步重新下载」删掉一行（design §7）。单个视频重试不传 `--download-archive`，因为 yt-dlp 会把缺片段的文件也记成已下载。
 
 ## 5. 测试和预览
 
@@ -107,7 +108,7 @@ fake 后端是 `platform` 的第二套实现。它吐出真实格式的进度行
 ## 7. 失效边界
 
 - fake 后端和真实后端会慢慢不一致。每个阶段结束前，必须用真实 yt-dlp 跑一次端到端。
-- zustand 的按 id 订阅在几十个任务时没问题。上千条历史要用虚拟列表，不能靠订阅粒度。
+- zustand 的按 id 订阅在几十个任务时没问题。历史每次只读 100 条，一直往下滚到上千条时会变慢，那时要用虚拟列表。
 - 队列每 300ms 才写一次。App 被强制结束时，最后 300ms 里的变化会丢掉，最坏的情况是一个刚粘贴的任务没恢复。
 - 失败的任务留着 temp 目录。如果卡片被清掉，以后也没再粘贴同一个链接，这个隐藏目录就一直留着，现在没有清理入口。
 - 被关窗打断的直播录制，`.part` 留在隐藏的 temp 目录里，用户找不到。
