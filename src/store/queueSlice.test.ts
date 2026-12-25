@@ -818,7 +818,7 @@ describe('queue slice', () => {
       await settle();
       s().nameAllDefault();
       const outs = s().order.map((id) => oArg(run.mock.calls.find(([x]) => x === id)![1]));
-      expect(outs[0]).toMatch(/^%\(title\)s-[0-9a-f]{8}\.%\(ext\)s$/);
+      expect(outs[0]).toMatch(/^%\(title\)\.200s-[0-9a-f]{8}\.%\(ext\)s$/);
       expect(outs[0]).not.toBe(outs[1]);
       expect(s().order.map((id) => s().tasks[id].outputName)).toEqual([null, null]);
     });

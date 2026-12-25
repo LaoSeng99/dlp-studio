@@ -65,7 +65,7 @@ describe('single download', () => {
       ...ISO,
       ...IO_ARGS,
       '-f', 'bestvideo+bestaudio/best', '--merge-output-format', 'mkv',
-      '-P', 'D:\\Videos', '-o', '%(title)s.%(ext)s', '--no-playlist', '--abort-on-unavailable-fragments', '--fragment-retries', '3',
+      '-P', 'D:\\Videos', '-o', '%(title).200s.%(ext)s', '--no-playlist', '--abort-on-unavailable-fragments', '--fragment-retries', '3',
       URL,
     ]);
   });
@@ -106,7 +106,7 @@ describe('direct links and fragments', () => {
   const o = (m: string[] | undefined) => m?.[m.indexOf('-o') + 1];
 
   it('hash goes before the extension, also inside a custom template', () => {
-    expect(o(mode({ output: { hash: '3fa9c1d2' } }))).toBe('%(title)s-3fa9c1d2.%(ext)s');
+    expect(o(mode({ output: { hash: '3fa9c1d2' } }))).toBe('%(title).200s-3fa9c1d2.%(ext)s');
     expect(o(mode({ output: { hash: '3fa9c1d2' } }, preset('video-best', { outputTemplate: '%(uploader)s/%(title)s.%(ext)s', trimTitle: true }))))
       .toBe('%(uploader)s/%(title).200s-3fa9c1d2.%(ext)s');
     expect(o(mode({ output: { hash: '3fa9c1d2' } }, preset('video-best', { outputTemplate: '%(id)s' })))).toBe('%(id)s-3fa9c1d2');
@@ -171,7 +171,7 @@ describe('list sync', () => {
   it('uses the fixed template, -i and the list archive', () => {
     expect(seg(list, preset('video-best', { outputTemplate: '%(id)s.%(ext)s' }), 'mode')).toEqual([
       '-P', 'D:\\Videos',
-      '-o', '%(uploader)s/%(title)s [%(id)s].%(ext)s',
+      '-o', '%(uploader)s/%(title).200s [%(id)s].%(ext)s',
       '-i',
       '--abort-on-unavailable-fragments',
       '--fragment-retries', '10',

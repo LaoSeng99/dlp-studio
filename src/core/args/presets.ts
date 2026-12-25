@@ -61,7 +61,8 @@ export const defaultOptions = (): PresetOptions => ({
   impersonate: null,
   hlsUseMpegts: false,
   outputTemplate: '%(title)s.%(ext)s',
-  trimTitle: false,
+  // NTFS allows 255 characters in a file name; a longer one fails the download (stage6-presets.md F2).
+  trimTitle: true,
 });
 
 export const BUILTIN_PRESETS: Preset[] = (Object.keys(SCENES) as SceneId[]).map((id) => ({

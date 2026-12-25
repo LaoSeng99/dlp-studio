@@ -167,7 +167,7 @@ describe('retrying a video of a list', () => {
     await s().retryHistory(failed.id);
     await settle();
     const args = lastArgs();
-    expect(args).toContain('%(uploader)s/%(title)s [%(id)s].%(ext)s');
+    expect(args).toContain('%(uploader)s/%(title).200s [%(id)s].%(ext)s');
     expect(args).toContain('C:\\Users\\fake\\Videos\\CC');
     expect(args).not.toContain('--download-archive');
     await all();
