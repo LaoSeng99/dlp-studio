@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTask, reduceTask, type TaskStatus } from './task';
-import { extractUrls, findDuplicate, hostOf, isDirectUrl, normalizeUrl, sanitizeName, urlHash8, urlKey } from './urls';
+import { extractUrls, findDuplicate, hostOf, isDirectUrl, normalizeUrl, playlistIdOf, sanitizeName, urlHash8, urlKey } from './urls';
 
 const PLAN = { nodes: ['start', 'av', 'done'] as const, ppLabel: '' };
 
@@ -8,6 +8,22 @@ function taskWith(url: string, status: TaskStatus) {
   const t = createTask({ id: url + status, url, presetId: 'video-compat', kind: 'video', pickFirst: false, prefetch: false, plan: { ...PLAN, nodes: [...PLAN.nodes] }, now: 0 });
   return { ...t, status };
 }
+
+describe('playlistIdOf', () => {
+  it.each([
+    ['https://example.com/watch?v=a&list=PLopen', 'PLopen'],
+    ['https://example.com/watch?list=UUx&v=a&index=3', 'UUx'],
+    ['https://example.com/watch?v=a&list=RDa', null],
+    ['https://example.com/watch?v=a&list=WL', null],
+    ['https://example.com/watch?v=a&list=LL', null],
+    ['https://example.com/watch?v=a&list=', null],
+    ['https://example.com/watch?v=a', null],
+    ['https://example.com/playlist?list=PLopen', null],
+    ['nope', null],
+  ])('%s', (url, id) => {
+    expect(playlistIdOf(url)).toBe(id);
+  });
+});
 
 describe('normalizeUrl', () => {
   it('lowercases the host, keeps path case, drops the fragment', () => {

@@ -116,6 +116,7 @@ export function buildArgs(job: Job, preset: Preset, paths: Paths): Segment[] {
     return [iso, { tag: 'scene', args: SCENES[preset.base].args.slice(f, f + 2) }, mode, url];
   }
 
+  if (job.kind === 'playlist-info') return [iso, { tag: 'mode', args: ['-J', '--flat-playlist', '--playlist-items', '0'] }, url];
   if (job.kind === 'list-check') return [iso, { tag: 'mode', args: ['-J', '--flat-playlist'] }, url];
 
   const o = preset.opts;

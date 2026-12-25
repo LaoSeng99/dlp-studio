@@ -9,6 +9,29 @@ export const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 export const dueForCheck = (last: number | null, now: number): boolean =>
   last === null || now - last >= CHECK_EVERY_MS || now < last;
 
+// The number, not the words around it: Windows writes those in its own language.
+const OS_ERROR = /os error (\d+)\)/;
+const PROBLEMS: [RegExp, string][] = [
+  [/os error 112\)/, '磁盘空间不够了'],
+  [/^(create|write|remove|move|install|extract) .*os error (5|32)\)/s, '组件的文件夹写不进去：可能有文件正在用，或者没有权限'],
+  [/rate limit/, 'GitHub 限制了访问次数，一小时内会恢复'],
+  [/^GitHub API .* returned/, 'GitHub 暂时出错了，过一阵再试'],
+  [/^(cannot reach GitHub|download .+: )/s, '连不上 GitHub，检查网络后重试'],
+  [/^checksum mismatch/, '下载的文件和 GitHub 给的校验值对不上，重试一次'],
+  [/^(open zip|read zip|unsafe path|extract )|not found in/, '安装包解不开，重试一次'],
+  [/has no asset|has no sha256|^bad release JSON/, 'GitHub 上这个版本的文件不全，过一阵再试'],
+  [/^downloads are running/, '还有下载在进行，等它们结束再装'],
+  [/is already being installed/, '正在安装，等它装完'],
+];
+
+/** What src-tauri/src/deps.rs reports, in the user's words. Text it does not know stays as it is. */
+export function depProblem(text: string): string {
+  const hit = PROBLEMS.find(([re]) => re.test(text));
+  if (hit) return hit[1];
+  const code = OS_ERROR.exec(text)?.[1];
+  return code === '5' || code === '32' ? PROBLEMS[1][1] : text;
+}
+
 export type TileState =
   | { kind: 'idle' }
   | { kind: 'resolving' }

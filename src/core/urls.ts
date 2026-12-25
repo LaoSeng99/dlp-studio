@@ -43,6 +43,20 @@ export function urlKey(u: string): string | null {
   }
 }
 
+/** Mixes and the signed-in user's own lists answer as a single video, after 5 s (stage7-errors.md). */
+const NO_LOOKUP = /^(RD|WL|LL)/;
+
+/** The playlist a video link also names (`watch?v=…&list=…`). Null for a playlist's own page: it names no video to choose instead. */
+export function playlistIdOf(u: string): string | null {
+  try {
+    const x = new URL(u.trim());
+    const id = x.searchParams.get('list');
+    return id && !NO_LOOKUP.test(id) && !/\/playlist\/?$/.test(x.pathname) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 /** FNV-1a over host and path, query left out, so a re-signed link of the same file keeps its name. */
 const fnv8 = (s: string): string => {
   let h = 0x811c9dc5;

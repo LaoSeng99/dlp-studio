@@ -82,6 +82,28 @@ export function parseFlatPlaylist(json: unknown): FlatPlaylist | null {
   return { name, avatar, banner: banner ?? (first ? images(first).banner : null), entries: [...entries.values()] };
 }
 
+export interface PlaylistInfo {
+  name: string;
+  count: number | null;
+  /** The playlist's own page, without the video the pasted link also named. */
+  url: string;
+}
+
+/** Reads `-J --flat-playlist --playlist-items 0`. Null for a single video, which is what a list yt-dlp cannot open comes back as. */
+export function parsePlaylistInfo(json: unknown): PlaylistInfo | null {
+  if (!isObj(json) || json._type !== 'playlist') return null;
+  const name = str(json.title);
+  const url = str(json.webpage_url);
+  return name && url ? { name, count: num(json.playlist_count), url } : null;
+}
+
+/** `动画`, then `动画 2`: a new list may not share a name. */
+export function freeName(name: string, taken: string[]): string {
+  let n = name.trim();
+  for (let i = 2; taken.includes(n); i++) n = `${name.trim()} ${i}`;
+  return n;
+}
+
 export interface ChannelCounts {
   total: number;
   /** Null when some entry has no key, so the archive cannot be compared. */

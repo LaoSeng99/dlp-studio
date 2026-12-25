@@ -1,4 +1,4 @@
-import { type TileAction, type TileState, hasUpdate, tileFromStatus, tileReducer } from '../../core/deps';
+import { type TileAction, type TileState, depProblem, hasUpdate, tileFromStatus, tileReducer } from '../../core/deps';
 import type { Dep, DepStatus, Release } from '../../shared/events';
 import { type Slice, errText } from '../types';
 
@@ -67,7 +67,8 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform, pools, w
       }));
       return true;
     } catch (e) {
-      act({ type: 'failed', error: errText(e) });
+      console.warn(`install ${dep} failed:`, e);
+      act({ type: 'failed', error: depProblem(errText(e)) });
       return false;
     }
   }
@@ -98,7 +99,7 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform, pools, w
     } catch (e) {
       set({ updateState: before });
       if (quiet) console.warn('update check failed:', e);
-      else get().showToast(`检查更新失败：${errText(e)}`);
+      else get().showToast(`检查更新失败：${depProblem(errText(e))}`);
     }
   }
 

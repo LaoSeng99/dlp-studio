@@ -34,7 +34,7 @@ describe('deps slice', () => {
     expect(s().deps['yt-dlp'].tile).toEqual({ kind: 'done', tag: '2026.12.01' });
     expect(s().deps.ffmpeg.status?.installed).toBe(true);
     const deno = s().deps.deno;
-    expect(deno.tile).toMatchObject({ kind: 'error', message: expect.stringContaining('timed out') });
+    expect(deno.tile).toMatchObject({ kind: 'error', message: expect.stringContaining('连不上 GitHub') });
     expect(tileProgress(deno.tile)).toBeCloseTo(0.22);
     expect(deno.status?.installed).toBe(false);
 
@@ -148,9 +148,9 @@ describe('update check', () => {
     const { platform, store } = setup(null);
     await platform.db.settings.set('lastDepsCheck', JSON.stringify(NOW));
     await store.app.getState().bootstrap();
-    platform.deps.latest = () => Promise.reject('rate limited');
+    platform.deps.latest = () => Promise.reject('GitHub API rate limit hit (403 Forbidden), try again later');
     await store.app.getState().checkUpdates();
-    expect(store.app.getState()).toMatchObject({ updateState: 'unknown', toast: { text: expect.stringContaining('rate limited') } });
+    expect(store.app.getState()).toMatchObject({ updateState: 'unknown', toast: { text: expect.stringContaining('限制了访问次数') } });
   });
 
   it('a manual check with nothing new tells the user', async () => {

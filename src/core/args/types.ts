@@ -70,6 +70,8 @@ export type Job =
     }
   /** Lists a channel's videos without opening each one. */
   | { kind: 'list-check'; url: string }
+  /** Only a playlist's name and size, for a video link that also names one. */
+  | { kind: 'playlist-info'; url: string }
   /** anyFormat: skip the preset's `-f`, so the picker still gets formats when the preset's would fail. */
   | { kind: 'prefetch'; url: string; anyFormat?: boolean };
 

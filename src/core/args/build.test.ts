@@ -35,7 +35,7 @@ const ISO = [
 ];
 
 describe('isolation', () => {
-  it.each<Job>([single, list, { kind: 'prefetch', url: URL }, { kind: 'list-check', url: URL }])('comes first for $kind', (job) => {
+  it.each<Job>([single, list, { kind: 'prefetch', url: URL }, { kind: 'list-check', url: URL }, { kind: 'playlist-info', url: URL }])('comes first for $kind', (job) => {
     const segs = buildArgs(job, preset(), paths);
     expect(segs[0]).toEqual({ tag: 'iso', args: ISO });
   });
@@ -197,6 +197,10 @@ describe('list sync', () => {
 
   it('puts intermediates in the channel temp folder', () => {
     expect(seg({ ...list, temp: '0a1b2c3d' } as Job, preset(), 'mode')!.slice(0, 4)).toEqual(['-P', 'D:\\Videos', '-P', 'temp:D:\\Videos\\.dlp-studio\\0a1b2c3d']);
+  });
+
+  it('playlist-info lists nothing, whatever the preset', () => {
+    expect(flatten(buildArgs({ kind: 'playlist-info', url: URL }, preset('video-best', { embedSubs: true }), paths))).toEqual([...ISO, '-J', '--flat-playlist', '--playlist-items', '0', URL]);
   });
 
   it('list-check only lists, whatever the preset', () => {

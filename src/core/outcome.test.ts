@@ -46,7 +46,37 @@ describe('humanizeError', () => {
       ['ERROR: [site] abc: This video is only available for registered users. Use --cookies-from-browser or --cookies for the authentication.'],
       'login',
     ],
-    ['bot check', ["ERROR: [site] abc: Sign in to confirm you're not a bot."], 'login'],
+    [
+      'bot check, before the cookies hint makes it a login',
+      ['ERROR: [youtube] abc: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication.'],
+      'bot',
+    ],
+    ['captcha', ['ERROR: [youtube] abc: YouTube is requiring a captcha challenge before playback'], 'bot'],
+    ['age', ['ERROR: [youtube] abc: Sign in to confirm your age. Use --cookies-from-browser or --cookies for the authentication.'], 'login'],
+    ['DRM', ['ERROR: [site] abc: This video is DRM protected'], 'drm'],
+    ['DRM site', ['ERROR: [DRM] The requested site is known to use DRM protection. It will NOT be supported.'], 'drm'],
+    ['not started yet', ['ERROR: [youtube] abc: This live event will begin in 3 days.'], 'upcoming'],
+    [
+      'Cloudflare is not a refused link',
+      ['ERROR: [generic] Got HTTP Error 403 caused by Cloudflare anti-bot challenge; try again with  --extractor-args "generic:impersonate"'],
+      'blocked',
+    ],
+    ['429 on the page', ['ERROR: [generic] x: Unable to download webpage: HTTP Error 429: Too Many Requests'], 'rate'],
+    [
+      '429 on a fragment still resumes by itself',
+      ['ERROR: ', '[download] Got error: HTTP Error 429: Too Many Requests. Giving up after 10 retries', 'ERROR: fragment 7 not found, unable to continue'],
+      'fragment',
+    ],
+    [
+      'YouTube rate limit',
+      ["ERROR: [youtube] abc: Video unavailable. This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour."],
+      'rate',
+    ],
+    [
+      'certificate, not network',
+      ['ERROR: [generic] x: Unable to download webpage: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed (caused by <urlopen error>)'],
+      'cert',
+    ],
     ['geo', ['ERROR: [site] abc: The uploader has not made this video available in your country.'], 'geo'],
     ['geo restriction', ['ERROR: [site] abc: This video is not available from your location due to geo restriction'], 'geo'],
     ['removed', ['ERROR: [site] abc: Video unavailable. This video has been removed by the uploader'], 'unavailable'],
@@ -71,6 +101,19 @@ describe('humanizeError', () => {
     ],
   ])('%s', (_name, lines, code) => {
     expect(humanizeError(lines, 1).code).toBe(code);
+  });
+
+  it.each([
+    ['ERROR: unable to write data: [Errno 28] No space left on device', '磁盘空间不够'],
+    ["ERROR: Unable to download video: [WinError 32] The process cannot access the file because it is being used by another process: 'a.mp4'", '占用，关掉它'],
+    ["ERROR: unable to open for writing: [Errno 13] Permission denied: 'a.mp4.part'", '写不进文件'],
+    ["ERROR: Unable to create directory: [WinError 5] Access is denied: 'C:\\x'", '没有权限'],
+    ["ERROR: Unable to create directory: [WinError 3] The system cannot find the path specified: 'Q:\\'", '没接上'],
+    ['ERROR: Unable to create directory: [WinError 183] Cannot create a file when that file already exists', '同名文件'],
+  ])('tells disk problems apart: %s', (line, part) => {
+    const e = humanizeError([line], 1);
+    expect(e.code).toBe('disk');
+    expect(e.message).toContain(part);
   });
 
   it('puts the HTTP status into the denied message', () => {

@@ -7,7 +7,9 @@ import {
   type ChannelRun,
   countAgainstArchive,
   type ItemOutcome,
+  freeName,
   parseFlatPlaylist,
+  parsePlaylistInfo,
   reduceChannel,
   shouldClearRedownload,
   syncEnd,
@@ -71,6 +73,25 @@ describe('parseFlatPlaylist', () => {
     expect(parseFlatPlaylist([])).toBeNull();
     expect(parseFlatPlaylist({})).toBeNull();
     expect(parseFlatPlaylist({ title: 'x', entries: [] })?.entries).toEqual([]);
+  });
+});
+
+describe('parsePlaylistInfo', () => {
+  const info = { _type: 'playlist', title: 'Open Movies', playlist_count: 24, webpage_url: 'https://y/playlist?list=PL1' };
+  it('takes the name, the size and the playlist’s own link', () => {
+    expect(parsePlaylistInfo(info)).toEqual({ name: 'Open Movies', count: 24, url: 'https://y/playlist?list=PL1' });
+    expect(parsePlaylistInfo({ ...info, playlist_count: null })?.count).toBeNull();
+  });
+
+  it('is null for a single video or a list without a link', () => {
+    expect(parsePlaylistInfo({ _type: 'video', title: 'V', webpage_url: 'https://y/watch?v=a' })).toBeNull();
+    expect(parsePlaylistInfo({ ...info, webpage_url: undefined })).toBeNull();
+    expect(parsePlaylistInfo(null)).toBeNull();
+  });
+
+  it('freeName numbers a name that is taken', () => {
+    expect(freeName(' 动画 ', ['别的'])).toBe('动画');
+    expect(freeName('动画', ['动画', '动画 2'])).toBe('动画 3');
   });
 });
 

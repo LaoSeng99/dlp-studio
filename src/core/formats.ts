@@ -287,6 +287,15 @@ export function requestedOf(c: FormatChoice, s: StreamSet): RequestedFormat[] {
   ];
 }
 
+/** The built-in preset closest to a pick, for a whole playlist: stream ids differ per video, so the pick itself cannot be used. */
+export function presetForChoice(c: FormatChoice): SceneId {
+  if (c.video === null) return c.audioOut === 'mp3' ? 'music-compat' : 'music-best';
+  return c.container === 'mp4' ? 'video-compat' : 'video-best';
+}
+
+export const sameChoice = (a: FormatChoice, b: FormatChoice): boolean =>
+  a.video === b.video && a.audio === b.audio && a.container === b.container && a.audioOut === b.audioOut;
+
 export const kindOfChoice = (c: FormatChoice): 'video' | 'music' => (c.video === null ? 'music' : 'video');
 
 /** The extension the finished file gets; null when it depends on the site. */

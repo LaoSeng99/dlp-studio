@@ -1,8 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
   choiceToSceneArgs, coerceContainer, comboWarning, containerAllowed, defaultRec, estimateSize, extOfChoice, findAudio, findVideo,
-  type FormatChoice, initialChoice, isPickable, kindOfChoice, recommend, requestedOf, streamsFromFormats,
+  type FormatChoice, initialChoice, isPickable, kindOfChoice, presetForChoice, recommend, requestedOf, sameChoice, streamsFromFormats,
 } from './formats';
+
+const pick = (p: Partial<FormatChoice>): FormatChoice => ({ video: '1', audio: '2', container: 'mkv', audioOut: 'keep', rec: -1, label: '', ...p });
+
+describe('presetForChoice', () => {
+  it.each<[Partial<FormatChoice>, string]>([
+    [{ container: 'mp4' }, 'video-compat'],
+    [{ container: 'mkv' }, 'video-best'],
+    [{ container: 'webm' }, 'video-best'],
+    [{ video: null, audioOut: 'mp3' }, 'music-compat'],
+    [{ video: null, audioOut: 'keep' }, 'music-best'],
+    [{ video: null, audioOut: 'flac' }, 'music-best'],
+  ])('%o', (p, id) => {
+    expect(presetForChoice(pick(p))).toBe(id);
+  });
+
+  it('sameChoice ignores how the pick was made', () => {
+    expect(sameChoice(pick({ rec: 1, label: 'a' }), pick({ rec: -1, label: 'b' }))).toBe(true);
+    expect(sameChoice(pick({}), pick({ container: 'mp4' }))).toBe(false);
+  });
+});
 
 const v = (id: string, w: number, h: number, vcodec: string | null, o: object = {}) =>
   ({ format_id: id, vcodec, acodec: 'none', width: w, height: h, fps: 30, dynamic_range: 'SDR', abr: 0, ...o });
