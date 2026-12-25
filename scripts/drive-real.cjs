@@ -716,6 +716,7 @@ async function sysclose(page) {
     log('1. running, tools:', report.toolsRunning.join(' '));
     const pid = appPid();
     systemClose(pid, 2);
+    await quit(page);
     report.exitMs = await waitExit(pid);
     report.toolsAfterClose = tools();
     report.outAfterClose = listing(outDir);
@@ -820,6 +821,7 @@ async function cc(page) {
     report.toolsBeforeClose = tools();
     const pid = appPid();
     systemClose(pid, 1);
+    await quit(page);
     report.exitMs = await waitExit(pid);
     report.toolsAfterClose = tools();
     log('  closed at', report.pctAtClose, '% in', report.exitMs, 'ms | tools left:', report.toolsAfterClose.join(' ') || '(none)');
@@ -968,6 +970,7 @@ async function format(page) {
       await page.waitForTimeout(600);
       const pid = appPid();
       systemClose(pid, 1);
+      await quit(page);
       report.exitMs = await waitExit(pid);
       log('  closed in', report.exitMs, 'ms');
       page = await relaunch();
@@ -1351,8 +1354,8 @@ async function history(page) {
       report.B = b;
       log('RESULT B', JSON.stringify(b));
     }
-    if (want('C')) {
-      log('C. a manual download cut half way, its card cleared, then retried from history: it goes on from the .part');
+    const cutHalfWay = async () => {
+      down.delete('/slow/big.mp4');
       await st((s, d) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: d, queuePresetId: 'video-best' }); }, outDir);
       await st((s, u) => s.addFromText(u), slow);
       await until(slow, (t) => t.status === 'running');
@@ -1361,6 +1364,22 @@ async function history(page) {
       const cut = await until(slow, ended, 180000);
       await page.waitForTimeout(500);
       await st((s) => s.clearFinished());
+      return cut;
+    };
+    if (want('D')) {
+      log('D. a manual download cut half way, then its failed row deleted: the .part goes too');
+      const cut = await cutHalfWay();
+      const d = { cut: cut.status, before: listing(outDir) };
+      await open();
+      d.toast = await pick(await row('big'), /^删除记录/);
+      for (let i = 0; i < 20 && listing(outDir).length; i++) await page.waitForTimeout(250);
+      d.after = listing(outDir);
+      report.D = d;
+      log('RESULT D', JSON.stringify(d));
+    }
+    if (want('C')) {
+      log('C. a manual download cut half way, its card cleared, then retried from history: it goes on from the .part');
+      const cut = await cutHalfWay();
       const c = { cut: cut.status, error: cut.error?.message, row: await row('big'), left: listing(outDir) };
       down.delete('/slow/big.mp4');
       hits.length = 0;
@@ -1486,7 +1505,179 @@ async function platforms(page) {
   log('RESULT', JSON.stringify({ version: s.version, ms, app: s.names.length, ytdlp: own.length, same: JSON.stringify(s.names) === JSON.stringify(strip), broken: s.broken, brokenOwn: own.length - own.filter((l) => !l.endsWith('(CURRENTLY BROKEN)')).length }));
 }
 
-const COMMANDS = { setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, lists, history, presets, platforms, shot: (page) => shot(page, process.argv[3] || 'shot') };
+/** The window asks before it closes with work unfinished. */
+const quit = (page, name = '退出') => page.getByRole('dialog', { name: /^还有/ }).getByRole('button', { name, exact: true }).click({ timeout: 10000 });
+
+const win32 = (pid, body) => pwsh(`Add-Type -Namespace W -Name V -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+$h = (Get-Process -Id ${pid}).MainWindowHandle
+${body}`).trim();
+
+/** Stage 7: closing with work unfinished. A closes while minimized and stays, B quits while a live stream records. */
+async function exit(page) {
+  const want = (k) => !process.argv[3] || process.argv[3].split(',').includes(k);
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-exit-'));
+  const www = path.join(tmp, 'www');
+  const outDir = path.join(tmp, 'out');
+  const liveDir = path.join(www, 'live');
+  for (const d of [outDir, liveDir]) fs.mkdirSync(d, { recursive: true });
+  makeSplitHls(path.join(www, 'split'), 30);
+  const liveGen = require('child_process').spawn(FFMPEG, ['-v', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-g', '50', '-c:a', 'aac', '-f', 'hls', '-hls_time', '2', '-hls_list_size', '6', '-hls_flags', 'delete_segments',
+    '-hls_segment_filename', path.join(liveDir, 'seg%05d.ts'), path.join(liveDir, 'master.m3u8')], { stdio: 'ignore' });
+  const ours = () => tools().filter((t) => !t.startsWith(`${liveGen.pid}|`));
+  const server = await serveSlowHls(www, { ms: 150 }, []);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const task = (u) => st((s, u) => Object.values(s.tasks).find((t) => t.url === u) ?? null, u);
+  const until = async (u, pred, ms = 120000) => {
+    const end = Date.now() + ms;
+    let t;
+    while (Date.now() < end) {
+      t = await task(u);
+      if (t && pred(t)) return t;
+      await page.waitForTimeout(100);
+    }
+    throw new Error(`timeout on ${u}: ${t?.status}/${t?.stage?.kind ?? '-'}`);
+  };
+  const add = async (u) => {
+    await st((s, u) => s.addFromText(u), u);
+    await page.getByRole('dialog', { name: '给这个文件起个名字' }).getByRole('button', { name: '用默认名', exact: true }).click();
+  };
+  const ask = page.getByRole('dialog', { name: /^还有/ });
+  const original = await st((s) => ({ videoDir: s.settings.videoDir, queuePresetId: s.settings.queuePresetId }));
+  const report = {};
+  try {
+    await st((s, d) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ videoDir: d, queuePresetId: 'video-best' }); }, outDir);
+    if (want('A')) {
+      log('A. close while minimized, twice, then stay');
+      const url = `${base}/split/master.m3u8`;
+      await add(url);
+      const before = await until(url, (t) => t.status === 'running' && t.stage?.kind === 'download');
+      const pid = appPid();
+      win32(pid, '[W.V]::ShowWindow($h, 6) | Out-Null');
+      await page.waitForTimeout(700);
+      const a = { minimized: win32(pid, '[W.V]::IsIconic($h)') };
+      systemClose(pid, 2);
+      await ask.waitFor({ timeout: 10000 });
+      await page.waitForTimeout(700);
+      Object.assign(a, { stillMinimized: win32(pid, '[W.V]::IsIconic($h)'), inFront: win32(pid, '[W.V]::GetForegroundWindow() -eq $h'), dialogs: await ask.count(), text: (await ask.innerText()).replace(/\s+/g, ' ') });
+      await shot(page, 'exit-ask');
+      await ask.getByRole('button', { name: '继续下载' }).click();
+      const done = await until(url, (t) => ['done', 'failed'].includes(t.status));
+      Object.assign(a, { sameTask: done.id === before.id, status: done.status, error: done.error?.message ?? null, alive: alive(pid) });
+      const [row] = await sql(page, 'select', 'SELECT size_bytes FROM history WHERE url = $1', [url]);
+      a.size = { history: row?.size_bytes, disk: fs.statSync(done.files[done.files.length - 1]).size };
+      report.A = a;
+      log('RESULT A', JSON.stringify(a));
+      await st((s) => s.clearFinished());
+    }
+    if (want('B')) {
+      log('B. quit while recording');
+      const url = `${base}/live/master.m3u8`;
+      for (let i = 0; i < 40 && !fs.existsSync(path.join(liveDir, 'master.m3u8')); i++) await page.waitForTimeout(250);
+      await add(url);
+      await until(url, (t) => t.status === 'running' && t.meta.isLive && t.stage?.kind === 'download', 60000);
+      await page.waitForTimeout(8000);
+      const pid = appPid();
+      systemClose(pid, 1);
+      await ask.waitFor({ timeout: 10000 });
+      await page.waitForTimeout(500);
+      const b = { text: (await ask.innerText()).replace(/\s+/g, ' ') };
+      await shot(page, 'exit-live');
+      await quit(page, '保存录像并退出');
+      b.exitMs = await waitExit(pid, 45000);
+      b.tools = ours();
+      b.files = listing(outDir);
+      const file = b.files.find((f) => /live|master/i.test(f) && !f.startsWith('.dlp-studio') && !/split/.test(f));
+      b.probe = file ? probe(path.join(outDir, file.replace(' (hidden)', ''))) : null;
+      page = await relaunch();
+      b.queueAfter = await st((s) => s.order.length);
+      b.rows = await sql(page, 'select', 'SELECT status, title, size_bytes FROM history WHERE url = $1', [url]);
+      report.B = b;
+      log('RESULT B', JSON.stringify(b));
+    }
+  } finally {
+    await st((s, b) => { for (const t of Object.values(s.tasks)) if (t.url.startsWith(b)) s.cancel(t.id); s.clearFinished(); }, base).catch(() => {});
+    await st((s, o) => s.updateSettings(o), original).catch((e) => log('restore failed:', e.message));
+    await sql(page, 'execute', 'DELETE FROM history WHERE url LIKE $1', [`${base}%`]).catch((e) => log('rows not deleted:', e));
+    liveGen.kill();
+    server.close();
+    report.toolsEnd = ours();
+    fs.writeFileSync(path.join(OUT, 'exit-report.json'), JSON.stringify(report, null, 2));
+    log('tools left:', report.toolsEnd.join(' ') || '(none)', '| report in exit-report.json; files left in', tmp);
+  }
+}
+
+/** Stage 7: a real link with `list=` (default: Gregor Strnisa, CC BY 4.0) becomes a list from the picker, and one video of it syncs. */
+async function playlist(page) {
+  const url = process.argv[3] || 'https://www.youtube.com/watch?v=n0ZqSQFZKnE&list=PLsPW4a25SvddUdEi4VGi_o78ZsOCnRG77';
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-playlist-'));
+  const before = { settings: JSON.stringify(await st((s) => s.settings)), n: (await sql(page, 'select', 'SELECT count(*) AS n FROM history'))[0].n };
+  const { queuePresetId, pickFirst } = JSON.parse(before.settings);
+  const report = {};
+  let listId = null;
+  const run = () => st((s, id) => s.runs[s.channelIds[id][0]] ?? { phase: 'idle' }, listId);
+  const settle = async (ok, ms = 180000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const r = await run();
+      if (ok(r)) return r;
+      await page.waitForTimeout(50);
+    }
+    throw new Error(`the list did not settle: ${JSON.stringify(await run())}`);
+  };
+  try {
+    await st((s) => { s.clearFinished(); s.setView('queue'); return s.updateSettings({ queuePresetId: 'music-compat', pickFirst: true }); });
+    const t0 = Date.now();
+    await st((s, u) => s.addFromText(u), url);
+    const picker = page.getByRole('dialog', { name: /^选择规格/ });
+    const card = page.locator('article').first();
+    await card.getByRole('button', { name: '选择规格', exact: true }).click({ timeout: 60000 });
+    const all = picker.getByRole('radio', { name: /^整个播放列表/ });
+    await all.waitFor({ timeout: 60000 });
+    report.row = { ms: Date.now() - t0, all: await all.innerText().catch(() => null), text: (await picker.innerText()).replace(/\s+/g, ' ').slice(0, 200) };
+    await all.click();
+    await page.waitForTimeout(400);
+    await shot(page, 'playlist-picker');
+    await picker.getByRole('button', { name: '新建列表…' }).click();
+    const d = page.getByRole('dialog', { name: '新建列表' });
+    report.draft = { name: await d.getByLabel('名字').inputValue(), preset: await d.getByLabel('预设').inputValue(), dir: await d.getByLabel('保存到').inputValue(), urls: await d.getByLabel('频道', { exact: true }).inputValue() };
+    await shot(page, 'playlist-new-list');
+    await d.getByLabel('名字').fill('dlp 播放列表测试');
+    await d.getByLabel('保存到').fill(path.join(tmp, 'list'));
+    await d.getByRole('button', { name: '创建' }).click();
+    await d.waitFor({ state: 'detached' });
+    listId = await st((s) => Object.values(s.lists).find((l) => l.name === 'dlp 播放列表测试')?.id ?? null);
+    report.after = await st((s) => ({ view: s.view, cards: s.order.length, picking: s.picking ?? null }));
+    const checked = await settle((r) => ['checked', 'error'].includes(r.phase));
+    report.checked = { phase: checked.phase, channel: await st((s, id) => { const c = s.channels[s.channelIds[id][0]]; return { name: c.name, total: c.total, fresh: c.fresh }; }, listId) };
+    log('created:', JSON.stringify(report));
+    await st((s, id) => s.syncChannels(s.channelIds[id]), listId);
+    await settle((r) => r.i >= 2 || ['done', 'error'].includes(r.phase));
+    await page.getByRole('button', { name: '停止' }).click().catch(() => {});
+    await settle((r) => ['idle', 'done', 'error'].includes(r.phase));
+    await page.waitForTimeout(800);
+    await shot(page, 'playlist-synced');
+    report.files = listing(path.join(tmp, 'list'));
+    report.rows = await sql(page, 'select', 'SELECT status, title, size_bytes, file_path FROM history WHERE list_id = $1', [listId]);
+    report.sizes = report.rows.filter((r) => r.file_path).map((r) => [r.size_bytes, fs.statSync(r.file_path).size]);
+    log('RESULT', JSON.stringify(report.rows), '| files:', report.files.join(' | '));
+  } finally {
+    await st((s) => { s.closeNewList(); s.closePicker(); }).catch(() => {});
+    await st((s, u) => { for (const t of Object.values(s.tasks)) if (t.url === u) s.cancel(t.id); s.clearFinished(); }, url).catch(() => {});
+    if (listId) {
+      await st((s, id) => s.deleteList(id), listId).catch((e) => log('list not deleted:', e.message));
+      await sql(page, 'execute', 'DELETE FROM history WHERE list_id = $1', [listId]).catch((e) => log('rows not deleted:', e));
+    }
+    await st((s, o) => s.updateSettings(o), { queuePresetId, pickFirst }).catch((e) => log('restore failed:', e.message));
+    report.left = { rows: (await sql(page, 'select', 'SELECT count(*) AS n FROM history'))[0].n - before.n, lists: await st((s) => Object.keys(s.lists).length), cards: await st((s) => s.order.length), tools: tools(), settingsSame: before.settings === JSON.stringify(await st((s) => s.settings)) };
+    fs.writeFileSync(path.join(OUT, 'playlist-report.json'), JSON.stringify(report, null, 2));
+    log('left behind:', JSON.stringify(report.left), '| report in playlist-report.json; files left in', tmp);
+  }
+}
+
+const COMMANDS = { exit, playlist, setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, lists, history, presets, platforms, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];

@@ -71,9 +71,11 @@ node scripts/drive-real.cjs sysclose    # 下载中发系统关窗（同 Alt+F4�
 node scripts/drive-real.cjs cc [A,B,C] [url]   # 真实平台的 CC 视频：A 合并时取消，B 车机兼容下完，C 最高画质下到 40% 系统关窗再续传。结果写 out/real/cc-report.json。历史里有完成记录会弹「下载过」，脚本选重新下载，这时 C 测不到续传
 node scripts/drive-real.cjs format [A,B,C,D,E]   # 规格选择：A AV1+Opus 装 MKV，B 只要音频，C 改排队中的任务，D 等规格时关掉再重启，E 音乐车机预设出 MP3。结果写 out/real/format-report.json，D 之后 App 留在后台
 node scripts/drive-real.cjs lists [A,B,C,D,E] [url]   # 列表同步：A 同步、404、重新下载，B 缺片段，C 同名视频，D 停止、续传、reload、删除列表，E 真实的 CC 播放列表。只用自己建的列表，跑完删掉。结果写 out/real/lists-report.json
-node scripts/drive-real.cjs history [A,B,C]   # 历史：A 三种删除（真的进回收站，跑完取出）、各自再同步一次，B 列表里缺片段的视频重试，C 手动下载断开后重试续传。只用自己建的数据，跑完删掉。结果写 out/real/history-report.json
+node scripts/drive-real.cjs history [A,B,C,D]   # 历史：A 三种删除（真的进回收站，跑完取出）、各自再同步一次，B 列表里缺片段的视频重试，C 手动下载断开后重试续传，D 断开后删掉失败记录，中间文件也清掉。只用自己建的数据，跑完删掉。结果写 out/real/history-report.json
 node scripts/drive-real.cjs presets [url]     # 在预设页建一个预设，用它下载真实的 CC 视频，再删掉预设。结果写 out/real/presets-report.json
 node scripts/drive-real.cjs platforms         # 平台页的名单和直接跑 --list-extractors 对比
+node scripts/drive-real.cjs exit [A,B]        # 退出确认：A 最小化时关窗，再选继续下载，B 录直播时保存并退出，然后自己重启 tauri dev。结果写 out/real/exit-report.json，B 之后 App 留在后台
+node scripts/drive-real.cjs playlist [url]    # 带 list= 的真实链接，从规格弹层建列表，同步一两个视频后停下，再删掉。结果写 out/real/playlist-report.json
 node scripts/drive-real.cjs shot <名字>  # 截一张图
 ```
 

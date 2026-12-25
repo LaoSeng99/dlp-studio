@@ -185,6 +185,7 @@ CommandPreview 上色：`iso` 虚线框，`scene` 和 `opts` 强调色，列表�
 interface AppSlice { boot: 'booting'|'ready'|'error'; bootError: string|null; view: View; paths: AppPaths|null;
   systemTheme: 'light'|'dark';
   bootstrap(): Promise<void>; setView(v: View): void; minimize(): void; toggleMaximize(): void; requestClose(): Promise<void>;
+  exiting: 'ask'|'saving'|null; confirmExit(): Promise<void>; cancelExit(): void;   // 有没完成的就先问；saving 是在等直播存成文件
   reveal(): void }   // 窗口启动时隐藏，boot 结束（含失败）后 UI 调 reveal 显示；Rust 5s 后兜底 show
 
 interface Settings { downloadLimit: number; prefetchLimit: number; videoDir: string; musicDir: string;
@@ -308,9 +309,9 @@ export interface HistoryRepo {                 // 完整签名见 src/platform/s
 export interface ArchiveApi { read(listId: string): Promise<string[]>; add(listId: string, lines: string[]): Promise<void>; removeLines(listId: string, lines: string[]): Promise<void>; remove(listId: string): Promise<void> }
 export interface ShellApi { openPath(p: string): Promise<void>; revealInFolder(p: string): Promise<void>; trash(path: string): Promise<boolean> }  // false：文件早就不在了
 export interface WindowApi {
-  minimize(): Promise<void>; toggleMaximize(): Promise<void>; show(): Promise<void>; destroy(): Promise<void>;
+  minimize(): Promise<void>; toggleMaximize(): Promise<void>; show(): Promise<void>; focus(): Promise<void>; destroy(): Promise<void>;   // focus：还原最小化并放到最前
   theme(): Promise<'light'|'dark'>; onThemeChange(h: (t: 'light'|'dark') => void): () => void;
-  onCloseRequested(h: () => void): () => void;   // 窗口一律不关，由 h 决定是否走 requestClose → destroy。退出确认（阶段 7）放在 h 里
+  onCloseRequested(h: () => void): () => void;   // 窗口一律不关，由 h 走 requestClose：没有没完成的任务才直接 destroy，否则出退出确认
 }
 export interface NotifyApi { notify(title: string, body: string): Promise<void> }
 export interface DialogApi { pickFolder(initial?: string): Promise<string | null> }
@@ -354,6 +355,7 @@ export interface DialogApi { pickFolder(initial?: string): Promise<string | null
 | `archive_remove(list_id, lines)` | 删掉完全相同的行，写临时文件再改名替换 |
 | `replace_file(tmp, target)` | 重新封装后用 `<target>.dlp-repair.tmp` 覆盖原文件，别的文件对一律拒绝 |
 | `discard_gap_output(file, temp)` | 删掉带缺口的成品，让同参数重跑时只补缺的片段。temp 目录里（和成品相同的子文件夹下）没有它的 `.part-FragN` 就拒绝（`docs/spikes/archive-and-gaps.md`、`stage3-io.md` 的「-P temp」） |
+| `file_size(path)` | 成品的字节数，不是文件就返回 null |
 | `prepare_temp(dir)` / `remove_temp(dir)` | 建任务的 temp 目录并给 `.dlp-studio` 设隐藏属性 / 删掉 temp 目录，`.dlp-studio` 空了也删。只收 `<目录>\.dlp-studio\<8 位 hex>` |
 | 迁移注册 | `include_str!` 注册 `migrations/*.sql`，用 `app_paths` 的同一个 `dbUrl`。`002_history_url_key.sql` 给 history 加 `url_key` 和两个索引，`003_queue.sql` 建 `queue_tasks`，`004_list_items_banner.sql` 给 `list_items` 加 `banner` 和 `fresh`，`005_history_job.sql` 给 history 加 `job_json` |
 | 插件 | `tauri-plugin-sql`（sqlite）、`tauri-plugin-notification`、`tauri-plugin-dialog` |
@@ -551,14 +553,15 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 7. 平台页：`--list-extractors` 不进池，按 yt-dlp 版本缓存在内存里。
 8. 真实端到端用 `node scripts/drive-real.cjs` 的 `history`、`presets`、`platforms`，结果在 `docs/spikes/stage6-presets.md` 末尾。
 
-### 阶段 7：打磨
+### 阶段 7：打磨（已完成）
 
-1. 错误文案和离线状态。V、F。
-2. 空状态。队列页的空状态要先补 mock。
-3. 减少动画的全面检查。
-4. 退出确认框（复用 Modal，要先补 mock 和文案）。T。
-5. F2 遇到带 `list=` 的链接时问「单个还是整个列表」（design §7，要先补 mock）。
-6. 历史超过约 2000 条时，评估要不要上虚拟列表。
+0. spike：报错原文和播放列表查询，见 `docs/spikes/stage7-errors.md`。
+1. core：错误规则、`depProblem`（组件下载的英文报错）、`exit.ts`（哪些算没完成）、`playlistIdOf`、`presetForChoice`、任务种类 `playlist-info`。
+2. 退出确认：`ExitModal` 挂在 `AppShell`，用 `Modal` 的 `level={2}`，盖在所有弹层上面，只有最上面的窗口收 Esc。
+3. `list=` 的询问：`picker.playlists` 用预取池查，`newList` 可以带初始内容和要撤掉的任务。
+4. 重试失败的、历史的真实大小、删失败记录时清中间文件。
+5. 减少动画：`e2e/visual/reduced.spec.ts` 走遍每一页和弹层，不允许有位移和缩放。历史 5000 条见 architecture §7。
+6. 真实端到端：`drive-real.cjs` 的 `exit`、`playlist`。
 
 ### 阶段 8：发布
 
@@ -592,7 +595,7 @@ mock 里有随机数，做不到逐像素一致。F 的产出是并排图给人�
 | 命令预览里路径太长 | 只在显示时缩写，悬停看全文，复制时复制全文。参数数组本身不变，所以不违反硬规则 1 |
 | 字幕语言的默认值 | `zh-Hans,zh-CN,zh,en`（用户 2026-12-25 定） |
 | 列表重命名、删除、移除频道没有 mock | 菜单是 round3 B1，改名、改预设和空列表是 round8 的 R1、P1、L1 |
-| 退出确认、队列空状态、F2 的列表询问没有 mock | 阶段 7 先补 mock |
+| 退出确认、队列空状态、F2 的列表询问没有 mock | round3 的 D1、E1、F2 |
 
 ### 7.3 用户的决定（2026-12-12）
 
