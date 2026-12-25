@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryItem } from '../shared/history';
-import { dayOf, groupByDay, historyActions, timeLabel } from './history';
+import { defaultOptions } from './args/presets';
+import { dayOf, groupByDay, historyActions, onlyChannelLink, presetLabel, timeLabel } from './history';
 
 const at = (d: number, h: number, m = 0, mo = 12, y = 2026) => new Date(y, mo - 1, d, h, m).getTime();
 const NOW = at(25, 14, 30);
@@ -45,4 +46,21 @@ describe('historyActions', () => {
   it.each(['failed', 'interrupted'] as const)('%s has no file to open or delete', (status) => {
     expect(of({ status, listId: 'l' }, true)).toEqual(['copy', 'remove', 'retry']);
   });
+});
+it('names the preset: built-in, custom, or the kind once it is deleted', () => {
+  const mine = [{ id: 'p-1', name: '通勤', builtin: false, base: 'video-best' as const, opts: defaultOptions() }];
+  expect(presetLabel({ presetId: 'video-best', kind: 'video' }, mine)).toBe('视频·最高');
+  expect(presetLabel({ presetId: 'p-1', kind: 'video' }, mine)).toBe('通勤');
+  expect(presetLabel({ presetId: 'p-gone', kind: 'music' }, mine)).toBe('音乐');
+});
+
+it('knows a row that only has its channel link', () => {
+  const h = { url: 'https://example.com/v/a', title: null, videoId: 'a', listId: 'l' };
+  const channels = ['https://example.com/@cc'];
+  expect(onlyChannelLink(h, channels)).toBe(false);
+  expect(onlyChannelLink({ ...h, videoId: null }, channels)).toBe(true);
+  expect(onlyChannelLink({ ...h, url: 'https://EXAMPLE.com/@cc' }, channels)).toBe(true);
+  expect(onlyChannelLink(h, null)).toBe(true);
+  expect(onlyChannelLink({ ...h, title: 'A' }, null)).toBe(false);
+  expect(onlyChannelLink({ ...h, videoId: null, listId: null }, null)).toBe(false);
 });

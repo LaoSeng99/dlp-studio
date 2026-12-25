@@ -387,6 +387,7 @@ describe('queue slice', () => {
       expect(runs).toHaveLength(5);
       expect(runs.slice(0, 4).every((a) => a.includes('--abort-on-unavailable-fragments'))).toBe(true);
       expect(runs[4]).not.toContain('--abort-on-unavailable-fragments');
+      await settle();
       expect(insert).toHaveBeenCalledTimes(1);
       expect(insert.mock.calls[0][0]).toMatchObject({ status: 'done' });
     });

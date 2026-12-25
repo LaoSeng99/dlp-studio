@@ -269,7 +269,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
       const vid = o.meta?.id ?? (o.kind === 'failed' ? o.errorId : null);
       const entry = vid === null ? undefined : entries.find((e) => e.key?.endsWith(` ${vid}`));
       const row = listHistoryRow(o, { listId: l.id, presetId: l.presetId, kind, channelUrl: c.url, entry, argsJson: JSON.stringify(segments) });
-      history.insertFromList(row).catch((e) => toast(`历史没能保存：${errText(e)}`));
+      history.insertFromList(row).then(get().historyChanged).catch((e) => toast(`历史没能保存：${errText(e)}`));
     };
 
     s.inPool = syncId(id);

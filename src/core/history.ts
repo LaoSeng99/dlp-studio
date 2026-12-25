@@ -1,4 +1,7 @@
 import type { HistoryItem } from '../shared/history';
+import { SCENES } from './args/presets';
+import type { Preset, SceneId } from './args/types';
+import { normalizeUrl } from './urls';
 
 export type Day = '今天' | '昨天' | '更早';
 
@@ -30,6 +33,20 @@ export function timeLabel(at: number, now: number): string {
   if (dayOf(at, now) !== '更早') return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const md = `${d.getMonth() + 1}月${d.getDate()}日`;
   return d.getFullYear() === new Date(now).getFullYear() ? md : `${d.getFullYear()}年${md}`;
+}
+
+/** A custom preset goes by its name; one since deleted by its kind. */
+export function presetLabel(h: Pick<HistoryItem, 'presetId' | 'kind'>, mine: Preset[]): string {
+  if (Object.keys(SCENES).includes(h.presetId)) return SCENES[h.presetId as SceneId].short;
+  return mine.find((p) => p.id === h.presetId)?.name ?? (h.kind === 'music' ? '音乐' : '视频');
+}
+
+/** A list's video that failed before yt-dlp named it may only have its channel's link, which would download the whole channel. */
+export function onlyChannelLink(h: Pick<HistoryItem, 'url' | 'title' | 'videoId' | 'listId'>, channelUrls: string[] | null): boolean {
+  if (h.listId === null) return false;
+  if (h.videoId === null) return true;
+  const key = normalizeUrl(h.url);
+  return channelUrls ? channelUrls.some((u) => normalizeUrl(u) === key) : h.title === null;
 }
 
 export type HistoryAction = 'open' | 'reveal' | 'copy' | 'retry' | 'remove' | 'remove-file' | 'remove-resync';

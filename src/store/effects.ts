@@ -3,7 +3,6 @@ import type { Task } from '../core/task';
 import { hostOf, urlKey } from '../core/urls';
 import type { NewHistoryRow } from '../platform/sql/repos';
 import type { Platform } from '../platform/types';
-import { errText } from './types';
 
 export function historyRow(t: Task, status: 'done' | 'failed' | 'interrupted', at: number): NewHistoryRow {
   const m = t.meta;
@@ -67,13 +66,11 @@ const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf('\\'), p.lastInde
 export function runEffects(
   prev: Task,
   next: Task,
-  deps: { platform: Platform; toast(text: string): void; notifyOnDone(): boolean },
+  deps: { platform: Platform; record(row: NewHistoryRow): void; notifyOnDone(): boolean },
 ): void {
   if (prev.status === next.status) return;
   if (next.status === 'done' || next.status === 'failed') {
-    deps.platform.db.history
-      .insert(historyRow(next, next.status, Date.now()))
-      .catch((e) => deps.toast(`历史没能保存：${errText(e)}`));
+    deps.record(historyRow(next, next.status, Date.now()));
   }
   if (next.status === 'done' && deps.notifyOnDone()) {
     const file = next.files[next.files.length - 1];

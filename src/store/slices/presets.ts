@@ -1,6 +1,8 @@
 import { BUILTIN_PRESETS, DEFAULT_PRESET_ID } from '../../core/args/presets';
 import type { Preset, PresetOptions, SceneId } from '../../core/args/types';
-import { copyName, presetNameProblem, presetOfRow } from '../../core/presetOptions';
+import { copyName, presetNameProblem, presetOfRow as fromRow } from '../../core/presetOptions';
+import { kindOfPreset } from '../../core/queue';
+import type { HistoryItem } from '../../shared/history';
 import { type AppState, errText, type Slice } from '../types';
 
 export const PRESET_COPIED_TOAST = '已复制，现在可以改了';
@@ -26,6 +28,12 @@ export interface PresetsSlice {
 /** An id that is gone falls back to the default. */
 export const presetFor = (a: Pick<AppState, 'myPresets'>, id: string): Preset =>
   BUILTIN_PRESETS.find((p) => p.id === id) ?? a.myPresets.find((p) => p.id === id) ?? BUILTIN_PRESETS.find((p) => p.id === DEFAULT_PRESET_ID)!;
+
+/** The preset a history row used. Once that is deleted, a song must not come back as a video. */
+export function presetOfRow(a: Pick<AppState, 'myPresets'>, h: Pick<HistoryItem, 'presetId' | 'kind'>): Preset {
+  const p = presetFor(a, h.presetId);
+  return p.id === h.presetId || kindOfPreset(p.base) === h.kind ? p : presetFor(a, `${h.kind}-compat` satisfies SceneId);
+}
 
 const SAVE_DELAY_MS = 300;
 
@@ -75,7 +83,7 @@ export const createPresetsSlice: Slice<PresetsSlice> = (set, get, { platform }) 
       try {
         const rows = await db.list();
         for (const r of rows) createdAt.set(r.id, r.createdAt);
-        set({ myPresets: rows.map(presetOfRow) });
+        set({ myPresets: rows.map(fromRow) });
       } catch (e) {
         get().showToast(`没能读取预设：${errText(e)}`);
       }

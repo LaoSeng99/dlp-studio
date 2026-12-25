@@ -1,0 +1,281 @@
+import initSqlJs from 'sql.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flatten } from '../core/args/build';
+import { createFakePlatform, type FakePlatform } from '../platform/fake';
+import type { NewHistoryRow } from '../platform/sql/repos';
+import { createAppStore } from '.';
+import { CHANNEL_ONLY_TOAST, HISTORY_PAGE, RETRIED_TOAST } from './slices/history';
+import { DUPLICATE_TOAST } from './slices/queue';
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+afterEach(() => vi.useRealTimers());
+const settle = () => vi.advanceTimersByTimeAsync(0);
+const all = () => vi.runAllTimersAsync();
+
+async function setup(platform: FakePlatform = createFakePlatform({ sqlJs: () => initSqlJs(), theme: 'light' })) {
+  const run = vi.spyOn(platform.runner, 'run');
+  const store = createAppStore(platform);
+  await store.app.getState().bootstrap();
+  await settle();
+  const toasts: string[] = [];
+  store.app.subscribe((s, p) => {
+    if (s.toast && s.toast !== p.toast) toasts.push(s.toast.text);
+  });
+  const s = () => store.app.getState();
+  const tasks = () => s().order.map((id) => s().tasks[id]);
+  const open = async () => {
+    s().setView('history');
+    await s().openHistory();
+    return s().history!;
+  };
+  const makeList = async (urls: string[]) => {
+    await s().createList({ name: 'CC', presetId: 'video-best', dir: '', dirTouched: false, urls: urls.join('\n') });
+    await all();
+    const id = s().currentListId!;
+    return { id, ch: s().channelIds[id] };
+  };
+  /** The args of the last download started for a task on the queue page. */
+  const lastArgs = () => run.mock.calls.filter(([id]) => /^t\d+$/.test(id)).pop()![1];
+  return { platform, s, run, toasts, tasks, open, makeList, lastArgs };
+}
+
+const row = (o: Partial<NewHistoryRow>): NewHistoryRow => ({
+  kind: 'video', status: 'done', url: 'https://example.com/v/ok', urlKey: null, host: null, title: 'T', uploader: null, thumbnail: null, extractor: null,
+  videoId: null, filePath: null, sizeBytes: null, presetId: 'video-best', listId: null, argsJson: '[]', jobJson: null, error: null, startedAt: null, finishedAt: 1, ...o,
+});
+
+describe('reading', () => {
+  it('pages, filters, and follows new rows while open', async () => {
+    const { s, open, platform } = await setup();
+    for (let i = 1; i <= HISTORY_PAGE + 5; i++) await platform.db.history.insert(row({ title: `v${i}`, finishedAt: i, status: i % 2 ? 'done' : 'failed' }));
+    expect(await open()).toHaveLength(HISTORY_PAGE);
+    expect(s().historyCounts).toEqual({ all: 105, matched: 105 });
+    expect(s().historyMore).toBe(true);
+    await Promise.all([s().loadMoreHistory(), s().loadMoreHistory()]);
+    expect(s().history).toHaveLength(105);
+    expect(s().historyMore).toBe(false);
+    await s().setHistoryFilter({ status: 'err' });
+    expect(s().historyCounts).toEqual({ all: 105, matched: 52 });
+
+    await s().setHistoryFilter({ status: 'all' });
+    s().addFromText('https://example.com/v/ok');
+    await all();
+    expect(s().history![0]).toMatchObject({ title: 'Sample Clip', status: 'done' });
+  });
+
+  it('typing fast shows the last search, whichever read answers first', async () => {
+    const { s, open, platform } = await setup();
+    await platform.db.history.insert(row({ title: 'alpha' }));
+    await platform.db.history.insert(row({ title: 'beta' }));
+    await open();
+    const page = platform.db.history.page;
+    let release = () => {};
+    vi.spyOn(platform.db.history, 'page').mockImplementationOnce(async (...a) => {
+      await new Promise<void>((r) => (release = r));
+      return page(...a);
+    });
+    const slow = s().setHistoryFilter({ q: 'al' });
+    await s().setHistoryFilter({ q: 'beta' });
+    release();
+    await slow;
+    expect(s().history!.map((h) => h.title)).toEqual(['beta']);
+  });
+});
+
+describe('retrying a pasted link', () => {
+  it('brings back the pick and the args; success takes the place of the failure', async () => {
+    const { s, open, tasks, toasts, lastArgs, platform } = await setup();
+    s().addFromText('https://example.com/v/removed');
+    await all();
+    const before = lastArgs();
+    const [failed] = await open();
+    expect(failed).toMatchObject({ status: 'failed' });
+    s().clearFinished();
+    // The same source works the second time.
+    const real = platform.runner.run;
+    platform.runner.run = (id, args, on, tool) => real(id, args.map((a) => a.replace('/removed', '/ok')), on, tool);
+    await s().updateSettings({ queuePresetId: 'music-best', videoDir: 'E:\\new' });
+    await s().retryHistory(failed.id);
+    expect(toasts).toContain(RETRIED_TOAST);
+    await settle();
+    expect(tasks()).toHaveLength(1);
+    expect(flatten(tasks()[0].segments!)).toEqual(before);
+    await all();
+    expect(tasks()[0].status).toBe('done');
+    expect(s().history).toHaveLength(1);
+    expect(s().history![0]).toMatchObject({ status: 'done', kind: 'video' });
+    expect(await platform.db.history.jobOf(s().history![0].id)).toBeNull();
+  });
+
+  it('failing again leaves one row; so does the retry button on the card', async () => {
+    const { s, open, tasks } = await setup();
+    s().addFromText('https://example.com/v/removed');
+    await all();
+    const [first] = await open();
+    s().retryTask(tasks()[0].id);
+    await all();
+    expect(s().history).toHaveLength(1);
+    expect(s().history![0].id).not.toBe(first.id);
+    // The failed card is still there, so history runs that one again.
+    await s().retryHistory(s().history![0].id);
+    expect(tasks()).toHaveLength(1);
+    expect(tasks()[0].status).not.toBe('failed');
+    await all();
+    expect(s().history).toHaveLength(1);
+  });
+
+  it('a cancelled retry keeps the old row; one already in the queue is refused', async () => {
+    const { s, open, tasks, toasts, platform } = await setup();
+    await platform.db.history.insert(row({ status: 'failed', url: 'https://example.com/v/slow', presetId: 'gone', kind: 'music', title: 'Song' }));
+    const [h] = await open();
+    await s().retryHistory(h.id);
+    await settle();
+    expect(tasks()[0]).toMatchObject({ kind: 'music', presetId: 'music-compat', meta: { title: 'Song' } });
+    await s().retryHistory(h.id);
+    expect(toasts).toContain(DUPLICATE_TOAST);
+    s().cancel(tasks()[0].id);
+    await all();
+    await s().openHistory();
+    expect(s().history!.map((x) => x.id)).toEqual([h.id]);
+  });
+
+  it('a retry picked up after a restart still replaces the row', async () => {
+    const a = await setup();
+    await a.platform.db.history.insert(row({ status: 'failed', url: 'https://example.com/v/slow' }));
+    const [h] = await a.open();
+    await a.s().retryHistory(h.id);
+    await vi.advanceTimersByTimeAsync(2000);
+    await a.s().requestClose();
+    const b = await setup(a.platform);
+    await all();
+    expect(b.tasks()[0].status).toBe('done');
+    expect((await b.open()).map((x) => x.status)).toEqual(['done']);
+  });
+});
+
+describe('retrying a video of a list', () => {
+  it('downloads that one into the list folder, then records it, so the next sync skips it', async () => {
+    const { s, open, makeList, tasks, lastArgs, platform, toasts } = await setup();
+    const { id, ch } = await makeList(['https://example.com/@one-fails']);
+    s().syncChannels(ch);
+    await all();
+    const failed = (await open()).find((h) => h.status === 'failed')!;
+    expect(failed.listId).toBe(id);
+    const before = platform.archive.lines.get(id)!.length;
+    const real = platform.runner.run;
+    platform.runner.run = (pid, args, on, tool) => real(pid, args.map((a) => (a === failed.url ? 'https://fakesite.example/v/ok' : a)), on, tool);
+    await s().retryHistory(failed.id);
+    await settle();
+    const args = lastArgs();
+    expect(args).toContain('%(uploader)s/%(title)s [%(id)s].%(ext)s');
+    expect(args).toContain('C:\\Users\\fake\\Videos\\CC');
+    expect(args).not.toContain('--download-archive');
+    await all();
+    expect(tasks()[0].status).toBe('done');
+    expect(platform.archive.lines.get(id)).toHaveLength(before + 1);
+    expect(s().history!.filter((h) => h.status === 'failed')).toEqual([]);
+    expect(s().history![0]).toMatchObject({ listId: id, status: 'done' });
+    expect(toasts).toContain(RETRIED_TOAST);
+  });
+
+  it('is refused while the list syncs, and when the row only has the channel link', async () => {
+    const { s, open, makeList, toasts, platform } = await setup();
+    const { id, ch } = await makeList(['https://example.com/@slow']);
+    await platform.db.history.insert(row({ status: 'failed', listId: id, url: 'https://example.com/@slow', videoId: null, title: null, finishedAt: 1 }));
+    await platform.db.history.insert(row({ status: 'failed', listId: id, url: 'https://example.com/v/a', videoId: 'a', finishedAt: 2 }));
+    const [video, channel] = await open();
+    await s().retryHistory(channel.id);
+    expect(toasts.pop()).toBe(CHANNEL_ONLY_TOAST);
+    s().syncChannels(ch);
+    await settle();
+    await s().retryHistory(video.id);
+    expect(toasts.pop()).toContain('正在同步');
+    expect(s().order).toEqual([]);
+  });
+
+  it('a deleted list leaves a plain download', async () => {
+    const { s, open, tasks, lastArgs, platform } = await setup();
+    await platform.db.history.insert(row({ status: 'failed', listId: 'l-gone', videoId: 'a' }));
+    const [h] = await open();
+    await s().retryHistory(h.id);
+    await settle();
+    expect(lastArgs()).toContain('C:\\Users\\fake\\Videos');
+    await all();
+    expect(tasks()[0].status).toBe('done');
+    expect(platform.archive.lines.has('l-gone')).toBe(false);
+    expect(s().history![0].listId).toBeNull();
+  });
+});
+
+describe('deleting', () => {
+  const FILE = 'C:\\v\\a.mp4';
+  async function withListVideo() {
+    const x = await setup();
+    const { id, ch } = await x.makeList(['https://example.com/@slow']);
+    x.platform.archive.lines.set(id, ['fakesite a', 'fakesite b']);
+    x.platform.files.facts.set(FILE, { formatName: 'mov,mp4', durationSec: 1 });
+    await x.platform.db.history.insert(row({ listId: id, extractor: 'FakeSite', videoId: 'a', filePath: FILE }));
+    const [h] = await x.open();
+    return { ...x, id, ch, h };
+  }
+
+  it('the record alone leaves the file and the archive', async () => {
+    const { s, h, id, platform, toasts } = await withListVideo();
+    await s().removeHistory(h.id, 'record');
+    expect(s().history).toEqual([]);
+    expect(s().historyCounts).toEqual({ all: 0, matched: 0 });
+    expect(platform.shell.calls).toEqual([]);
+    expect(platform.archive.lines.get(id)).toHaveLength(2);
+    expect(toasts.pop()).toBe('已删除记录，文件和 archive 都没动');
+  });
+
+  it('record and file; a file already gone does not stop it', async () => {
+    const { s, h, id, platform, toasts, open } = await withListVideo();
+    await s().removeHistory(h.id, 'file');
+    expect(platform.files.facts.has(FILE)).toBe(false);
+    expect(platform.archive.lines.get(id)).toHaveLength(2);
+    expect(toasts.pop()).toBe('已删除记录，文件已移到回收站');
+    await platform.db.history.insert(row({ filePath: FILE }));
+    await s().removeHistory((await open())[0].id, 'file');
+    expect(s().history).toEqual([]);
+    expect(toasts.pop()).toBe('已删除记录，文件之前就不在了');
+  });
+
+  it('a file in use keeps the row and the archive', async () => {
+    const { s, h, id, platform, toasts, open } = await withListVideo();
+    platform.shell.inUse.add(FILE);
+    await s().removeHistory(h.id, 'resync');
+    expect(toasts.pop()).toContain('可能正被别的程序使用');
+    expect(platform.archive.lines.get(id)).toHaveLength(2);
+    expect(await open()).toHaveLength(1);
+  });
+
+  it('to download again: file, archive line and row all go; refused while the list syncs', async () => {
+    const { s, h, id, ch, platform, toasts } = await withListVideo();
+    s().syncChannels(ch);
+    await settle();
+    await s().removeHistory(h.id, 'resync');
+    expect(toasts.pop()).toContain('正在同步');
+    expect(platform.files.facts.has(FILE)).toBe(true);
+    s().stopChannel(ch[0]);
+    await settle();
+    await s().removeHistory(h.id, 'resync');
+    expect(platform.archive.lines.get(id)).toEqual(['fakesite b']);
+    expect(platform.files.facts.has(FILE)).toBe(false);
+    expect(s().history).toEqual([]);
+    expect(toasts.pop()).toBe('已删除，下次同步「CC」会重新下载它');
+  });
+
+  it('a sync that starts while Windows asks about the file keeps the row', async () => {
+    const { s, h, id, ch, platform, toasts, open } = await withListVideo();
+    const trash = platform.shell.trash;
+    platform.shell.trash = async (p) => {
+      s().syncChannels(ch);
+      return trash(p);
+    };
+    await s().removeHistory(h.id, 'resync');
+    expect(toasts.pop()).toContain('开始同步了');
+    expect(platform.archive.lines.get(id)).toContain('fakesite a');
+    expect(await open()).toHaveLength(1);
+  });
+});

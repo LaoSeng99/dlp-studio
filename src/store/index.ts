@@ -6,6 +6,7 @@ import type { Platform } from '../platform/types';
 import { type ProgressSink, type ProgressState, createProgress } from './progress';
 import { createAppSlice } from './slices/app';
 import { createDepsSlice } from './slices/deps';
+import { createHistorySlice } from './slices/history';
 import { createListsSlice } from './slices/lists';
 import { createPickerSlice } from './slices/picker';
 import { createPresetsSlice } from './slices/presets';
@@ -62,6 +63,7 @@ export function createAppStore(platform: Platform): AppStore {
     ...createPickerSlice(set, get, ctx),
     ...createListsSlice(set, get, ctx),
     ...createPresetsSlice(set, get, ctx),
+    ...createHistorySlice(set, get, ctx),
   }));
   platform.win.onThemeChange((t) => app.setState((s) => ({ systemTheme: t, resolvedSkin: resolveSkin(s.settings.skin, t) })));
   platform.win.onCloseRequested(() => void app.getState().requestClose());

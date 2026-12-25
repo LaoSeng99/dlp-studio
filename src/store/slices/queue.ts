@@ -1,7 +1,9 @@
 import { buildArgs, tempDirOf } from '../../core/args/build';
 import { URL_PLACEHOLDER } from '../../core/args/display';
+import { LIST_TEMPLATE } from '../../core/args/presets';
 import type { Job, Paths, Preset, Segment } from '../../core/args/types';
 import { estimateSize, findAudio, findVideo, type FormatChoice, isPickable, kindOfChoice, requestedOf } from '../../core/formats';
+import { archiveKey } from '../../core/listSync';
 import { fromJson } from '../../core/meta';
 import { type Kind, kindOfPreset } from '../../core/queue';
 import type { Settled } from '../../core/runner/pool';
@@ -10,14 +12,15 @@ import { createTask, isRestorable, reduceTask, type RetryPlan, retryPlan, type T
 import { judge, needsVerify, parseProbe, probeArgs, repairArgs, repairTmp } from '../../core/verify';
 import { eventsOfLine, planArgsOf } from '../../core/taskEvents';
 import { extractUrls, findDuplicate, isDirectUrl, normalizeUrl, sanitizeName, tempKey, urlHash8, urlKey } from '../../core/urls';
-import type { QueueRow, SourceQuery } from '../../platform/sql/repos';
+import type { NewHistoryRow, QueueRow, SourceQuery } from '../../platform/sql/repos';
+import type { ListRow } from '../../platform/types';
 import type { Settings } from '../../core/settings';
-import type { PastDownload } from '../../shared/history';
+import type { HistoryItem, PastDownload } from '../../shared/history';
 import type { AppPaths } from '../../shared/paths';
 import { runEffects } from '../effects';
 import { createQueuePersist } from '../persist';
 import { type AppState, errText, type Slice } from '../types';
-import { presetFor } from './presets';
+import { presetFor, presetOfRow } from './presets';
 
 export const DUPLICATE_TOAST = '这个链接已经在队列里了';
 export const CANCELLED_TOAST = '已取消，相关进程已全部结束';
@@ -47,6 +50,8 @@ export interface QueueSlice {
   /** Runs a failed task again with the same args, so yt-dlp resumes its .part file. */
   retryTask(id: string): void;
   clearFinished(): void;
+  /** Downloads a failed history row again, as a card. `job` is what the row kept; `list` is its list, if that still exists. */
+  retryFromHistory(h: HistoryItem, job: string | null, list: ListRow | null): boolean;
   /** On a done task: open its file with the default app, or show it in Explorer. */
   openFile(id: string): void;
   revealFile(id: string): void;
@@ -100,6 +105,10 @@ interface JobCtx {
   pickFirst: boolean;
   /** settings.autoSkipFragments when pasted; a fresh re-download starts in this mode again. */
   autoSkip: boolean;
+  /** One video of this list, retried on its own. The app adds it to the list's archive; yt-dlp would add a file with gaps too. */
+  listId?: string;
+  /** The failed history row this run's result takes the place of. */
+  replaces?: number;
 }
 
 const dirFor = (kind: Kind, s: Settings) => (kind === 'music' ? s.musicDir : s.videoDir);
@@ -121,6 +130,19 @@ function jobCtxFor(url: string, preset: Preset, settings: Settings, paths: AppPa
 }
 
 const segmentsOf = (c: JobCtx) => buildArgs(c.job, c.preset, c.paths);
+
+const customOf = (p: Preset): Task['custom'] => (p.builtin ? null : { name: p.name, base: p.base });
+
+/** Null when a history row has no job, or one this version cannot build args from. */
+function readJob(json: string | null): JobCtx | null {
+  try {
+    const c: JobCtx | null = json === null ? null : JSON.parse(json);
+    if (c) segmentsOf(c);
+    return c;
+  } catch {
+    return null;
+  }
+}
 
 const PLACEHOLDER_URL = 'https://example.invalid/';
 export const TEMP_KEY_PLACEHOLDER = '<链接的 hash>';
@@ -195,9 +217,37 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     // A failure with a recovery plan is not final, so it skips history (components.md §5.1).
     const plan = next.status === 'failed' && t.status !== 'failed' ? retryPlan(next) : null;
     if (plan) applyPlan(id, plan);
-    else runEffects(t, next, { platform, toast: (s) => get().showToast(s), notifyOnDone: () => get().settings.notifyOnDone });
+    else runEffects(t, next, { platform, record: (row) => record(id, row), notifyOnDone: () => get().settings.notifyOnDone });
+    if (next.status === 'done' && t.status !== 'done') void archiveRetried(id, next);
     if (next.status === 'cancelled' && t.status !== 'cancelled') finishCancel(id);
     if (leavesForGood(t, next)) dropTemp(id);
+  };
+
+  let recording: Promise<unknown> = Promise.resolve();
+  /** One at a time, so a second failure knows the row the first one left. */
+  const record = (id: string, row: NewHistoryRow) => {
+    const c = jobs.get(id);
+    const { replaces: _r, ...job } = c ?? {};
+    // Only a failure is retried from its row.
+    const jobJson = c && row.status !== 'done' ? JSON.stringify(job) : null;
+    recording = recording
+      .then(() => platform.db.history.insert({ ...row, listId: c?.listId ?? null, jobJson }, c?.replaces))
+      .then((rowId) => {
+        if (c) c.replaces = row.status === 'done' ? undefined : rowId;
+        get().historyChanged();
+        persist.schedule();
+      })
+      .catch((e) => get().showToast(`历史没能保存：${errText(e)}`));
+  };
+
+  const archiveRetried = async (id: string, { meta: m }: Task) => {
+    const listId = jobs.get(id)?.listId;
+    if (!listId || !get().lists[listId] || !m.extractor || !m.videoId) return;
+    try {
+      await platform.archive.add(listId, [archiveKey(m.extractor, m.videoId)]);
+    } catch (e) {
+      get().showToast(`没能记进列表的 archive，下次同步会再检查它：${errText(e)}`);
+    }
   };
 
   /** A failed task keeps its temp folder, so 重试 resumes the .part; one past refilling has nothing left to resume. */
@@ -359,7 +409,8 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
   /** The prefetch knows the extractor and id, which catch another link to the same video. Too late once it runs. */
   const checkSource = async (id: string, extractor: string | undefined, videoId: string | undefined) => {
     const t = get().tasks[id];
-    if (!t || !extractor || !videoId || extractor === 'Generic') return;
+    // A retry was asked for already, whatever history says.
+    if (!t || !extractor || !videoId || extractor === 'Generic' || jobs.get(id)?.replaces !== undefined) return;
     if (t.status !== 'queued' && t.status !== 'awaiting-name' && t.status !== 'awaiting-format') return;
     const queued = t.status === 'queued';
     if (queued && !pools.download.hold(id)) return;
@@ -497,6 +548,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       // Paused first: killing a running task frees a slot, and the next one must not start.
       pools.download.pause();
       pools.prefetch.pause();
+      await recording;
       await persist.flush();
       persist.disarm();
       closing = true;
@@ -646,6 +698,57 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       if (file) platform.shell.revealInFolder(file).catch((e) => get().showToast(`没能打开文件所在的文件夹：${errText(e)}`));
     },
 
+    retryFromHistory(h, job, list) {
+      const { paths, settings } = get();
+      if (!paths) return false;
+      const same = findDuplicate(h.url, Object.values(get().tasks));
+      if (same) {
+        if (same.status === 'failed' && jobs.get(same.id)?.replaces === h.id) get().retryTask(same.id);
+        else return get().showToast(DUPLICATE_TOAST), false;
+        return true;
+      }
+      const old = list ? null : readJob(job);
+      const c = old ?? jobCtxFor(h.url, list ? presetFor(get(), list.presetId) : presetOfRow(get(), h), settings, paths).ctx;
+      c.pickFirst = false;
+      c.replaces = h.id;
+      c.listId = list?.id;
+      if (list) {
+        c.preset = { ...c.preset, opts: { ...c.preset.opts, outputTemplate: LIST_TEMPLATE } };
+        c.job = { ...c.job, output: undefined };
+      }
+      // The folder stays the one its .part is in; the app's own folders may have moved.
+      c.paths = { bin: paths.bin, cache: paths.cache, archivesDir: paths.archives, outputDir: list?.outputDir ?? c.paths.outputDir };
+
+      const id = `t${++seq}`;
+      const segments = segmentsOf(c);
+      const planArgs = planArgsOf(segments);
+      const { choice, output } = c.job;
+      const fresh = createTask({
+        id,
+        url: c.job.url,
+        presetId: c.preset.id,
+        custom: customOf(c.preset),
+        kind: choice ? kindOfChoice(choice) : kindOfPreset(c.preset.base),
+        pickFirst: false,
+        prefetch: settings.prefetch,
+        skipMode: !!c.job.skipMissing,
+        plan: planStages(planArgs),
+        now: Date.now(),
+      });
+      const task: Task = {
+        ...fresh,
+        choice: choice ?? null,
+        singleConn: !!c.job.singleConn,
+        outputName: output && 'name' in output ? output.name : null,
+        meta: { ...fresh.meta, title: h.title ?? undefined, uploader: h.uploader ?? undefined, thumbnail: h.thumbnail ?? undefined },
+      };
+      jobs.set(id, c);
+      set({ tasks: { ...get().tasks, [id]: task }, order: [...get().order, id] });
+      if (settings.prefetch) enqueuePrefetch(id, task.url, c.preset, c.paths, planArgs, !!choice);
+      enqueueDownload(id, segments, false);
+      return true;
+    },
+
     clearFinished() {
       const { tasks, order } = get();
       const gone = new Set(order.filter((id) => tasks[id]?.status === 'done' || tasks[id]?.status === 'failed'));
@@ -681,7 +784,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
           id,
           url,
           presetId: preset.id,
-          custom: preset.builtin ? null : { name: preset.name, base: preset.base },
+          custom: customOf(preset),
           kind,
           pickFirst,
           prefetch: settings.prefetch,
