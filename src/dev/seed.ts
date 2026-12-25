@@ -2,6 +2,8 @@ import { SCENES } from '../core/args/presets';
 import type { SceneId } from '../core/args/types';
 import { planStages } from '../core/stage';
 import { createTask, type Task } from '../core/task';
+import { streamsFromFormats } from '../core/formats';
+import { FORMATS } from '../platform/fake/fixtures';
 import type { AppStore } from '../store';
 
 /** The mock's scene(): a gradient, a sun and two hills. No real artwork. */
@@ -63,7 +65,35 @@ function seedQueue(store: AppStore) {
   });
 }
 
-const SEEDS: Record<string, (store: AppStore) => void> = { queue: seedQueue };
+const streams = streamsFromFormats(FORMATS);
+
+/** The mock's queue with the picker open on the queued card. It is set directly: seeded tasks are not in the pool. */
+function seedPicker(store: AppStore, diy: boolean) {
+  seedQueue(store);
+  const { tasks } = store.app.getState();
+  const choice = diy ? ({ video: '399', audio: '251', container: 'mp4', audioOut: 'keep', rec: -1, label: '1080p AV1' } as const) : null;
+  store.app.setState({ tasks: { ...tasks, ed: { ...tasks.ed, streams, choice } }, picker: { taskId: 'ed' } });
+}
+
+function seedPickFirst(store: AppStore) {
+  seedQueue(store);
+  const { tasks, order } = store.app.getState();
+  const wait = (id: string, title: string, sec: number, g: number) =>
+    task(id, 'video-best', { status: 'awaiting-format', pickFirst: true, streams, meta: ok(title, sec, 210, g, true) });
+  const more = [wait('cosmos', 'Cosmos Laundromat', 730, 4), wait('caminandes', 'Caminandes 3: Llamigos', 150, 5), wait('glass', 'Glass Half', 193, 0)];
+  store.app.setState({
+    settings: { ...store.app.getState().settings, pickFirst: true },
+    tasks: { ...tasks, ed: { ...tasks.ed, streams }, ...Object.fromEntries(more.map((t) => [t.id, t])) },
+    order: [...order.slice(0, 2), ...more.map((t) => t.id), ...order.slice(2)],
+  });
+}
+
+const SEEDS: Record<string, (store: AppStore) => void> = {
+  queue: seedQueue,
+  'picker-rec': (s) => seedPicker(s, false),
+  'picker-diy': (s) => seedPicker(s, true),
+  'pick-first': seedPickFirst,
+};
 
 export function seed(store: AppStore, scenario: string | null): void {
   if (scenario) SEEDS[scenario]?.(store);

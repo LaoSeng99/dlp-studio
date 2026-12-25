@@ -68,16 +68,19 @@ function PresetPills() {
 function SubBar() {
   const presetId = useApp((a) => a.settings.queuePresetId);
   const pickFirst = useApp((a) => a.settings.pickFirst);
-  const { openSheet } = useActions();
+  const { openSheet, updateSettings, showToast } = useActions();
+  const togglePickFirst = (on: boolean) => {
+    void updateSettings({ pickFirst: on });
+    showToast(on ? '之后粘贴的链接会先等你选规格，不会自动开始' : '恢复粘贴即下载');
+  };
   const preset = presetFor(presetId);
   return (
     <div className={s.subbar}>
       <span className={s.pdesc}>
         预设 <PresetPicker /> {SCENES[preset.base].desc} · 保存到 <b>{kindOfPreset(preset.base) === 'music' ? '音乐' : '视频'}</b>
       </span>
-      {/* Opens the format picker, which is built in stage 4. */}
       <span className={s.pickFirst}>
-        <Toggle label="粘贴后先选规格" text on={pickFirst} onChange={() => {}} disabled />
+        <Toggle label="粘贴后先选规格" text on={pickFirst} onChange={togglePickFirst} />
       </span>
       <button type="button" className={`glass ${s.pill}`} onClick={() => openSheet({ kind: 'queue' })}>
         <Icon name="code" />

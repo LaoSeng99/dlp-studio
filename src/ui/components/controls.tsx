@@ -8,16 +8,30 @@ export function Button({ variant = 'pb', className, ...rest }: ButtonProps) {
   return <button type="button" className={className ? `${base} ${className}` : base} {...rest} />;
 }
 
-export function Seg<T extends string>({ value, options, onChange, label }: {
+export function Seg<T extends string>({ value, options, onChange, label, disabled, onHover }: {
   value: T;
   options: readonly (readonly [T, string])[];
   onChange(v: T): void;
   label: string;
+  /** Options that cannot be chosen, with the reason as their tooltip. */
+  disabled?: Partial<Record<T, string>>;
+  onHover?(v: T | null): void;
 }) {
   return (
     <div className={s.seg} role="radiogroup" aria-label={label}>
       {options.map(([k, text]) => (
-        <button key={k} type="button" role="radio" aria-checked={k === value} className={k === value ? s.on : undefined} onClick={() => onChange(k)}>
+        <button
+          key={k}
+          type="button"
+          role="radio"
+          aria-checked={k === value}
+          className={k === value ? s.on : undefined}
+          disabled={disabled?.[k] !== undefined}
+          title={disabled?.[k]}
+          onClick={() => onChange(k)}
+          onMouseEnter={onHover && (() => onHover(k))}
+          onMouseLeave={onHover && (() => onHover(null))}
+        >
           {text}
         </button>
       ))}

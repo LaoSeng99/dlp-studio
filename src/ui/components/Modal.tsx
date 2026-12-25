@@ -3,11 +3,15 @@ import { Icon } from './Icon';
 import s from './Modal.module.css';
 
 /** mock `.modal-bg .modal`. Esc, the close button and a click on the backdrop all call onClose. */
-export function Modal({ title, sub, width = 560, onClose, foot, children }: {
+export function Modal({ title, sub, width = 560, onClose, lead, tabs, foot, children }: {
   title: string;
   sub?: string;
   width?: number;
   onClose(): void;
+  /** Left of the title, e.g. a thumbnail. */
+  lead?: ReactNode;
+  /** Between the title and the scrolling body. */
+  tabs?: ReactNode;
   foot: ReactNode;
   children: ReactNode;
 }) {
@@ -23,7 +27,8 @@ export function Modal({ title, sub, width = 560, onClose, foot, children }: {
     <div className={s.bg} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={s.modal} style={{ width }} role="dialog" aria-modal="true" aria-label={title}>
         <div className={s.mh}>
-          <div>
+          {lead}
+          <div className={s.mt}>
             <h3>{title}</h3>
             {sub && <small>{sub}</small>}
           </div>
@@ -31,6 +36,7 @@ export function Modal({ title, sub, width = 560, onClose, foot, children }: {
             <Icon name="x" />
           </button>
         </div>
+        {tabs}
         <div className={s.mbody}>{children}</div>
         <div className={s.mfoot}>{foot}</div>
       </div>

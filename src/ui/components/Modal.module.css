@@ -3,7 +3,8 @@
 .modal { max-width: calc(100vw - 40px); max-height: 600px; border-radius: var(--r-modal); background: var(--glass2); backdrop-filter: blur(30px) saturate(1.4); border: 1px solid var(--edge); box-shadow: 0 30px 80px rgba(0,0,0,.3); display: flex; flex-direction: column; overflow: hidden; animation: rise min(.35s, var(--enter-max)) var(--ease-std) }
 :global([data-skin="dark"]) .modal { background: #24242bf2 }
 .mh { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px }
-.mh h3 { font-size: 15px }
+.mt { min-width: 0 }
+.mh h3 { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .mh small { color: var(--ink3); font-size: 12px }
 .cb { all: unset; cursor: pointer; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--ink2); margin-left: auto; flex-shrink: 0 }
 .cb:hover { background: var(--sel); color: var(--ink) }

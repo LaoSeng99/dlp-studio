@@ -43,11 +43,12 @@ export async function openSetup(page: Page, skin: Skin): Promise<string[]> {
 }
 
 /** Saves app, mock and a side-by-side image under e2e/visual/out for a human to judge. */
-export async function sideBySide(page: Page, browser: Browser, mockHash: string, name: string): Promise<void> {
+export async function sideBySide(page: Page, browser: Browser, mockHash: string, name: string, prepareMock?: (p: Page) => Promise<void>): Promise<void> {
   const OUT = 'e2e/visual/out';
   const app = await page.screenshot({ animations: 'disabled', path: `${OUT}/${name}-app.png` });
   const mockPage = await browser.newPage({ viewport: { width: 1000, height: 680 } });
   await mockPage.goto(`${MOCK_URL}#${mockHash}`);
+  await prepareMock?.(mockPage);
   const mock = await mockPage.locator('.win').screenshot({ animations: 'disabled', path: `${OUT}/${name}-mock.png` });
   const side = await browser.newPage({ viewport: { width: 2024, height: 720 } });
   const img = (b: Buffer) => `data:image/png;base64,${b.toString('base64')}`;

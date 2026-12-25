@@ -26,9 +26,9 @@ function NameForm({ id }: { id: string }) {
   if (!t) return null;
 
   const base = presetFor(t.presetId).base;
-  const ext = extOfPreset(base);
+  const ext = t.pickFirst ? null : extOfPreset(base);
   const dir = kindOfPreset(base) === 'music' ? '音乐' : '视频';
-  const file = (stem: string) => (ext ? `${stem}.${ext}` : `${stem}.<原格式>`);
+  const file = (stem: string) => (ext ? `${stem}.${ext}` : `${stem}.<${t.pickFirst ? '由规格决定' : '原格式'}>`);
   const name = sanitizeName(value);
   const fallback = file(defaultStem(t, urlHash8(t.url)));
   const clash = name !== '' && taken.includes(name.toLowerCase());
@@ -58,7 +58,7 @@ function NameForm({ id }: { id: string }) {
           </Button>
           <Button onClick={start}>
             <Icon name="arrow" />
-            开始下载
+            {t.pickFirst ? '下一步' : '开始下载'}
           </Button>
         </>
       }
@@ -81,7 +81,7 @@ function NameForm({ id }: { id: string }) {
       {name ? (
         <>
           <div className={f.fh}>
-            保存为 <code>{dir}\{file(name)}</code> · 扩展名由预设决定
+            保存为 <code>{dir}\{file(name)}</code> · 扩展名由{t.pickFirst ? '规格' : '预设'}决定
           </div>
           {clash ? (
             <div className={`${f.fh} ${f.err}`}>队列里已经有一个任务叫这个名字，两个会写进同一个文件</div>

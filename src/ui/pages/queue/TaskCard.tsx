@@ -1,6 +1,7 @@
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import { maskQuery } from '../../../core/args/display';
 import { fmtClock, fmtSize, fmtSpeed } from '../../../core/fmt';
+import { isPickable } from '../../../core/formats';
 import { cardSubtitle, nodeLabel, presetShort, queuePosition } from '../../../core/queue';
 import { postprocessLabel, timelineState } from '../../../core/stage';
 import type { Task } from '../../../core/task';
@@ -198,7 +199,7 @@ function Thumb({ t }: { t: Task }) {
   return (
     <div className={cls.join(' ')}>
       {img}
-      <span className={s.chip}>{presetShort(presetFor(t.presetId).base)}</span>
+      <span className={s.chip}>{t.choice?.label || presetShort(presetFor(t.presetId).base)}</span>
       {t.meta.durationSec !== undefined && <span className={s.dur}>{fmtClock(t.meta.durationSec)}</span>}
       <Corner t={t} />
       {t.meta.state === 'pending' && !cover && (
@@ -349,7 +350,7 @@ function Timeline({ t }: { t: Task }) {
 }
 
 function Foot({ t }: { t: Task }) {
-  const { cancel, retryTask, openFile, revealFile } = useActions();
+  const { cancel, retryTask, openFile, revealFile, openPicker } = useActions();
   const x = (
     <button type="button" className={s.cb} aria-label="取消" title="取消" onClick={() => cancel(t.id)}>
       <Icon name="x" />
@@ -372,6 +373,11 @@ function Foot({ t }: { t: Task }) {
         <>
           <span>等待空位</span>
           <span className={s.sp} />
+          {t.streams && !t.meta.isLive && isPickable(t.streams, t.kind) && (
+            <Button variant="soft" onClick={() => openPicker(t.id)}>
+              规格
+            </Button>
+          )}
           {cmd}
           {x}
         </>
@@ -379,7 +385,7 @@ function Foot({ t }: { t: Task }) {
     case 'awaiting-format':
       return (
         <>
-          <span>{t.meta.state === 'pending' ? '正在读取可用规格…' : ''}</span>
+          {t.streams ? <Button onClick={() => openPicker(t.id)}>选择规格</Button> : <span>正在读取可用规格…</span>}
           <span className={s.sp} />
           {cmd}
           {x}

@@ -1,0 +1,57 @@
+/* mock hybrid.html "format picker" */
+.lead { width: 72px; height: 40px; border-radius: 8px; overflow: hidden; flex-shrink: 0; background: var(--sel) }
+.lead img { width: 100%; height: 100%; object-fit: cover; display: block }
+
+.tabs { display: flex; gap: 4px; padding: 0 16px 8px }
+.tabs button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 14px; font-size: 12.5px; color: var(--ink2); font-weight: 600 }
+.tabs button[aria-selected="true"] { background: var(--sel); color: var(--ink) }
+
+/* The real radio covers its row, invisible: it takes the clicks and the keyboard, the row draws the look. */
+.row input, .rec input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1 }
+
+.recs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.rec { position: relative; cursor: pointer; border-radius: 14px; padding: 12px 14px; background: var(--sel); display: flex; flex-direction: column; gap: 6px; border: 2px solid transparent }
+.rec:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--sel)) }
+.rec b { font-size: 13.5px }
+.spec { font-size: 12px; color: var(--ink2) }
+.why { font-size: 12px; color: var(--ink3) }
+
+.tags { display: flex; gap: 4px; flex-wrap: wrap }
+.tag { font-size: 10.5px; padding: 1px 7px; border-radius: 8px; font-weight: 600; white-space: nowrap }
+.small { background: #d9f2e6; color: #137a4d }
+.compat { background: #dde9fb; color: #1d5fb8 }
+.hq { background: #fde4d8; color: #b8401a }
+.slow { background: #f3e3f7; color: #83399a }
+.own { background: var(--sel); color: var(--ink2) }
+:global([data-skin="dark"]) .tag { filter: brightness(.85) saturate(1.2) }
+
+.cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px }
+.cols > div { min-width: 0 }
+.colh { font-size: 12px; font-weight: 650; color: var(--ink2); margin: 2px 2px 6px; display: flex; justify-content: space-between }
+.colh span { font-weight: 400; color: var(--ink3) }
+/* A real video has 20-odd streams; each list scrolls by itself so the container row stays in view. */
+.list { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
+.video { max-height: 288px }
+.audio { max-height: 164px }
+.row { position: relative; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; cursor: pointer; border: 1.5px solid transparent; font-size: 12.5px }
+.row:hover { background: var(--sel) }
+.row:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent) }
+.rd { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--ink3); flex-shrink: 0; position: relative; box-sizing: border-box }
+.row:has(input:checked) .rd { border-color: var(--accent) }
+.row:has(input:checked) .rd::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--accent) }
+.res { font-weight: 650; width: 58px; flex-shrink: 0 }
+.codec { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--sel); color: var(--ink2); white-space: nowrap }
+.size { margin-left: auto; color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap }
+.none { padding: 7px 10px; font-size: 12.5px; color: var(--ink3) }
+
+.optrow { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--ink2); flex-wrap: wrap }
+.off { opacity: .4 }
+.explain { margin-top: 12px; border-radius: 12px; padding: 10px 12px; background: var(--sel); font-size: 12px; line-height: 1.6; color: var(--ink2); min-height: 54px }
+.explain b { color: var(--ink) }
+.warn { margin-top: 8px; border-radius: 10px; padding: 7px 10px; background: #fdecc8; color: #6b4600; font-size: 12px }
+
+.sum { flex: 1; min-width: 0 }
+.sum b { font-size: 13px; display: block }
+.sum code { font-family: var(--font-mono); font-size: 11px; color: var(--ink3); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+
+.tabs button:focus-visible, .rec:has(input:focus-visible), .row:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px }

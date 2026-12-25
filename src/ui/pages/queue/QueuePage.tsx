@@ -8,6 +8,7 @@ import { presetFor } from '../../../store/slices/queue';
 import { Icon } from '../../components/Icon';
 import { Enter } from '../../motion/Enter';
 import { CardSlot, SecSlot } from './CardSlot';
+import { FormatPicker } from './FormatPicker';
 import s from './QueuePage.module.css';
 import { NameModal } from './NameModal';
 import { QueueTop } from './QueueTop';
@@ -24,6 +25,7 @@ const isEditable = (el: EventTarget | null) =>
 
 export function QueuePage() {
   const empty = useApp((a) => a.order.length === 0);
+  const picking = useApp((a) => a.picker !== null);
   const hasSeen = useApp((a) => a.seenQueue.length > 0);
   const { addFromText } = useActions();
   // The grid outlives the last card until its exit has played, then the empty state takes over.
@@ -49,8 +51,8 @@ export function QueuePage() {
         <QueueTop />
       </Enter>
       {showGrid ? <QueueGrid onDrained={() => setShowGrid(false)} /> : <EmptyQueue />}
-      {/* Seen-before is asked first; a direct link is named only after the user downloads it again. */}
-      {hasSeen ? <SeenModal /> : <NameModal />}
+      {/* One window at a time. An open picker stays, so a paste cannot drop a half-made pick; then seen-before, then names. */}
+      {picking ? <FormatPicker /> : hasSeen ? <SeenModal /> : <NameModal />}
       <ReplaceUrlModal />
     </>
   );

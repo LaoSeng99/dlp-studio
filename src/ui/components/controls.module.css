@@ -12,6 +12,7 @@
 .seg { display: flex; background: var(--sel); border-radius: 14px; padding: 2px }
 .seg button { all: unset; cursor: pointer; padding: 4px 11px; border-radius: 12px; font-size: 12px; color: var(--ink2) }
 .seg button.on { background: var(--glass2); color: var(--ink); font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.1) }
+.seg button:disabled { opacity: .35; cursor: not-allowed }
 
 .toggle { all: unset; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: var(--ink2); user-select: none }
 .sw { width: 30px; height: 18px; border-radius: 9px; background: var(--line); position: relative; transition: background .2s; flex-shrink: 0 }
