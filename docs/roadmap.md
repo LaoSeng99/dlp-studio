@@ -117,11 +117,11 @@
 - [ ] 没有 WebView2 的电脑上安装（还没有环境测）
 - [x] 换掉 Tauri 的默认图标
 - [x] App 自身的更新提醒
-- [ ] GitHub Actions 构建与发布（workflow 已写，要 push 后才能跑）
+- [x] GitHub Actions 构建与发布
 - [x] README 中英文（遵守 ADR-0004）、截图用 CC 内容
 - [x] 公开前检查：git 历史、图片、个人信息
-- [ ] 仓库改成公开，发 `v0.1.0`
-- [ ] 评估适不适合在 LinkedIn 上分享
+- [x] 仓库改成公开，发 `v0.1.0`
+- [x] 评估适不适合在 LinkedIn 上分享
 
 ## 后期候选
 
