@@ -17,6 +17,9 @@ dlp-studio 是一个免费、开源的 Windows 应用，给 [yt-dlp](https://git
 
 ![粘贴三个链接，等它们下载完成](docs/images/demo.webp)
 
+> [!NOTE]
+> 这个项目的代码全部由 AI 编写，用的是 [Claude Code](https://claude.com/product/claude-code)。
+
 ## 功能
 
 | | |
@@ -40,6 +43,18 @@ dlp-studio 是一个免费、开源的 Windows 应用，给 [yt-dlp](https://git
 <td><img src="docs/images/presets.webp" alt="编辑预设，旁边显示对应的参数"><br><sub><b>自己做预设。</b>每个开关都显示对应的参数。</sub></td>
 </tr>
 </table>
+
+## 小而轻
+
+| | |
+| --- | --- |
+| 安装包 | 3 MB |
+| 安装后 | App 本身 8 MB，另外 yt-dlp、FFmpeg 和 deno 约 325 MB |
+| 启动 | 打开后约 0.7 秒就能用 |
+| 空闲时的内存 | 约 100 MB，其中 App 自己的进程占 4 MB，其余是 WebView2 |
+| 空闲时的 CPU | 不到 1% |
+
+它用 [Tauri 2](https://tauri.app) 和 Rust 做成，直接使用 Windows 自带的 WebView2，不用再打包一个浏览器。启动和停止进程的部分是原生代码。以上数字用 v0.1.0 测得，环境是 Windows 11、Ryzen 7 5700X、32 GB 内存。
 
 ## 安装
 
@@ -83,7 +98,7 @@ flowchart LR
 
 ## 开发过程
 
-代码大部分由 [Claude Code](https://claude.com/product/claude-code) 编写。界面前后做了十轮 mockup，背后的决定都记在 [`docs/`](docs) 里。
+界面前后做了十轮 mockup，背后的决定都记在 [`docs/`](docs) 里。
 
 ![早期的三个方向，和它们最后变成的样子](docs/images/rounds.webp)
 
@@ -99,7 +114,9 @@ npm test               # 单元测试
 npm run tauri build    # 打安装包
 ```
 
-发现问题或有想法，请看 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。
+## 反馈
+
+欢迎提 [issue](https://github.com/LaoSeng99/dlp-studio/issues) 和 pull request，说明在 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。
 
 ## 法律说明
 

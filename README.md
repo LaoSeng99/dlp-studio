@@ -17,6 +17,9 @@ dlp-studio is a free, open-source Windows app that puts a clear interface on top
 
 ![Pasting three links and watching them finish](docs/images/demo.webp)
 
+> [!NOTE]
+> The code in this project is written entirely by AI, with [Claude Code](https://claude.com/product/claude-code).
+
 ## Features
 
 | | |
@@ -40,6 +43,18 @@ Three themes, in English and Simplified Chinese.
 <td><img src="docs/images/presets.webp" alt="Editing a preset, with the matching yt-dlp arguments"><br><sub><b>Make your own preset.</b> Every switch shows its argument.</sub></td>
 </tr>
 </table>
+
+## Small and light
+
+| | |
+| --- | --- |
+| Installer | 3 MB |
+| Installed app | 8 MB, plus about 325 MB for yt-dlp, FFmpeg and deno |
+| Ready to use | about 0.7 seconds after launch |
+| Memory when idle | about 100 MB, of which the app's own process uses 4 MB and WebView2 the rest |
+| CPU when idle | less than 1% |
+
+Built on [Tauri 2](https://tauri.app) and Rust, it uses the WebView2 that comes with Windows instead of shipping its own browser. The parts that start and stop processes are native code. Measured with v0.1.0 on Windows 11, Ryzen 7 5700X, 32 GB RAM.
 
 ## Install
 
@@ -83,7 +98,7 @@ flowchart LR
 
 ## How it was made
 
-Built with [Claude Code](https://claude.com/product/claude-code), which wrote most of the code. The interface went through ten rounds of mockups along the way, and the decisions behind it are written down in [`docs/`](docs) (in Chinese).
+The interface went through ten rounds of mockups along the way, and the decisions behind it are written down in [`docs/`](docs) (in Chinese).
 
 ![Three early directions and the app they turned into](docs/images/rounds.webp)
 
@@ -99,7 +114,9 @@ npm test               # unit tests
 npm run tauri build    # build the installer
 ```
 
-Found a bug or have an idea? See [CONTRIBUTING.md](CONTRIBUTING.md).
+## Feedback
+
+[Issues](https://github.com/LaoSeng99/dlp-studio/issues) and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Legal
 
