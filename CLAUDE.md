@@ -28,7 +28,7 @@ npm run tauri info     # 环境检查
 - 不加 `--encoding utf-8`，stdout 是 cp1252，中文会变乱码。
 - `--print` 隐含 `--quiet`，要同时加 `--progress --newline` 才有进度行，还要加 `--no-quiet`。不加的话片段缺失、重试的提示全被吞掉，残缺文件照样退出码 0。见 `docs/spikes/retry-fragments.md`。
 - `sql:default` 只给 load、select、close。写库要另加 `sql:allow-execute`，fake 后端测不出这个。
-- 已执行过的迁移不能改，sqlx 校验 checksum，改了就打不开库。改表结构就新增 `00N_*.sql`。
+- 已执行过的迁移不能改，sqlx 校验 checksum，改了就打不开库。改表结构就新增 `00N_*.sql`。换行也算，所以 `.gitattributes` 把它们固定成 LF。
 - 运行中的 exe 文件不能删除或覆盖，但它所在的目录可以改名，所以替换目录拦不住更新。「队列空闲才更新」靠 `run_job` 和 `deps_install` 的互斥检查保证。
 
 ## Docs

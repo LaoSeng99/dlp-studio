@@ -1,6 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "dlp-studio",
+  "productName": "DLP Studio",
+  "mainBinaryName": "dlp-studio",
   "version": "0.1.0",
   "identifier": "com.dlpstudio.desktop",
   "build": {
@@ -27,7 +28,18 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
+    "publisher": "LaoSeng99",
+    "homepage": "https://github.com/LaoSeng99/dlp-studio",
+    "license": "MIT",
+    "shortDescription": "A desktop front end for yt-dlp",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "SimpChinese"]
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
