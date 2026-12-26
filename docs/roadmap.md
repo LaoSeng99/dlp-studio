@@ -115,7 +115,7 @@
 
 - [x] NSIS 安装包（不做 MSI）：安装、首次启动、下载、覆盖安装、卸载都实测过，数据目录不受影响
 - [ ] 没有 WebView2 的电脑上安装（还没有环境测）
-- [ ] 换掉 Tauri 的默认图标
+- [x] 换掉 Tauri 的默认图标
 - [x] App 自身的更新提醒
 - [ ] GitHub Actions 构建与发布（workflow 已写，要 push 后才能跑）
 - [x] README 中英文（遵守 ADR-0004）、截图用 CC 内容
