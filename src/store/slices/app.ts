@@ -58,7 +58,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools, unt
         platform.win.theme().catch((): Theme => 'light'),
       ]);
       const settings = parseSettings(await platform.db.settings.getAll(), defaultSettings(dirs));
-      const status = await platform.deps.status();
+      const [status, appVersion] = await Promise.all([platform.deps.status(), platform.app.version().catch(() => null)]);
       pools.download.setLimit(settings.downloadLimit);
       pools.prefetch.setLimit(settings.prefetchLimit);
       get().loadDeps(status);
@@ -68,6 +68,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools, unt
       const setup = needsSetup(status);
       set({
         paths,
+        appVersion,
         settings,
         systemTheme: theme,
         resolvedSkin: resolveSkin(settings.skin, theme),
@@ -77,6 +78,7 @@ export const createAppSlice: Slice<AppSlice> = (set, get, { platform, pools, unt
       if (!setup) void get().restoreQueue();
       if (setup) void get().installMissing();
       else if (dueForCheck(settings.lastDepsCheck, Date.now())) void get().checkUpdates({ quiet: true });
+      if (dueForCheck(settings.lastAppCheck, Date.now())) void get().checkApp({ quiet: true });
     } catch (e) {
       set({ boot: 'error', bootError: errText(e) });
     }

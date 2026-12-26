@@ -126,6 +126,7 @@ pub fn run() {
             deps::deps_status,
             deps::deps_install,
             deps::deps_latest,
+            deps::app_latest,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

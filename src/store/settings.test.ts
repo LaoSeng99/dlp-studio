@@ -7,14 +7,14 @@ import { createAppStore } from '.';
 async function booted() {
   const platform = createFakePlatform({ sqlJs: () => initSqlJs(), theme: 'light' });
   const store = createAppStore(platform);
-  // A fresh stamp makes boot skip the update check; `stored` hides the stamp from the assertions.
-  await platform.db.settings.set('lastDepsCheck', JSON.stringify(Date.now()));
+  // Fresh stamps make boot skip the update checks; `stored` hides them from the assertions.
+  for (const k of ['lastDepsCheck', 'lastAppCheck']) await platform.db.settings.set(k, JSON.stringify(Date.now()));
   await store.app.getState().bootstrap();
   return { platform, store, s: () => store.app.getState() };
 }
 
 const stored = async (p: ReturnType<typeof createFakePlatform>) => {
-  const { lastDepsCheck: _, ...rest } = await p.db.settings.getAll();
+  const { lastDepsCheck: _, lastAppCheck: __, ...rest } = await p.db.settings.getAll();
   return rest;
 };
 
@@ -88,7 +88,7 @@ describe('updateSettings', () => {
 describe('language', () => {
   const open = async (language: string, saved?: string) => {
     const platform = createFakePlatform({ sqlJs: () => initSqlJs(), theme: 'light', language });
-    await platform.db.settings.set('lastDepsCheck', JSON.stringify(Date.now()));
+    for (const k of ['lastDepsCheck', 'lastAppCheck']) await platform.db.settings.set(k, JSON.stringify(Date.now()));
     if (saved) await platform.db.settings.set('language', JSON.stringify(saved));
     const store = createAppStore(platform);
     return store.app.getState();

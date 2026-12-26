@@ -50,7 +50,7 @@
     "active_other": "{{count}} 个任务进行中",
     "syncing": "列表同步中",
     "newVersion": "有新版本",
-    "newYtdlp": "yt-dlp 有新版本"
+    "newOf": "{{name}} 有新版本"
   },
   "window": {
     "minimize": "最小化",
@@ -786,6 +786,8 @@
     "updating": "更新中 {{percent}}%",
     "updateVerifying": "校验中…",
     "updateReplacing": "替换中…",
+    "appNote": "有新版本时提醒，安装包在 GitHub 上下载",
+    "getVersion": "获取 {{tag}}",
     "updatePreparing": "准备更新…"
   },
   "toast": {
@@ -809,6 +811,7 @@
     "recordingNotStopped": "没能停止录制：{{why}}",
     "cannotRefill": "没法只补缺的片段：{{why}}",
     "fileNotOpened": "没能打开文件：{{why}}",
+    "pageNotOpened": "打不开网页：{{why}}",
     "folderNotOpened": "没能打开文件所在的文件夹：{{why}}",
     "historyNotRead": "没能读取历史：{{why}}",
     "retried": "已重新加入下载队列",

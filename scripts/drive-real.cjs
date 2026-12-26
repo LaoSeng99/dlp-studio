@@ -72,7 +72,7 @@ async function update(page) {
 
   const up = page.getByRole('button', { name: /^更新到/ });
   if (!(await up.count())) {
-    await page.getByRole('button', { name: '检查更新' }).click();
+    await page.getByRole('button', { name: '检查更新' }).first().click();
     await page.waitForFunction(() => !['unknown', 'checking'].includes(window.__dlp.store.app.getState().updateState), null, { timeout: 30000 });
   }
   const found = await appState(page, (s) => s.updateState);

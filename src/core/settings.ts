@@ -18,6 +18,7 @@ export interface Settings {
   /** May name a deleted custom preset. The queue falls back to the default when it does. */
   queuePresetId: string;
   lastDepsCheck: number | null;
+  lastAppCheck: number | null;
 }
 
 type Check<T> = (v: unknown) => v is T;
@@ -50,6 +51,7 @@ const CHECKS: { [K in keyof Settings]: Check<Settings[K]> } = {
   autoSkipFragments: isBool,
   queuePresetId: nonEmpty,
   lastDepsCheck: timeOrNull,
+  lastAppCheck: timeOrNull,
 };
 
 const KEYS = Object.keys(CHECKS) as (keyof Settings)[];
@@ -68,6 +70,7 @@ export const defaultSettings = (dirs: { videoDir: string; musicDir: string }): S
   autoSkipFragments: true,
   queuePresetId: DEFAULT_PRESET_ID,
   lastDepsCheck: null,
+  lastAppCheck: null,
 });
 
 export type SystemTheme = 'light' | 'dark';

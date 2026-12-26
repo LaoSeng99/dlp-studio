@@ -61,8 +61,17 @@ test('update · dot on the nav, update from settings, dot gone', async ({ page }
 
   await page.getByRole('button', { name: '更新到 2026.12.01' }).click();
   await expect(page.getByText('yt-dlp 已更新到 2026.12.01')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('button', { name: '检查更新' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '检查更新' }).first()).toBeVisible();
   await expect(dot).toBeHidden();
   await expect(page.getByText('2026.12.01 · 有新版本时提醒')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('update · a new version of the app itself: dot on the nav, the button opens the release page', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'queue', 'app-update');
+  await expect(page.getByRole('img', { name: '有新版本' })).toHaveAttribute('title', 'dlp-studio 有新版本');
+  await page.getByRole('button', { name: '组件' }).click();
+  await page.getByRole('button', { name: '获取 v0.2.0' }).click();
+  expect(await page.evaluate(() => (window as any).__dlp.platform.app.opened)).toBe(1);
   expect(errors).toEqual([]);
 });

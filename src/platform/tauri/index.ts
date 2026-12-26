@@ -1,7 +1,8 @@
+import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { audioDir, videoDir } from '@tauri-apps/api/path';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
-import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
+import { openPath, openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import type { AppPaths } from '../../shared/paths';
 import { lazyExecutor } from '../sql/executor';
 import { createRepos } from '../sql/repos';
@@ -20,6 +21,7 @@ export function createTauriPlatform(): Platform {
     userDirs: async () => ({ videoDir: await videoDir(), musicDir: await audioDir() }),
     runner: tauriRunner,
     deps: tauriDeps,
+    app: { version: getVersion, latest: () => invoke('app_latest'), openReleases: () => openUrl('https://github.com/LaoSeng99/dlp-studio/releases/latest') },
     db: createRepos(lazyExecutor(async () => openTauriDb((await paths()).dbUrl))),
     win: tauriWindow(),
     dialog: tauriDialog,

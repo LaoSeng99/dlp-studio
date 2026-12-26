@@ -56,7 +56,7 @@
     "active_other": "{{count}} downloads in progress",
     "syncing": "A list is syncing",
     "newVersion": "Update available",
-    "newYtdlp": "A new yt-dlp version is available"
+    "newOf": "A new {{name}} version is available"
   },
   "window": {
     "minimize": "Minimize",
@@ -830,6 +830,8 @@
     "updating": "Updating {{percent}}%",
     "updateVerifying": "Verifying…",
     "updateReplacing": "Replacing…",
+    "appNote": "Tells you about new versions. The installer is on GitHub",
+    "getVersion": "Get {{tag}}",
     "updatePreparing": "Preparing…"
   },
   "toast": {
@@ -854,6 +856,7 @@
     "recordingNotStopped": "Couldn't stop recording: {{why}}",
     "cannotRefill": "Couldn't get just the missing fragments: {{why}}",
     "fileNotOpened": "Couldn't open the file: {{why}}",
+    "pageNotOpened": "Couldn't open the page: {{why}}",
     "folderNotOpened": "Couldn't open the file's folder: {{why}}",
     "historyNotRead": "Couldn't read the history: {{why}}",
     "retried": "Added back to the queue",

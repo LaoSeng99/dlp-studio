@@ -73,6 +73,7 @@ export function SettingsPage() {
           {DEPS.map((d) => (
             <DepRow key={d} dep={d} />
           ))}
+          <AppRow />
         </section>
       </Enter>
       <Enter i={4}>
@@ -122,6 +123,25 @@ function DepRow({ dep }: { dep: Dep }) {
         <span className={s.ok}>{t('settings.verified')}</span>
       ) : (
         <span className={s.err}>{t('settings.notInstalled')}</span>
+      )}
+    </OptRow>
+  );
+}
+
+function AppRow() {
+  const { t } = useT();
+  const version = useApp((a) => a.appVersion);
+  const update = useApp((a) => a.appUpdate);
+  const checking = useApp((a) => a.checkingApp);
+  const { checkApp, openReleases } = useActions();
+  return (
+    <OptRow label="dlp-studio" desc={[version, t('settings.appNote')].filter(Boolean).join(' · ')}>
+      {update ? (
+        <Button onClick={openReleases}>{t('settings.getVersion', { tag: update })}</Button>
+      ) : (
+        <Button variant="soft" disabled={checking} onClick={() => checkApp()}>
+          {t(checking ? 'settings.checking' : 'settings.checkUpdates')}
+        </Button>
       )}
     </OptRow>
   );

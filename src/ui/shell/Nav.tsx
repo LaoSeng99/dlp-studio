@@ -14,7 +14,7 @@ interface Item {
   /** False for shortcuts that jump to a page without being that page's nav item. */
   owns: boolean;
   anchor?: Anchor;
-  /** Shows the update dot while a yt-dlp update is available. */
+  /** Shows the update dot while yt-dlp or this app has a new version. */
   dot?: boolean;
   /** Shows how many tasks are still on their way. */
   count?: boolean;
@@ -44,7 +44,8 @@ const BOTTOM: Item[] = [
 
 export function Nav() {
   const view = useApp((st) => st.view);
-  const updateAvailable = useApp((st) => st.updateState === 'available');
+  const newYtdlp = useApp((st) => st.updateState === 'available');
+  const newApp = useApp((st) => st.appUpdate !== null);
   const active = useApp((st) => badgeCount(st.tasks, st.order));
   const syncing = useApp((st) => Object.values(st.runs).some(isBusy));
   const { setView } = useActions();
@@ -79,7 +80,9 @@ export function Nav() {
           </span>
         )}
         {it.spin && syncing && <i className={s.mini} role="img" aria-label={t('nav.syncing')} />}
-        {it.dot && updateAvailable && <span className={s.dot} role="img" aria-label={t('nav.newVersion')} title={t('nav.newYtdlp')} />}
+        {it.dot && (newYtdlp || newApp) && (
+          <span className={s.dot} role="img" aria-label={t('nav.newVersion')} title={[newYtdlp && 'yt-dlp', newApp && 'dlp-studio'].filter(Boolean).map((name) => t('nav.newOf', { name: String(name) })).join('\n')} />
+        )}
       </button>
     );
   };

@@ -163,6 +163,46 @@ describe('update check', () => {
   });
 });
 
+describe('new version of the app', () => {
+  const NOW = 1_765_600_000_000;
+  beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(NOW));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('boot finds it, and asks again next time so the dot survives a restart', async () => {
+    const { platform, store } = setup('app-update');
+    await platform.db.settings.set('lastAppCheck', JSON.stringify(NOW - CHECK_EVERY_MS));
+    await store.app.getState().bootstrap();
+    await vi.waitFor(() => expect(store.app.getState().appUpdate).toBe('v0.2.0'));
+    expect(store.app.getState()).toMatchObject({ appVersion: '0.1.0', checkingApp: false, toast: null, settings: { lastAppCheck: null } });
+    store.app.getState().openReleases();
+    expect(platform.app.opened).toBe(1);
+  });
+
+  it('boot within a day of the last check does not ask', async () => {
+    const { platform, store } = setup(null);
+    await platform.db.settings.set('lastAppCheck', JSON.stringify(NOW - 1000));
+    const latest = vi.spyOn(platform.app, 'latest');
+    await store.app.getState().bootstrap();
+    expect(latest).not.toHaveBeenCalled();
+  });
+
+  it('asked by hand, it answers: up to date, no release yet, no network', async () => {
+    const { platform, store } = setup(null);
+    await platform.db.settings.set('lastAppCheck', JSON.stringify(NOW - 1000));
+    await store.app.getState().bootstrap();
+    const ask = async (release: typeof platform.app.release) => {
+      platform.app.release = release;
+      await store.app.getState().checkApp();
+      return store.app.getState().toast?.text;
+    };
+    expect(await ask('v0.1.0')).toBe('dlp-studio 已是最新版本（0.1.0）');
+    expect(store.app.getState().settings.lastAppCheck).toBe(NOW);
+    expect(await ask(null)).toBe('dlp-studio 已是最新版本（0.1.0）');
+    expect(await ask(() => Promise.reject('cannot reach GitHub: dns'))).toContain('连不上 GitHub');
+    expect(store.app.getState()).toMatchObject({ appUpdate: null, checkingApp: false });
+  });
+});
+
 describe('update', () => {
   const task = (id: string): PoolTask => ({ id, segments: [{ tag: 'url', args: ['https://example.com/v'] }] });
 

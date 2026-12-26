@@ -4,6 +4,7 @@ import { lazyExecutor } from '../sql/executor';
 import { createRepos } from '../sql/repos';
 import type { Platform, Theme } from '../types';
 import { createFakeArchive, type FakeArchive } from './archive';
+import { createFakeApp, type FakeApp } from './app';
 import { type Clock, realClock } from './clock';
 import { loadBrowserSqlJs, openSqlJsDb } from './db';
 import { createFakeDeps } from './deps';
@@ -37,6 +38,7 @@ export interface FakeOptions {
 
 export interface FakePlatform extends Platform {
   win: FakeWindow;
+  app: FakeApp;
   dialog: FakeDialog;
   files: FakeFiles;
   archive: FakeArchive;
@@ -57,6 +59,7 @@ export function createFakePlatform(opts: FakeOptions = {}): FakePlatform {
     files,
     archive,
     deps: createFakeDeps(opts.scenario ?? null, clock),
+    app: createFakeApp(opts.scenario ?? null),
     db: createRepos(lazyExecutor(async () => openSqlJsDb(await sqlJs()))),
     win: createFakeWindow(opts.theme, opts.language),
     dialog: createFakeDialog(),

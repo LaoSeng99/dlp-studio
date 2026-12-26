@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tr } from '../i18n';
 import type { Installed, Release } from '../shared/events';
-import { CHECK_EVERY_MS, depProblem, depProblemShort, dueForCheck, hasUpdate, tileFromStatus, tileProgress, tileReducer, type TileAction, type TileState } from './deps';
+import { CHECK_EVERY_MS, depProblem, depProblemShort, dueForCheck, hasUpdate, isNewer, tileFromStatus, tileProgress, tileReducer, type TileAction, type TileState } from './deps';
 
 const REL: Release = { tag: '2026.12.06', publishedAt: null, asset: 'yt-dlp_win.zip', digest: 'sha256:bb', size: 200 };
 const inst = (digest: string, tag = REL.tag): Installed => ({ tag, publishedAt: null, asset: REL.asset, digest });
@@ -130,4 +130,12 @@ describe('tileProgress', () => {
   ])('%j -> %d', (t, p) => {
     expect(tileProgress(t)).toBe(p);
   });
+});
+
+it.each([
+  ['v0.2.0', '0.1.0', true], ['v0.1.10', '0.1.9', true], ['1.0.0', '0.9.9', true],
+  ['v0.1.0', '0.1.0', false], ['v0.1.0', '0.2.0', false], ['v0.9.9', '1.0.0', false],
+  ['v0.2.0-beta', '0.1.0', false], ['nightly', '0.1.0', false],
+])('isNewer(%s, %s) is %s', (tag, version, newer) => {
+  expect(isNewer(tag, version)).toBe(newer);
 });

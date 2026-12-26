@@ -1,4 +1,4 @@
-import { type TileAction, type TileState, depProblem, hasUpdate, tileFromStatus, tileReducer } from '../../core/deps';
+import { type TileAction, type TileState, depProblem, hasUpdate, isNewer, tileFromStatus, tileReducer } from '../../core/deps';
 import type { Dep, DepStatus, Release } from '../../shared/events';
 import { msg } from '../../shared/msg';
 import { type Slice, errText } from '../types';
@@ -20,6 +20,10 @@ export interface DepsSlice {
   deps: Record<Dep, DepEntry>;
   /** About UPDATE_DEP. `blocked`: both pools are paused and the update waits for running processes to end. */
   updateState: UpdateState;
+  appVersion: string | null;
+  /** The tag of a newer version of this app, once a check has found one. */
+  appUpdate: string | null;
+  checkingApp: boolean;
   /** Fills `deps` from a status read; bootstrap calls it. */
   loadDeps(status: DepStatus[]): void;
   /** Installs every dep that is not installed, in parallel. Never rejects: failures land in the tile. */
@@ -28,6 +32,10 @@ export interface DepsSlice {
   retry(dep: Dep): Promise<void>;
   /** Never rejects. `quiet` (the boot check) skips the toasts. */
   checkUpdates(opts?: { quiet?: boolean }): Promise<void>;
+  /** Never rejects. `quiet` (the boot check) skips the toasts. */
+  checkApp(opts?: { quiet?: boolean }): Promise<void>;
+  /** The page to get the new version from. This app never installs itself. */
+  openReleases(): void;
   /** Pauses both pools, waits until nothing runs, installs, then resumes. Never rejects. */
   update(dep: Dep): Promise<void>;
 }
@@ -134,6 +142,9 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform, pools, w
   return {
     deps: Object.fromEntries(DEPS.map((d) => [d, { status: null, latest: null, tile: tileFromStatus(null) }])) as Record<Dep, DepEntry>,
     updateState: 'unknown',
+    appVersion: null,
+    appUpdate: null,
+    checkingApp: false,
     loadDeps(status) {
       const byDep = new Map(status.map((s) => [s.dep, s]));
       set({
@@ -158,6 +169,26 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform, pools, w
         checking = null;
       });
       return checking;
+    },
+    async checkApp({ quiet = false } = {}) {
+      if (get().checkingApp) return;
+      set({ checkingApp: true });
+      try {
+        const [version, tag] = await Promise.all([platform.app.version(), platform.app.latest()]);
+        const appUpdate = tag && isNewer(tag, version) ? tag : null;
+        set({ appUpdate });
+        // Cleared by an available update for the same reason as in stampCheck.
+        void get().updateSettings({ lastAppCheck: appUpdate ? null : Date.now() });
+        if (!quiet && !appUpdate) get().showToast(msg('toast.depLatest', { dep: 'dlp-studio', tag: version }));
+      } catch (e) {
+        if (quiet) console.warn('app update check failed:', e);
+        else get().showToast(msg('toast.depCheckFailed', { why: depProblem(errText(e)) }));
+      } finally {
+        set({ checkingApp: false });
+      }
+    },
+    openReleases() {
+      platform.app.openReleases().catch((e: unknown) => get().showToast(msg('toast.pageNotOpened', { why: errText(e) })));
     },
     update(dep) {
       updating ??= runUpdate(dep).finally(() => {

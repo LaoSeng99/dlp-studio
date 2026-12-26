@@ -11,6 +11,7 @@ export interface Platform {
   userDirs(): Promise<{ videoDir: string; musicDir: string }>;
   runner: RunnerApi;
   deps: DepsApi;
+  app: AppApi;
   /** Opens the database on first use, which also runs pending migrations. */
   db: Repos;
   win: WindowApi;
@@ -88,6 +89,15 @@ export interface RunnerApi {
   /** Live stop-and-save: Ctrl+C so yt-dlp finishes the file; the exit still arrives through onEvent. False if no such job. */
   stop(id: string): Promise<boolean>;
   cancelAll(): Promise<number>;
+}
+
+/** This app itself. It only says when a new version is out; the user installs it. */
+export interface AppApi {
+  version(): Promise<string>;
+  /** The tag of the latest release; null when there is none. */
+  latest(): Promise<string | null>;
+  /** Opens the page of the latest release in the browser. */
+  openReleases(): Promise<void>;
 }
 
 export interface DepsApi {

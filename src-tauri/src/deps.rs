@@ -136,8 +136,9 @@ fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder().user_agent("dlp-studio").build().map_err(|e| e.to_string())
 }
 
-async fn resolve(client: &reqwest::Client, dep: Dep) -> Result<Resolved, String> {
-    let url = format!("https://api.github.com/repos/{}/releases/latest", dep.repo());
+/// None when the repo has no release.
+async fn latest_release(client: &reqwest::Client, repo: &str) -> Result<Option<Release>, String> {
+    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
     let resp = client
         .get(&url)
         .header("Accept", "application/vnd.github+json")
@@ -148,11 +149,18 @@ async fn resolve(client: &reqwest::Client, dep: Dep) -> Result<Resolved, String>
     if status == 403 || status == 429 {
         return Err(format!("GitHub API rate limit hit ({status}), try again later"));
     }
+    if status == 404 {
+        return Ok(None);
+    }
     if !status.is_success() {
         return Err(format!("GitHub API {url} returned {status}"));
     }
-    let release: Release = resp.json().await.map_err(|e| format!("bad release JSON: {e}"))?;
-    pick(dep, release)
+    resp.json().await.map(Some).map_err(|e| format!("bad release JSON: {e}"))
+}
+
+async fn resolve(client: &reqwest::Client, dep: Dep) -> Result<Resolved, String> {
+    let release = latest_release(client, dep.repo()).await?;
+    pick(dep, release.ok_or_else(|| format!("GitHub API returned no release for {}", dep.repo()))?)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -378,6 +386,12 @@ pub async fn deps_install(
 #[tauri::command]
 pub async fn deps_latest(dep: Dep) -> Result<Resolved, String> {
     resolve(&client()?, dep).await
+}
+
+/// The tag of this app's own latest release.
+#[tauri::command]
+pub async fn app_latest() -> Result<Option<String>, String> {
+    Ok(latest_release(&client()?, "LaoSeng99/dlp-studio").await?.map(|r| r.tag_name))
 }
 
 #[cfg(test)]

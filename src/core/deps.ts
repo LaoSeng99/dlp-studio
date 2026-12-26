@@ -4,6 +4,15 @@ import { type Msg, msg, type MsgKey } from '../shared/msg';
 export const hasUpdate = (installed: Installed | null, latest: Release) =>
   installed === null || installed.digest !== latest.digest;
 
+/** `tag` is `v1.2.3`. Anything else is not newer, so an odd tag never nags. */
+export function isNewer(tag: string, version: string): boolean {
+  const parts = (s: string) => /^v?(\d+)\.(\d+)\.(\d+)$/.exec(s)?.slice(1).map(Number);
+  const [a, b] = [parts(tag), parts(version)];
+  if (!a || !b) return false;
+  const i = a.findIndex((n, k) => n !== b[k]);
+  return i >= 0 && a[i] > b[i];
+}
+
 export const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /** A clock that moved backwards also counts as due, or a wrong future stamp would block checks for good. */
