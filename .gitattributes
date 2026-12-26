@@ -1,0 +1,2 @@
+# sqlx checks the bytes of a migration, so a CRLF checkout cannot open a database made from an LF one.
+src-tauri/migrations/*.sql text eol=lf
