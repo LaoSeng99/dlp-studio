@@ -1,12 +1,13 @@
-import { onlyChannelLink } from '../../core/history';
+import { onlyChannelLink, trashProblem } from '../../core/history';
 import { aggregateList, archiveKey } from '../../core/listSync';
 import type { ListRow } from '../../platform/types';
 import type { HistoryFilter, HistoryItem } from '../../shared/history';
+import { type Msg, msg } from '../../shared/msg';
 import { errText, type Slice } from '../types';
 
 export const HISTORY_PAGE = 100;
-export const RETRIED_TOAST = '已重新加入下载队列';
-export const CHANNEL_ONLY_TOAST = '这条记录没有单个视频的链接，重新同步列表会再试它';
+export const RETRIED_TOAST = msg('toast.retried');
+export const CHANNEL_ONLY_TOAST = msg('toast.channelOnly');
 
 /** `file` also moves the file to the Recycle Bin; `resync` on top of that forgets the video in the list's archive. */
 export type HistoryRemoval = 'record' | 'file' | 'resync';
@@ -61,7 +62,8 @@ const ALL: HistoryFilter = { status: 'all', source: 'all', q: '' };
 
 export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) => {
   const db = platform.db.history;
-  const toast = (s: string) => get().showToast(s);
+  const toast = (m: Msg) => get().showToast(m);
+  const notRead = (e: unknown) => toast(msg('toast.historyNotRead', { why: errText(e) }));
   /** Only the answer to the latest read is shown. */
   let turn = 0;
   let loadingMore = false;
@@ -76,7 +78,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
       const [rows, matched, all] = await Promise.all([db.page(f, null, limit), db.count(f), db.count(ALL)]);
       if (mine === turn) set({ history: rows, historyShown: f, historyMore: matched > rows.length, historyCounts: { all, matched } });
     } catch (e) {
-      if (mine === turn) toast(`没能读取历史：${errText(e)}`);
+      if (mine === turn) notRead(e);
     }
   };
   const find = (id: number) => get().history?.find((h) => h.id === id);
@@ -84,26 +86,26 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
   const busy = (l: ListRow) => aggregateList(get().channelIds[l.id] ?? [], get().runs).busy;
 
   /** What happened to the file once the row may go; null keeps the row. */
-  const removeFiles = async (h: HistoryItem, l: ListRow | null, how: HistoryRemoval): Promise<string | null> => {
-    let file = '文件之前就不在了';
+  const removeFiles = async (h: HistoryItem, l: ListRow | null, how: HistoryRemoval): Promise<Msg | null> => {
+    let file = msg('toast.fileGone');
     if (how !== 'record' && h.filePath) {
       try {
-        if (await platform.shell.trash(h.filePath)) file = '文件已移到回收站';
+        if (await platform.shell.trash(h.filePath)) file = msg('toast.fileTrashed');
       } catch (e) {
-        toast(`没有删除：${errText(e)}`);
+        toast(msg('toast.notRemoved', { why: trashProblem(errText(e)) }));
         return null;
       }
     }
     if (how !== 'resync' || !l || !h.extractor || !h.videoId) return file;
     // A sync may have started while Windows was asking about the file.
     if (busy(l)) {
-      toast(`${file}，但「${l.name}」开始同步了。停下来以后再删一次`);
+      toast(msg('toast.listStartedSyncing', { file, list: l.name }));
       return null;
     }
     try {
       await platform.archive.removeLines(l.id, [archiveKey(h.extractor, h.videoId)]);
     } catch (e) {
-      toast(`${file}，但没能从 archive 移除：${errText(e)}`);
+      toast(msg('toast.archiveNotRemoved', { file, why: errText(e) }));
       return null;
     }
     return file;
@@ -118,7 +120,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
     set({ historyRemoving: { done: 0, total: ids.length } });
     let removed = 0;
     let trashed = 0;
-    let problem: string | null = null;
+    let problem: Msg | null = null;
     let left: number[] = [];
     try {
       const rows = await db.rows(ids);
@@ -138,7 +140,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
           removed++;
           left = left.filter((id) => id !== h.id);
         } catch (e) {
-          problem ??= errText(e);
+          problem ??= trashProblem(errText(e));
         }
       }
     } catch (e) {
@@ -147,9 +149,10 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
     }
     lastPicked = null;
     set({ historyRemoving: null, historyPicked: new Set(left), historyEpoch: get().historyEpoch + (removed > 0 ? 1 : 0) });
-    const files = how === 'record' ? '下载好的文件没有动' : `${trashed} 个文件移到了回收站`;
-    const rest = left.length === 0 ? '' : problem ? `。还有 ${left.length} 条没删：${problem}` : `。已停止，还有 ${left.length} 条没删`;
-    toast(removed > 0 ? `已删除 ${removed} 条记录，${files}${rest}` : `没能删除：${problem ?? '记录已经不在了'}`);
+    const files = how === 'record' ? msg('toast.filesUntouched') : msg('toast.filesTrashed', { count: trashed });
+    const rest = problem ? msg('toast.restProblem', { count: left.length, why: problem }) : msg('toast.restStopped', { count: left.length });
+    if (removed === 0) toast(msg('toast.cannotRemove', { why: problem ?? msg('toast.recordsGone') }));
+    else toast(left.length === 0 ? msg('toast.removedMany', { count: removed, files }) : msg('toast.removedSome', { count: removed, files, rest }));
     await read(Math.max(HISTORY_PAGE, get().history?.length ?? 0));
   };
 
@@ -186,7 +189,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
         // Left the selection or started deleting while it was read.
         if (get().historyPicked.size > 0 && !get().historyRemoving) set({ historyPicked: new Set(ids) });
       } catch (e) {
-        toast(`没能读取历史：${errText(e)}`);
+        notRead(e);
       }
     },
 
@@ -206,7 +209,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
         const [failed, old, all] = await Promise.all((['failed', 'old', 'all'] as const).map((w) => db.count(cleanupFilter(w))));
         return { failed, old, all };
       } catch (e) {
-        toast(`没能读取历史：${errText(e)}`);
+        notRead(e);
         return null;
       }
     },
@@ -215,7 +218,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
       try {
         await removeRows(await db.ids(cleanupFilter(what)), 'record');
       } catch (e) {
-        toast(`没能读取历史：${errText(e)}`);
+        notRead(e);
       }
     },
 
@@ -234,7 +237,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
         // A read since then replaced the rows these follow.
         if (mine === turn) set({ history: [...(get().history ?? []), ...rows], historyMore: rows.length === HISTORY_PAGE });
       } catch (e) {
-        toast(`没能读取历史：${errText(e)}`);
+        notRead(e);
       } finally {
         loadingMore = false;
       }
@@ -248,9 +251,9 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
       const h = find(id);
       if (!h || removing.has(id) || get().historyRemoving) return;
       const l = listOf(h);
-      if (how === 'resync' && l && busy(l)) return toast(`「${l.name}」正在同步，先停下来再删`);
+      if (how === 'resync' && l && busy(l)) return toast(msg('toast.busyRemove', { list: l.name }));
       removing.add(id);
-      let file: string | null;
+      let file: Msg | null;
       let job: string | null = null;
       try {
         file = await removeFiles(h, l, how);
@@ -258,7 +261,7 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
         if (h.status !== 'done') job = await db.jobOf(id);
         await db.remove(id);
       } catch (e) {
-        return toast(`没能删除记录：${errText(e)}`);
+        return toast(msg('toast.recordNotRemoved', { why: errText(e) }));
       } finally {
         removing.delete(id);
       }
@@ -266,9 +269,9 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
       set({ history: (get().history ?? []).filter((x) => x.id !== id), historyCounts: { all: all - 1, matched: matched - 1 } });
       // Fetched before this row left, a page still on its way would bring it back.
       get().historyChanged();
-      if (how === 'record' && h.status !== 'done') toast(get().dropJobTemp(job) ? '已删除记录和没下完的文件' : '已删除记录');
-      else if (how === 'record') toast(h.listId === null ? '已删除记录，文件没有动' : '已删除记录，文件和 archive 都没动');
-      else toast(how === 'resync' && l ? `已删除，下次同步「${l.name}」会重新下载它` : `已删除记录，${file}`);
+      if (how === 'record' && h.status !== 'done') toast(msg(get().dropJobTemp(job) ? 'toast.removedWithTemp' : 'toast.removed'));
+      else if (how === 'record') toast(msg(h.listId === null ? 'toast.removedFileStays' : 'toast.removedArchiveStays'));
+      else toast(how === 'resync' && l ? msg('toast.removedResync', { list: l.name }) : msg('toast.removedFile', { file }));
     },
 
     async retryHistory(id) {
@@ -277,24 +280,24 @@ export const createHistorySlice: Slice<HistorySlice> = (set, get, { platform }) 
       const l = listOf(h);
       const urls = l && (get().channelIds[l.id] ?? []).map((c) => get().channels[c].url);
       if (onlyChannelLink(h, urls)) return toast(CHANNEL_ONLY_TOAST);
-      if (l && busy(l)) return toast(`「${l.name}」正在同步，先停下来再重试`);
+      if (l && busy(l)) return toast(msg('toast.busyRetry', { list: l.name }));
       let job: string | null = null;
       try {
         job = await db.jobOf(id);
       } catch (e) {
-        return toast(`没能读取历史：${errText(e)}`);
+        return notRead(e);
       }
       if (get().retryFromHistory(h, job, l)) toast(RETRIED_TOAST);
     },
 
     openHistoryFile(id) {
       const file = find(id)?.filePath;
-      if (file) platform.shell.openPath(file).catch((e) => toast(`没能打开，文件可能已经移走或删除：${errText(e)}`));
+      if (file) platform.shell.openPath(file).catch((e) => toast(msg('toast.historyFileNotOpened', { why: errText(e) })));
     },
 
     revealHistoryFile(id) {
       const file = find(id)?.filePath;
-      if (file) platform.shell.revealInFolder(file).catch((e) => toast(`没能打开文件夹，文件可能已经移走或删除：${errText(e)}`));
+      if (file) platform.shell.revealInFolder(file).catch((e) => toast(msg('toast.historyFolderNotOpened', { why: errText(e) })));
     },
   };
 };

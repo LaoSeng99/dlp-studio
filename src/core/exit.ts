@@ -1,3 +1,4 @@
+import { type Msg, msg } from '../shared/msg';
 import { fmtClock } from './fmt';
 import { type ChannelRun, isBusy } from './listSync';
 import { queueSections } from './queue';
@@ -33,29 +34,29 @@ export const isRecording = (t: Task): boolean =>
 export const isLiveRun = (t: Task | undefined): boolean => t?.status === 'running' && !!t.meta.isLive;
 
 /** The right-hand column of the exit window. */
-export function exitState(t: Task, p: { percent: number | null; elapsed?: number | null } | undefined): string {
+export function exitState(t: Task, p: { percent: number | null; elapsed?: number | null } | undefined): Msg {
   switch (t.status) {
     case 'queued':
-      return '排队中';
+      return msg('exit.queued');
     case 'waiting-retry':
-      return '等待重试';
+      return msg('exit.waitingRetry');
     case 'awaiting-name':
-      return '等你命名';
+      return msg('exit.awaitingName');
     case 'awaiting-format':
-      return '等你选规格';
+      return msg('exit.awaitingFormat');
     case 'awaiting-dup':
     case 'awaiting-gap':
     case 'awaiting-collection':
-      return '等你决定';
+      return msg('exit.awaitingYou');
     case 'running':
       break;
     default:
       return '';
   }
-  if (isRecording(t)) return `录制中 ${fmtClock(p?.elapsed ?? 0)}`;
+  if (isRecording(t)) return msg('exit.recording', { time: fmtClock(p?.elapsed ?? 0) });
   const st = t.stage;
-  if (!st || st.kind === 'starting') return '正在启动…';
-  if (st.kind === 'verifying') return '检查中…';
-  if (st.kind === 'postprocess') return `${postprocessLabel(st.name)}中…`;
-  return p?.percent == null ? '下载中…' : `下载中 ${Math.floor(p.percent)}%`;
+  if (!st || st.kind === 'starting') return msg('exit.starting');
+  if (st.kind === 'verifying') return msg('exit.verifying');
+  if (st.kind === 'postprocess') return postprocessLabel(st.name);
+  return p?.percent == null ? msg('exit.downloading') : msg('exit.downloadingPercent', { percent: Math.floor(p.percent) });
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { tr } from '../i18n';
+import { says } from '../i18n/says';
 import {
   choiceToSceneArgs, coerceContainer, comboWarning, containerAllowed, defaultRec, estimateSize, extOfChoice, findAudio, findVideo,
   type FormatChoice, initialChoice, isPickable, kindOfChoice, presetForChoice, recommend, requestedOf, sameChoice, streamsFromFormats,
@@ -92,7 +94,7 @@ describe('streamsFromFormats', () => {
 
   it('muxed formats are listed only without video-only ones, sized from tbr', () => {
     expect(HLS.video.map((x) => [x.id, x.res, x.name, x.muxed, x.sizeBytes])).toEqual([
-      ['1500', '720p', '未知编码', true, 1_500_000], ['400', '360p', '未知编码', true, 400_000],
+      ['1500', '720p', '', true, 1_500_000], ['400', '360p', '', true, 400_000],
     ]);
     expect(HLS.audio).toEqual([]);
   });
@@ -116,10 +118,10 @@ describe('streamsFromFormats', () => {
 describe('recommend', () => {
   it('picks the four combinations', () => {
     expect(recommend(S).map((c) => c && [c.video, c.audio, c.container, c.audioOut, c.rec, c.label])).toEqual([
-      ['299', '140', 'mp4', 'keep', 0, '车机兼容'],
-      ['401', '251', 'mkv', 'keep', 1, '最高画质'],
-      ['397', '250', 'mkv', 'keep', 2, '体积最小'],
-      [null, '251', 'mkv', 'keep', 3, '只要音频'],
+      ['299', '140', 'mp4', 'keep', 0, says('车机兼容')],
+      ['401', '251', 'mkv', 'keep', 1, says('最高画质')],
+      ['397', '250', 'mkv', 'keep', 2, says('体积最小')],
+      [null, '251', 'mkv', 'keep', 3, says('只要音频')],
     ]);
   });
 
@@ -201,7 +203,8 @@ describe('comboWarning', () => {
     [{ video: null }, null],
   ])('%o', (o, re) => {
     const c = choice(o);
-    const w = comboWarning(c, ...pair(c));
+    const m = comboWarning(c, ...pair(c));
+    const w = m && tr(m);
     if (re) expect(w).toMatch(re);
     else expect(w).toBeNull();
   });

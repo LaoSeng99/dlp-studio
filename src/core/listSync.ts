@@ -1,3 +1,4 @@
+import { type Msg, msg } from '../shared/msg';
 import { errorLines, humanizeError, type TaskError } from './outcome';
 import { type DownloadMeta, isObj, type ParsedLine } from './runner/parse';
 import { extractUrls, sanitizeName } from './urls';
@@ -97,7 +98,7 @@ export function parsePlaylistInfo(json: unknown): PlaylistInfo | null {
   return name && url ? { name, count: num(json.playlist_count), url } : null;
 }
 
-/** `动画`, then `动画 2`: a new list may not share a name. */
+/** `Films`, then `Films 2`: a new list may not share a name. */
 export function freeName(name: string, taken: string[]): string {
   let n = name.trim();
   for (let i = 2; taken.includes(n); i++) n = `${name.trim()} ${i}`;
@@ -195,9 +196,9 @@ export function syncEnd(s: SyncState): { state: SyncState; ended: ItemOutcome | 
 }
 
 /** Why a whole channel failed, as opposed to one of its videos. */
-export function channelError(lines: string[], exitCode: number | null): string {
+export function channelError(lines: string[], exitCode: number | null): Msg {
   const e = humanizeError(lines, exitCode);
-  return e.code === 'unavailable' ? '频道不存在或已被删除，其他频道不受影响' : e.message;
+  return e.code === 'unavailable' ? msg('error.channelGone') : e.message;
 }
 
 export type ChannelPhase = 'idle' | 'wait' | 'list' | 'dl' | 'done' | 'checked' | 'error';
@@ -220,7 +221,7 @@ export interface ChannelRun {
   every: boolean;
   current: string | null;
   result: SyncResult;
-  error: string | null;
+  error: Msg | null;
 }
 
 export type ChannelEvent =
@@ -233,7 +234,7 @@ export type ChannelEvent =
   | { type: 'current'; title: string }
   | { type: 'item'; outcome: ItemOutcome }
   | { type: 'done' }
-  | { type: 'failed'; error: string }
+  | { type: 'failed'; error: Msg }
   | { type: 'stopped' };
 
 const NO_RESULT: SyncResult = { added: 0, skipped: 0, failed: 0, live: 0 };
@@ -289,10 +290,10 @@ export function shouldClearRedownload(chIds: string[], runs: Record<string, Chan
 }
 
 /** '' while nothing is typed yet counts as a problem too; the form decides when to show it. */
-export function listNameProblem(name: string, others: string[]): string | null {
+export function listNameProblem(name: string, others: string[]): Msg | null {
   const n = name.trim();
-  if (!n) return '填一个名字';
-  return others.includes(n) ? `已经有叫「${n}」的列表了` : null;
+  if (!n) return msg('lists.nameRequired');
+  return others.includes(n) ? msg('lists.nameTaken', { name: n }) : null;
 }
 
 export interface NewListDraft {
@@ -306,9 +307,9 @@ export interface NewListDraft {
 
 const ABSOLUTE = /^([a-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/i;
 
-export function validateNewList(d: NewListDraft, existingNames: string[], root: string): { problem: string | null; dir: string; urls: string[]; ignored: number } {
+export function validateNewList(d: NewListDraft, existingNames: string[], root: string): { problem: Msg | null; dir: string; urls: string[]; ignored: number } {
   const dir = d.dirTouched ? d.dir.trim() : `${root.replace(/[\\/]+$/, '')}\\${sanitizeName(d.name)}`;
-  const problem = listNameProblem(d.name, existingNames) ?? (ABSOLUTE.test(dir) ? null : '保存位置要写完整路径，例如 D:\\Videos');
+  const problem = listNameProblem(d.name, existingNames) ?? (ABSOLUTE.test(dir) ? null : msg('lists.fullPath'));
   return { problem, dir, ...extractUrls(d.urls) };
 }
 

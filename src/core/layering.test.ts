@@ -39,7 +39,8 @@ function violations(files: Record<string, string>): string[] {
   const out: string[] = [];
   for (const [file, source] of Object.entries(files)) {
     const layer = layerOf(file);
-    if (!layer) continue;
+    // Tests may read messages in a language.
+    if (!layer || file.endsWith('.test.ts')) continue;
     for (const spec of importsOf(source)) {
       if (spec.startsWith('.')) {
         const target = layerOf(resolve(file, spec) + '/');

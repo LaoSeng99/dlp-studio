@@ -1,5 +1,6 @@
 import initSqlJs from 'sql.js';
 import { describe, expect, it, vi } from 'vitest';
+import { msg } from '../../shared/msg';
 import { lazyExecutor } from '../sql/executor';
 import { type NewHistoryRow, historyRepo } from '../sql/repos/history';
 import { settingsRepo } from '../sql/repos/settings';
@@ -17,6 +18,7 @@ describe('sql.js database', () => {
       '../../../src-tauri/migrations/003_queue.sql',
       '../../../src-tauri/migrations/004_list_items_banner.sql',
       '../../../src-tauri/migrations/005_history_job.sql',
+      '../../../src-tauri/migrations/006_history_error_msg.sql',
     ]);
     const db = await open();
     const tables = await db.select<{ name: string }>(
@@ -87,8 +89,23 @@ describe('history repo', () => {
     expect((await db.select('SELECT * FROM history WHERE id = 1'))[0]).toEqual({
       id: 1, kind: 'video', status: 'failed', url: 'https://example.com/v', host: 'example.com', title: 'T', uploader: null,
       thumbnail: null, extractor: 'Generic', video_id: 'v', file_path: null, size_bytes: 12, preset_id: 'video-best',
-      list_id: null, args_json: '[]', job_json: null, error: 'boom', started_at: 5, finished_at: 9, url_key: 'example.com/v',
+      list_id: null, args_json: '[]', job_json: null, error: 'boom', error_msg: null, started_at: 5, finished_at: 9, url_key: 'example.com/v',
     });
+  });
+
+  it('an error reads back as it was written, whether text or a translatable message', async () => {
+    const db = await open();
+    const repo = historyRepo(db);
+    const row = (error: NewHistoryRow['error']): NewHistoryRow => ({
+      kind: 'video', status: 'failed', url: 'https://example.com/v', urlKey: null, host: null, title: null, uploader: null, thumbnail: null, extractor: null,
+      videoId: null, filePath: null, sizeBytes: null, presetId: 'video-best', listId: null, argsJson: '[]', jobJson: null, error, startedAt: null, finishedAt: 9,
+    });
+    const errors = [null, 'KeyError: x', msg('error.denied', { status: '403' })];
+    for (const e of errors) await repo.insert(row(e));
+    expect((await repo.page({ status: 'all', source: 'all', q: '' }, null, 9)).map((h) => h.error)).toEqual([...errors].reverse());
+    expect((await repo.rows([3]))[0]).toMatchObject({ error: errors[2], job: null });
+    expect((await repo.rows([3]))[0]).not.toHaveProperty('errorMsg');
+    expect(await db.select('SELECT error FROM history WHERE id = 3')).toEqual([{ error: null }]);
   });
 
   it('findDone matches done rows by url_key or by extractor and id, latest first', async () => {

@@ -1,3 +1,5 @@
+import { type Msg, msg } from '../shared/msg';
+
 export type ErrorCode =
   | 'bot'
   | 'login'
@@ -26,7 +28,8 @@ export type ErrorCode =
 
 export interface TaskError {
   code: ErrorCode;
-  message: string;
+  /** Text on tasks saved before 2026-12-26. */
+  message: Msg;
 }
 
 /** yt-dlp sometimes prints a bare `ERROR: ` and puts the text on the next line (docs/spikes/retry-fragments.md #3). */
@@ -42,53 +45,53 @@ export function errorLines(lines: string[]): string[] {
   return out;
 }
 
-type Rule = { code: ErrorCode; re: RegExp; message: (m: RegExpExecArray) => string };
+type Rule = { code: ErrorCode; re: RegExp; message: (m: RegExpExecArray) => Msg };
 
 // Order matters: a 403 on a fragment also ends in "fragment N not found", and denied must win so it is not auto-retried.
 // The bot check carries the cookies hint too, and Cloudflare's text has a 403 in it (docs/spikes/stage7-errors.md).
 const RULES: Rule[] = [
-  { code: 'bot', re: /not a bot|captcha/i, message: () => '网站怀疑这是自动下载，过一阵或换个网络再试' },
-  { code: 'login', re: /confirm your age/i, message: () => '有年龄限制，要登录才能观看，v1 暂不支持 cookies' },
-  { code: 'drm', re: /\bDRM[ -]protect/i, message: () => '视频有 DRM 保护，不能下载' },
-  { code: 'upcoming', re: /live event will begin|\bpremieres in\b/i, message: () => '还没开播，开播后再试' },
+  { code: 'bot', re: /not a bot|captcha/i, message: () => msg('error.bot') },
+  { code: 'login', re: /confirm your age/i, message: () => msg('error.age') },
+  { code: 'drm', re: /\bDRM[ -]protect/i, message: () => msg('error.drm') },
+  { code: 'upcoming', re: /live event will begin|\bpremieres in\b/i, message: () => msg('error.upcoming') },
   {
     code: 'login',
     re: /--cookies|\bsign in\b|login required|registered users|members[- ]only/i,
-    message: () => '需要登录才能观看，v1 暂不支持 cookies',
+    message: () => msg('error.login'),
   },
   {
     code: 'geo',
     re: /geo[- ]?restrict|available (?:in|from) your (?:country|location)/i,
-    message: () => '这个视频在你所在的地区不可用',
+    message: () => msg('error.geo'),
   },
-  { code: 'blocked', re: /Cloudflare anti-bot/i, message: () => '被网站的 Cloudflare 防护拦住了，换一个开了「浏览器伪装」的预设再试' },
+  { code: 'blocked', re: /Cloudflare anti-bot/i, message: () => msg('error.blocked') },
   {
     code: 'denied',
     re: /HTTP Error (401|403|410)\b/,
-    message: (m) => `链接被拒绝（${m[1]}）：可能已过期、换了网络，或需要来源页`,
+    message: (m) => msg('error.denied', { status: m[1] }),
   },
-  { code: 'disk', re: /No space left|\[Errno 28\]|WinError 112\b/i, message: () => '磁盘空间不够了，腾出空间后重试' },
-  { code: 'fragment', re: /fragment \d+ not found, unable to continue/, message: () => '有片段下载不到，已中止' },
-  { code: 'part-frag', re: /\.part-Frag\d+/, message: () => '并发分片的临时文件找不到了' },
-  { code: 'rate', re: /HTTP Error 429\b|rate-limited/i, message: () => '请求太频繁，被网站限制了，过一阵再试' },
-  { code: 'disk', re: /WinError 32\b/, message: () => '文件正被别的程序占用，关掉它再重试' },
+  { code: 'disk', re: /No space left|\[Errno 28\]|WinError 112\b/i, message: () => msg('error.diskFull') },
+  { code: 'fragment', re: /fragment \d+ not found, unable to continue/, message: () => msg('error.fragment') },
+  { code: 'part-frag', re: /\.part-Frag\d+/, message: () => msg('error.partFrag') },
+  { code: 'rate', re: /HTTP Error 429\b|rate-limited/i, message: () => msg('error.rate') },
+  { code: 'disk', re: /WinError 32\b/, message: () => msg('error.fileInUse') },
   // Windows says the same for a locked file and a folder without permission.
-  { code: 'disk', re: /unable to open for writing: \[Errno 13\]/, message: () => '写不进文件：可能被别的程序占用，或者没有这个文件夹的权限' },
-  { code: 'disk', re: /Unable to create directory: \[WinError 3\]/, message: () => '找不到保存的位置，检查那个磁盘是不是没接上' },
-  { code: 'disk', re: /WinError 5\]|Unable to create directory/, message: () => '写不进保存的文件夹：没有权限，或者那里已经有同名文件' },
+  { code: 'disk', re: /unable to open for writing: \[Errno 13\]/, message: () => msg('error.cannotWrite') },
+  { code: 'disk', re: /Unable to create directory: \[WinError 3\]/, message: () => msg('error.noDrive') },
+  { code: 'disk', re: /WinError 5\]|Unable to create directory/, message: () => msg('error.noFolder') },
   {
     code: 'unavailable',
     re: /video unavailable|is unavailable|has been removed|no longer available|does not exist|private video|HTTP Error 404\b/i,
-    message: () => '视频已不可用',
+    message: () => msg('error.unavailable'),
   },
-  { code: 'unsupported', re: /Unsupported URL/, message: () => '不支持这个网址' },
-  { code: 'format', re: /Requested format is not available/, message: () => '这个视频没有预设要的格式，换个预设或手动选规格' },
-  { code: 'server', re: /HTTP Error (5\d\d)\b/, message: (m) => `网站暂时出错（${m[1]}），稍后重试` },
-  { code: 'cert', re: /CERTIFICATE_VERIFY_FAILED/, message: () => '网站的安全证书通不过检查，也可能是代理或杀毒软件换掉了证书' },
+  { code: 'unsupported', re: /Unsupported URL/, message: () => msg('error.unsupported') },
+  { code: 'format', re: /Requested format is not available/, message: () => msg('error.format') },
+  { code: 'server', re: /HTTP Error (5\d\d)\b/, message: (m) => msg('error.server', { status: m[1] }) },
+  { code: 'cert', re: /CERTIFICATE_VERIFY_FAILED/, message: () => msg('error.cert') },
   {
     code: 'network',
     re: /timed? ?out|getaddrinfo|failed to resolve|name resolution|connection (?:reset|refused|aborted)|network is unreachable|urlopen error|WinError 100(?:51|54|60|61)|unable to connect/i,
-    message: () => '网络不可用，检查连接后重试',
+    message: () => msg('error.network'),
   },
 ];
 
@@ -101,12 +104,12 @@ export function humanizeError(lines: string[], exitCode: number | null = null): 
     }
   }
   const last = errors.length > 0 ? errors[errors.length - 1] : lastNonEmpty(lines);
-  return { code: 'unknown', message: last ?? `yt-dlp 退出码 ${exitCode ?? '未知'}` };
+  return { code: 'unknown', message: last ?? (exitCode === null ? msg('error.exitCodeUnknown') : msg('error.exitCode', { code: exitCode })) };
 }
 
-export const noFile = (): TaskError => ({ code: 'empty', message: '这个链接里没有找到可以下载的视频' });
+export const noFile = (): TaskError => ({ code: 'empty', message: msg('error.noFile') });
 
-export const spawnFailed = (message: string): TaskError => ({ code: 'spawn', message: `无法启动：${message}` });
+export const spawnFailed = (why: string): TaskError => ({ code: 'spawn', message: msg('error.spawn', { why }) });
 
 function lastNonEmpty(lines: string[]): string | null {
   for (let i = lines.length - 1; i >= 0; i--) {

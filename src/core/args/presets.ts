@@ -1,23 +1,20 @@
+import { type Msg, msg } from '../../shared/msg';
 import type { Preset, PresetOptions, SceneId } from './types';
 
+const text = (id: SceneId) => ({ name: msg(`preset.${id}.name`), short: msg(`preset.${id}.short`), desc: msg(`preset.${id}.desc`) });
+
 /** `short` is the card chip, `desc` the queue's preset line (mock PRESETS). */
-export const SCENES: Record<SceneId, { name: string; short: string; desc: string; args: string[] }> = {
+export const SCENES: Record<SceneId, { name: Msg; short: Msg; desc: Msg; args: string[] }> = {
   'music-compat': {
-    name: '音乐·车机兼容',
-    short: '音乐·车机',
-    desc: '转成 MP3，有原生 MP3 就不转码',
+    ...text('music-compat'),
     args: ['-f', 'bestaudio[acodec^=mp3]/bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '0'],
   },
   'music-best': {
-    name: '音乐·最高音质',
-    short: '音乐·最高',
-    desc: '保留原始编码（通常是 Opus）',
+    ...text('music-best'),
     args: ['-f', 'bestaudio/best', '-x'],
   },
   'video-compat': {
-    name: '视频·车机兼容',
-    short: '视频·车机',
-    desc: 'H.264 + AAC，最高 1080p，MP4',
+    ...text('video-compat'),
     // Stereo first, as some car players are silent on 5.1; `<=?` keeps tracks with unknown channels.
     args: [
       '-f',
@@ -27,15 +24,11 @@ export const SCENES: Record<SceneId, { name: string; short: string; desc: string
     ],
   },
   'video-best': {
-    name: '视频·最高画质',
-    short: '视频·最高',
-    desc: '任意编码，MKV 封装，不转码',
+    ...text('video-best'),
     args: ['-f', 'bestvideo+bestaudio/best', '--merge-output-format', 'mkv'],
   },
   'video-recode': {
-    name: '视频·强制转码',
-    short: '视频·转码',
-    desc: '慢，兼容性最好',
+    ...text('video-recode'),
     args: ['--recode-video', 'mp4'],
   },
 };

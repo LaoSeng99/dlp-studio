@@ -1,3 +1,4 @@
+import type { Msg } from '../../shared/msg';
 import type { FormatChoice } from '../formats';
 
 export interface Paths {
@@ -33,7 +34,8 @@ export interface PresetOptions {
 
 export interface Preset {
   id: string;
-  name: string;
+  /** What the user typed; a built-in one is translated. */
+  name: Msg;
   builtin: boolean;
   base: SceneId;
   opts: PresetOptions;
@@ -51,9 +53,9 @@ export type Job =
       skipMissing?: boolean;
       /** Drops -N: the retry after a .part-FragN error, which concurrent fragments can cause on Windows. */
       singleConn?: boolean;
-      /** "重新下载" of an incomplete file. Implies --no-continue (stage3-io.md #3), so never on an auto-resume. */
+      /** "Download again" for an incomplete file. Implies --no-continue (stage3-io.md #3), so never on an auto-resume. */
       forceOverwrites?: boolean;
-      /** `FIELD:VALUE` pairs from the "换新链接续传" form, each sent as --add-headers. */
+      /** `FIELD:VALUE` pairs from the "Resume with new link" form, each sent as --add-headers. */
       headers?: string[];
       /** Only live recordings get --hls-use-mpegts; on VOD it would skip FixupM3u8 (disguised-hls.md). */
       live?: boolean;

@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useT } from '../../i18n/react';
 import s from './controls.module.css';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'go' | 'pb' | 'soft' | 'ghost' | 'danger' };
@@ -70,13 +71,14 @@ export function Stepper({ value, min, max, onChange, label }: {
   onChange(v: number): void;
   label: string;
 }) {
+  const { t } = useT();
   return (
     <div className={s.stepper} role="group" aria-label={label}>
-      <button type="button" aria-label="减少" disabled={value <= min} onClick={() => onChange(value - 1)}>
+      <button type="button" aria-label={t('common.decrease')} disabled={value <= min} onClick={() => onChange(value - 1)}>
         −
       </button>
       <b aria-live="polite">{value}</b>
-      <button type="button" aria-label="增加" disabled={value >= max} onClick={() => onChange(value + 1)}>
+      <button type="button" aria-label={t('common.increase')} disabled={value >= max} onClick={() => onChange(value + 1)}>
         +
       </button>
     </div>

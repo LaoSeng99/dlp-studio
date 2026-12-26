@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tr } from '../i18n';
 import { errorLines, humanizeError, type ErrorCode } from './outcome';
 
 describe('errorLines', () => {
@@ -113,11 +114,11 @@ describe('humanizeError', () => {
   ])('tells disk problems apart: %s', (line, part) => {
     const e = humanizeError([line], 1);
     expect(e.code).toBe('disk');
-    expect(e.message).toContain(part);
+    expect(tr(e.message)).toContain(part);
   });
 
   it('puts the HTTP status into the denied message', () => {
-    expect(humanizeError(['ERROR: HTTP Error 401: Unauthorized'], 1).message).toBe(
+    expect(tr(humanizeError(['ERROR: HTTP Error 401: Unauthorized'], 1).message)).toBe(
       '链接被拒绝（401）：可能已过期、换了网络，或需要来源页',
     );
   });
@@ -131,7 +132,7 @@ describe('humanizeError', () => {
 
   it('without any ERROR line uses the last non-empty line, then the exit code', () => {
     expect(humanizeError(['Traceback ...', 'KeyError: x', '  '], 1).message).toBe('KeyError: x');
-    expect(humanizeError([], 3221225786).message).toBe('yt-dlp 退出码 3221225786');
-    expect(humanizeError([], null).message).toBe('yt-dlp 退出码 未知');
+    expect(tr(humanizeError([], 3221225786).message)).toBe('yt-dlp 退出码 3221225786');
+    expect(tr(humanizeError([], null).message)).toBe('yt-dlp 退出码 未知');
   });
 });

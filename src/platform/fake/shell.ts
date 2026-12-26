@@ -14,7 +14,7 @@ export function createFakeShell(files: FakeFiles): FakeShell {
     calls,
     inUse,
     async trash(path) {
-      if (inUse.has(path)) throw '文件没有删除，可能正被别的程序使用';
+      if (inUse.has(path)) throw 'still there';
       calls.push({ op: 'trash', path });
       return files.facts.delete(path);
     },

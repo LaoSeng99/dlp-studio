@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react';
+import { useT } from '../../i18n/react';
 import { Icon } from './Icon';
 import s from './Modal.module.css';
 
@@ -20,6 +21,7 @@ export function Modal({ title, sub, width = 560, onClose, level = 0, lead, tabs,
   foot: ReactNode;
   children?: ReactNode;
 }) {
+  const { t } = useT();
   const me = useRef({ level });
   // Its own effect: a new onClose on every render must not move this window to the front.
   useEffect(() => {
@@ -47,7 +49,7 @@ export function Modal({ title, sub, width = 560, onClose, level = 0, lead, tabs,
             <h3>{title}</h3>
             {sub && <small>{sub}</small>}
           </div>
-          <button type="button" className={s.cb} aria-label="关闭" onClick={onClose}>
+          <button type="button" className={s.cb} aria-label={t('common.close')} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>

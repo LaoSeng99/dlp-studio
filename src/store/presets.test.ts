@@ -1,5 +1,6 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '../i18n';
 import { flatten } from '../core/args/build';
 import { presetShort } from '../core/queue';
 import { createFakePlatform, type FakePlatform } from '../platform/fake';
@@ -46,10 +47,10 @@ describe('presets slice', () => {
     const a = s().copyPreset('video-best');
     const b = s().copyPreset('video-best');
     expect(presetFor(s(), b).name).toBe('我的 · 视频·最高画质 2');
-    expect(s().renamePreset(a, '  ')).toBe('填一个名字');
-    expect(s().renamePreset(a, presetFor(s(), b).name)).toContain('已经有叫');
-    expect(s().renamePreset(a, '视频·车机兼容')).toContain('已经有叫');
-    expect(s().renamePreset(a, presetFor(s(), a).name)).toBeNull();
+    expect(tr(s().renamePreset(a, '  ')!)).toBe('填一个名字');
+    expect(tr(s().renamePreset(a, tr(presetFor(s(), b).name))!)).toContain('已经有叫');
+    expect(tr(s().renamePreset(a, '视频·车机兼容')!)).toContain('已经有叫');
+    expect(s().renamePreset(a, tr(presetFor(s(), a).name))).toBeNull();
   });
 
   it('a built-in preset cannot be changed', async () => {
@@ -91,7 +92,7 @@ describe('presets slice', () => {
     s().setPresetOptions(id, { embedMetadata: false });
     expect(await s().deletePreset(id)).toBe(true);
     expect(s().settings.queuePresetId).toBe('video-best');
-    expect(presetShort(s().tasks[two])).toBe('我的 · 音乐·最高音质');
+    expect(tr(presetShort(s().tasks[two]))).toBe('我的 · 音乐·最高音质');
     await vi.runAllTimersAsync();
     const args = run.mock.calls.find(([x]) => x === two)![1];
     expect(args).toEqual(flatten(s().tasks[two].segments!));
@@ -141,6 +142,6 @@ describe('presets slice', () => {
     await s().updateSettings({ queuePresetId: id });
     s().addFromText('https://example.com/v/fragment-gap');
     await vi.runAllTimersAsync();
-    expect(Object.values(s().tasks)[0].gap?.reason).toBe(reason);
+    expect(tr(Object.values(s().tasks)[0].gap?.reason ?? '')).toBe(reason);
   });
 });

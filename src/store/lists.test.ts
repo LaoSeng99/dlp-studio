@@ -1,5 +1,7 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '../i18n';
+import { says } from '../i18n/says';
 import { flatten } from '../core/args/build';
 import { createFakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
@@ -50,7 +52,7 @@ describe('creating', () => {
   it('refuses a taken name; music presets go under the music folder', async () => {
     const { s, make } = await setup();
     await make([]);
-    expect(await s().createList({ name: 'CC ', presetId: 'video-best', dir: '', dirTouched: false, urls: '' })).toContain('已经有叫');
+    expect(tr((await s().createList({ name: 'CC ', presetId: 'video-best', dir: '', dirTouched: false, urls: '' }))!)).toContain('已经有叫');
     expect(await s().createList({ name: '歌', presetId: 'music-compat', dir: '', dirTouched: false, urls: '' })).toBeNull();
     expect(s().lists[s().currentListId!].outputDir).toBe('C:\\Users\\fake\\Music\\歌');
   });
@@ -59,7 +61,7 @@ describe('creating', () => {
     const { s, make } = await setup();
     const { ch } = await make(['https://example.com/@removed', 'https://example.com/@cc']);
     await all();
-    expect(s().runs[ch[0]]).toMatchObject({ phase: 'error', error: '频道不存在或已被删除，其他频道不受影响' });
+    expect(s().runs[ch[0]]).toMatchObject({ phase: 'error', error: says('频道不存在或已被删除，其他频道不受影响') });
     expect(s().runs[ch[1]].phase).toBe('checked');
   });
 });
@@ -102,7 +104,7 @@ describe('syncing', () => {
     expect(s().runs[ch[0]]).toMatchObject({ phase: 'done', result: { added: 3, failed: 1 } });
     expect(s().channels[ch[0]].fresh).toBe(1);
     expect(history.mock.calls.map(([r]) => r).find((r) => r.status === 'failed')).toMatchObject({
-      url: 'https://example.com/watch?v=one-fails-3', title: 'Elephants Dream', videoId: 'one-fails-3', error: '视频已不可用',
+      url: 'https://example.com/watch?v=one-fails-3', title: 'Elephants Dream', videoId: 'one-fails-3', error: says('视频已不可用'),
     });
     // Kept so the next sync resumes.
     expect(platform.files.temps.size).toBe(1);
@@ -201,7 +203,7 @@ describe('stopping, removing, deleting', () => {
     expect(s().channels[ch[0]]).toMatchObject({ recorded: done, fresh: 4 - done });
     expect(history.mock.calls.every(([r]) => r.status === 'done')).toBe(true);
     expect(platform.files.temps.size).toBe(1);
-    expect(toasts.filter((t) => t === CHANNEL_STOPPED_TOAST)).toHaveLength(1);
+    expect(toasts.filter((t) => t === tr(CHANNEL_STOPPED_TOAST))).toHaveLength(1);
     s().syncChannels(ch);
     await all();
     expect(s().runs[ch[0]]).toMatchObject({ phase: 'done', result: { added: 4 - done } });
@@ -257,7 +259,7 @@ describe('stopping, removing, deleting', () => {
     expect(platform.archive.lines.has(id)).toBe(false);
     expect(platform.files.temps.size).toBe(0);
     expect((await platform.db.lists.load()).items).toEqual([]);
-    expect(toasts[toasts.length - 1]).toBe(LIST_DELETED_TOAST);
+    expect(toasts[toasts.length - 1]).toBe(tr(LIST_DELETED_TOAST));
   });
 
   it('removing a channel keeps the archive, so adding it back finds nothing new; not while busy', async () => {
@@ -281,7 +283,7 @@ describe('editing', () => {
     const { s, make, toasts } = await setup();
     const { id } = await make(['https://example.com/@a']);
     expect(s().addChannels(id, 'https://EXAMPLE.com/@a')).toBe(0);
-    expect(toasts[toasts.length - 1]).toBe(CHANNEL_DUPLICATE_TOAST);
+    expect(toasts[toasts.length - 1]).toBe(tr(CHANNEL_DUPLICATE_TOAST));
     expect(s().addChannels(id, 'https://example.com/@a https://example.com/@b\nhttps://example.com/@c')).toBe(2);
     expect(s().addChannels(id, 'nothing')).toBe(0);
     await all();
@@ -293,7 +295,7 @@ describe('editing', () => {
     await a.make([], 'one');
     const { id } = await a.make(['https://example.com/@cc'], 'two');
     await all();
-    expect(a.s().renameList(id, 'one')).toContain('已经有叫');
+    expect(tr(a.s().renameList(id, 'one')!)).toContain('已经有叫');
     expect(a.s().renameList(id, ' three ')).toBeNull();
     a.s().setListPreset(id, 'music-best');
     a.s().setListDir(id, 'E:\\x');

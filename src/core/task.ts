@@ -1,6 +1,7 @@
 import type { SceneId, Segment } from './args/types';
 import type { FormatChoice, StreamSet } from './formats';
 import type { Collection } from './collection';
+import { type Msg, msg } from '../shared/msg';
 import { humanizeError, noFile, spawnFailed, type TaskError } from './outcome';
 import type { DownloadMeta, RequestedFormat } from './runner/parse';
 import type { Settled } from './runner/pool';
@@ -70,7 +71,7 @@ export interface Task {
   choice: FormatChoice | null;
   /** From the prefetch, for the format picker. Only kept while the task has not started. */
   streams: StreamSet | null;
-  /** Pasted with 先选规格 on. */
+  /** Pasted with "pick format first" on. */
   pickFirst: boolean;
   kind: 'video' | 'music';
   status: TaskStatus;
@@ -95,10 +96,10 @@ export interface Task {
   /** Fallbacks already applied: skipping missing fragments, and a single connection after a .part-Frag error. */
   skipMode: boolean;
   singleConn: boolean;
-  /** Done but with a hole, e.g. "缺 1 个片段（约 2 秒）"; null when the file checked out or was not checked. */
-  incomplete: string | null;
+  /** Done but with a hole, e.g. "1 fragment missing (about 2 s)"; null when the file checked out or was not checked. */
+  incomplete: Msg | null;
   /** Set while awaiting-gap. `broken`: the file does not open, so accepting it means failing. */
-  gap: { reason: string; broken: boolean } | null;
+  gap: { reason: Msg; broken: boolean } | null;
   /** Refill runs so far. */
   gapRound: number;
   /** Set while awaiting-dup: the past download, and where the task goes if the user downloads again. */
@@ -148,7 +149,7 @@ export type TaskEvent =
   | { type: 'relink'; url: string }
   | { type: 'verify' }
   | ({ type: 'tool-run' } & ToolRun)
-  | { type: 'verified'; result: { ok: true; incomplete: string | null } | { ok: false; message: string } | { ok: 'gap'; reason: string; broken: boolean }; at: number }
+  | { type: 'verified'; result: { ok: true; incomplete: Msg | null } | { ok: false; message: Msg } | { ok: 'gap'; reason: Msg; broken: boolean }; at: number }
   | { type: 'gap-accepted'; at: number }
   | { type: 'auto-retry'; round: number; at: number; fragment: number | null }
   | { type: 'settled'; settled: Settled; at: number };
@@ -297,7 +298,7 @@ function settle(t: Task, s: Settled, at: number): Task {
   } else if (s.kind === 'exit') {
     status = 'failed';
     error = humanizeError(t.stderrTail, s.code);
-    if (error.code === 'format' && t.choice) error = { code: 'format', message: '选的规格已经没有了，清除这张卡片后重新粘贴再选' };
+    if (error.code === 'format' && t.choice) error = { code: 'format', message: msg('error.pickedGone') };
   } else {
     status = 'failed';
     error = spawnFailed(s.message);

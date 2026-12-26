@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { says } from '../i18n/says';
 import { planStages } from './stage';
 import { createTask } from './task';
 import { judge, needsVerify, parseProbe, probeArgs, repairArgs } from './verify';
@@ -19,13 +20,13 @@ describe('parseProbe', () => {
 
 describe('judge', () => {
   it('cannot open: broken', () => {
-    expect(judge(null, base)).toEqual({ kind: 'broken', message: '缺的是关键片段，文件打不开' });
+    expect(judge(null, base)).toEqual({ kind: 'broken', message: says('缺的是关键片段，文件打不开') });
   });
 
   it('MPEG-TS inside an .mp4, or far too long: repair once, then broken', () => {
     expect(judge(ok(60, 'mpegts'), base)).toEqual({ kind: 'repair' });
     expect(judge(ok(90034.9), base)).toEqual({ kind: 'repair' });
-    expect(judge(ok(60, 'mpegts'), { ...base, repaired: true })).toEqual({ kind: 'broken', message: '重新封装后仍然不对：容器还是 MPEG-TS' });
+    expect(judge(ok(60, 'mpegts'), { ...base, repaired: true })).toEqual({ kind: 'broken', message: says('重新封装后仍然不对：容器还是 MPEG-TS') });
     expect(judge(ok(90034.9), { ...base, repaired: true }).kind).toBe('broken');
   });
 
@@ -34,9 +35,9 @@ describe('judge', () => {
   });
 
   it('skipped fragments or 2+ seconds short: incomplete', () => {
-    expect(judge(ok(58), { ...base, skipped: 1 })).toEqual({ kind: 'incomplete', reason: '缺 1 个片段（约 2 秒）' });
-    expect(judge(ok(60), { ...base, skipped: 2 })).toEqual({ kind: 'incomplete', reason: '缺 2 个片段' });
-    expect(judge(ok(55), base)).toEqual({ kind: 'incomplete', reason: '比预期短 5 秒' });
+    expect(judge(ok(58), { ...base, skipped: 1 })).toEqual({ kind: 'incomplete', reason: says('缺 1 个片段（约 2 秒）') });
+    expect(judge(ok(60), { ...base, skipped: 2 })).toEqual({ kind: 'incomplete', reason: says('缺 2 个片段') });
+    expect(judge(ok(55), base)).toEqual({ kind: 'incomplete', reason: says('比预期短 5 秒') });
     expect(judge(ok(58.5), base)).toEqual({ kind: 'ok' });
   });
 

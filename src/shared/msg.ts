@@ -9,10 +9,13 @@ type Unplural<K> = K extends `${infer Base}_${'one' | 'other'}` ? Base : K;
 /** Every key in zh-Hans.json, with the plural suffix taken off. */
 export type MsgKey = Unplural<Leaf<typeof zhHans>>;
 
-export type MsgParams = Record<string, string | number | Msg>;
+export type MsgParams = Record<string, string | number | Keyed>;
+export interface Keyed {
+  key: MsgKey;
+  params?: MsgParams;
+}
 
-/** Text that is translated only when shown (ADR-0007). `raw` has no translation, such as yt-dlp's own errors. */
-export type Msg = { key: MsgKey; params?: MsgParams } | { raw: string };
+/** Text that is translated only when shown (ADR-0007). A plain string has no translation: yt-dlp's own errors, names the user typed. */
+export type Msg = Keyed | string;
 
-export const msg = (key: MsgKey, params?: MsgParams): Msg => (params ? { key, params } : { key });
-export const raw = (text: string): Msg => ({ raw: text });
+export const msg = (key: MsgKey, params?: MsgParams): Keyed => (params ? { key, params } : { key });

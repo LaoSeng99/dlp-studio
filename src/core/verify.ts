@@ -1,3 +1,4 @@
+import { type Msg, msg } from '../shared/msg';
 import type { Task } from './task';
 
 /** What ffprobe says about a finished file (`-show_entries format=duration,format_name -of json`). */
@@ -8,9 +9,9 @@ export interface Probe {
 
 export type Verdict =
   | { kind: 'ok' }
-  | { kind: 'incomplete'; reason: string }
+  | { kind: 'incomplete'; reason: Msg }
   | { kind: 'repair' }
-  | { kind: 'broken'; message: string };
+  | { kind: 'broken'; message: Msg };
 
 export const probeArgs = (file: string): string[] => ['-v', 'error', '-show_entries', 'format=duration,format_name', '-of', 'json', file];
 
@@ -49,17 +50,16 @@ export function needsVerify(t: Task): boolean {
 
 /** components.md §5.1 verifying rules. `repaired` means the remux already ran once, so a bad result is final. */
 export function judge(p: Probe | null, c: { file: string; expectedSec?: number; skipped: number; repaired: boolean }): Verdict {
-  if (!p) return { kind: 'broken', message: '缺的是关键片段，文件打不开' };
+  if (!p) return { kind: 'broken', message: msg('verify.unopenable') };
   const tsInside = p.formatName.split(',').includes('mpegts') && extOf(c.file) !== 'ts';
   const expected = c.expectedSec;
   const tooLong = expected !== undefined && expected > 0 && p.durationSec > expected * 1.5;
   if (tsInside || tooLong) {
     if (!c.repaired) return { kind: 'repair' };
-    const what = tsInside ? '容器还是 MPEG-TS' : `时长 ${Math.round(p.durationSec)} 秒，远超预期的 ${Math.round(expected!)} 秒`;
-    return { kind: 'broken', message: `重新封装后仍然不对：${what}` };
+    return { kind: 'broken', message: tsInside ? msg('verify.stillTs') : msg('verify.tooLong', { actual: Math.round(p.durationSec), expected: Math.round(expected!) }) };
   }
   const short = expected !== undefined && expected - p.durationSec >= 2 ? Math.round(expected - p.durationSec) : 0;
-  if (c.skipped > 0) return { kind: 'incomplete', reason: `缺 ${c.skipped} 个片段${short ? `（约 ${short} 秒）` : ''}` };
-  if (short) return { kind: 'incomplete', reason: `比预期短 ${short} 秒` };
+  if (c.skipped > 0) return { kind: 'incomplete', reason: short ? msg('verify.missingShort', { count: c.skipped, sec: short }) : msg('verify.missing', { count: c.skipped }) };
+  if (short) return { kind: 'incomplete', reason: msg('verify.short', { sec: short }) };
   return { kind: 'ok' };
 }

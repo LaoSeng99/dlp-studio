@@ -1,3 +1,5 @@
+import { type Lang, type Msg, msg } from '../shared/msg';
+
 const UNITS = ['B', 'KB', 'MB', 'GB'] as const;
 
 function unitOf(n: number): number {
@@ -39,19 +41,28 @@ export function fmtClock(sec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 }
 
-/** `刚刚`, `5 分钟前`, `2 小时前`, `昨天 21:30`, `3 天前`, then the date. */
-export function fmtAgo(at: number, now: number): string {
-  const min = Math.floor((now - at) / 60_000);
-  if (min < 1) return '刚刚';
-  if (min < 60) return `${min} 分钟前`;
-  const midnight = new Date(now).setHours(0, 0, 0, 0);
-  if (at >= midnight) return `${Math.floor(min / 60)} 小时前`;
+/** `21:30` */
+export function fmtTime(at: number): string {
   const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** `Dec 3`, with the year once it is not this one. */
+export function fmtDate(at: number, now: number, lang: Lang): string {
+  const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+  return new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) }).format(at);
+}
+
+/** Minutes, hours, `yesterday 21:30`, days, then the date. */
+export function fmtAgo(at: number, now: number, lang: Lang): Msg {
+  const min = Math.floor((now - at) / 60_000);
+  if (min < 1) return msg('time.now');
+  if (min < 60) return msg('time.minutesAgo', { count: min });
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  if (at >= midnight) return msg('time.hoursAgo', { count: Math.floor(min / 60) });
   const days = Math.round((midnight - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
-  if (days === 1) return `昨天 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  if (days < 7) return `${days} 天前`;
-  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
-  return d.getFullYear() === new Date(now).getFullYear() ? md : `${d.getFullYear()}年${md}`;
+  if (days === 1) return msg('time.yesterdayAt', { time: fmtTime(at) });
+  return days < 7 ? msg('time.daysAgo', { count: days }) : fmtDate(at, now, lang);
 }
 
 /** `117 / 196 MB`: both sides in the total's unit. */

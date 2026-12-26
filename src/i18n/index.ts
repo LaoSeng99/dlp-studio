@@ -24,9 +24,12 @@ export function setLanguage(lang: Lang): void {
   if (lang !== currentLang()) void i18n.changeLanguage(lang);
 }
 
-export function t(key: MsgKey, params?: MsgParams): string {
-  const flat = params && Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === 'object' ? tr(v) : v]));
-  return i18n.t(key, flat ?? {});
-}
+export const flatParams = (params: MsgParams = {}): Record<string, string | number> =>
+  Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === 'object' ? tr(v) : v]));
 
-export const tr = (m: Msg): string => ('raw' in m ? m.raw : t(m.key, m.params));
+export const t = (key: MsgKey, params?: MsgParams): string => i18n.t(key, flatParams(params));
+
+export const tr = (m: Msg): string => (typeof m === 'string' ? m : t(m.key, m.params));
+
+/** For text a user's data may hold from when another language was on. */
+export const inEveryLang = (key: MsgKey): string[] => LANGS.map((lng) => i18n.t(key, { lng }));

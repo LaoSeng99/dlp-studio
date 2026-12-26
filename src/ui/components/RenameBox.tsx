@@ -1,4 +1,6 @@
 import { type ReactNode, useState } from 'react';
+import { useT } from '../../i18n/react';
+import type { Msg } from '../../shared/msg';
 import c from './Card.module.css';
 import { Icon } from './Icon';
 import s from './RenameBox.module.css';
@@ -8,13 +10,14 @@ export function RenameBox({ label, name, save, onDone, children }: {
   label: string;
   name: string;
   /** Returns why it refused, or null. */
-  save(name: string): string | null;
+  save(name: string): Msg | null;
   onDone(): void;
   /** Stays beside the box, inside the heading. */
   children?: ReactNode;
 }) {
+  const { t, tr } = useT();
   const [text, setText] = useState(name);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Msg | null>(null);
   const submit = () => {
     const p = save(text);
     if (p) setProblem(p);
@@ -40,10 +43,10 @@ export function RenameBox({ label, name, save, onDone, children }: {
               else if (e.key === 'Escape' && !e.nativeEvent.isComposing) onDone();
             }}
           />
-          <button type="button" className={c.cb} aria-label="保存" title="保存" onClick={submit}>
+          <button type="button" className={c.cb} aria-label={t('common.save')} title={t('common.save')} onClick={submit}>
             <Icon name="check" />
           </button>
-          <button type="button" className={c.cb} aria-label="放弃" title="放弃" onClick={onDone}>
+          <button type="button" className={c.cb} aria-label={t('common.discard')} title={t('common.discard')} onClick={onDone}>
             <Icon name="x" />
           </button>
         </span>
@@ -51,7 +54,7 @@ export function RenameBox({ label, name, save, onDone, children }: {
       </h2>
       {problem && (
         <div className={s.err} role="alert">
-          {problem}
+          {tr(problem)}
         </div>
       )}
     </>

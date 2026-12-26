@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tr } from '../i18n';
 import { fmtAgo, fmtBytes, fmtBytesOf, fmtClock, fmtSize, fmtSpeed } from './fmt';
 
 const MB = 1024 ** 2;
@@ -66,6 +67,6 @@ describe('fmtAgo', () => {
     [new Date(2026, 11, 18, 12, 0), '12月18日'],
     [new Date(2025, 11, 31, 12, 0), '2025年12月31日'],
   ])('%s -> %s', (at, text) => {
-    expect(fmtAgo(at.getTime(), now)).toBe(text);
+    expect(tr(fmtAgo(at.getTime(), now, 'zh-Hans'))).toBe(text);
   });
 });

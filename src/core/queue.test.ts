@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tr } from '../i18n';
 import { badgeCount, cardSubtitle, nodeLabel, pillsOf, presetFromPill, queuePosition, queueSections } from './queue';
 import { planStages } from './stage';
 import { createTask, type Task, type TaskStatus } from './task';
@@ -61,21 +62,21 @@ describe('pills', () => {
 
 describe('cardSubtitle', () => {
   it('waits while the prefetch has no title yet', () => {
-    expect(cardSubtitle(make('a', 'queued'))).toBe('正在获取标题和时长…');
+    expect(cardSubtitle(make('a', 'queued')).map(tr).join(' · ')).toBe('正在获取标题和时长…');
   });
 
   it('host, duration and size, approximate sizes marked', () => {
     const t = make('a', 'queued', { meta: { state: 'ok', title: 'x', durationSec: 654, sizeBytes: 301 * 1024 ** 2, sizeApprox: true } });
-    expect(cardSubtitle(t)).toBe('example.com · 10:54 · 约 301 MB');
+    expect(cardSubtitle(t).map(tr).join(' · ')).toBe('example.com · 10:54 · 约 301 MB');
   });
 
   it('leaves out what is unknown', () => {
-    expect(cardSubtitle(make('a', 'running', { meta: { state: 'failed' } }))).toBe('example.com');
+    expect(cardSubtitle(make('a', 'running', { meta: { state: 'failed' } })).map(tr).join(' · ')).toBe('example.com');
   });
 });
 
 describe('nodeLabel', () => {
   it('pp takes the plan label', () => {
-    expect(PLAN.nodes.map((n) => nodeLabel(n, PLAN))).toEqual(['解析', '视频', '音频', '合并', '完成']);
+    expect(PLAN.nodes.map((n) => tr(nodeLabel(n, PLAN)))).toEqual(['解析', '视频', '音频', '合并', '完成']);
   });
 });

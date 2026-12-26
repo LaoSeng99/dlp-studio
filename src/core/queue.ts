@@ -1,3 +1,4 @@
+import { type Msg, msg, type MsgKey } from '../shared/msg';
 import { SCENES } from './args/presets';
 import type { SceneId } from './args/types';
 import { fmtClock, fmtSize } from './fmt';
@@ -72,15 +73,16 @@ export function presetFromPill(currentId: string, currentBase: SceneId, pick: { 
 /** A built-in preset's id is its base. */
 export const baseOf = (t: Pick<Task, 'presetId' | 'custom'>): SceneId => t.custom?.base ?? (t.presetId as SceneId);
 
-export const presetShort = (t: Pick<Task, 'presetId' | 'custom'>): string => t.custom?.name ?? SCENES[baseOf(t)].short;
+export const presetShort = (t: Pick<Task, 'presetId' | 'custom'>): Msg => t.custom?.name ?? SCENES[baseOf(t)].short;
 
-/** `example.com · 14:48 · 约 301 MB`, or a waiting line while the prefetch has not answered yet. */
-export function cardSubtitle(t: Task): string {
+/** Joined with ` · `: host, length and size, or a waiting line while the prefetch has not answered yet. */
+export function cardSubtitle(t: Task): Msg[] {
   const m = t.meta;
-  if (m.state === 'pending' && m.title === undefined) return '正在获取标题和时长…';
-  const size = m.sizeBytes === undefined ? null : `${m.sizeApprox ? '约 ' : ''}${fmtSize(m.sizeBytes)}`;
-  const dur = m.durationSec === undefined ? null : fmtClock(m.durationSec);
-  return [t.host, dur, size].filter(Boolean).join(' · ');
+  if (m.state === 'pending' && m.title === undefined) return [msg('card.fetchingMeta')];
+  const out: Msg[] = t.host ? [t.host] : [];
+  if (m.durationSec !== undefined) out.push(fmtClock(m.durationSec));
+  if (m.sizeBytes !== undefined) out.push(m.sizeApprox ? msg('card.approx', { size: fmtSize(m.sizeBytes) }) : fmtSize(m.sizeBytes));
+  return out;
 }
 
 /** The extension the preset ends with; null when yt-dlp keeps the source's (music-best). */
@@ -104,10 +106,10 @@ export function defaultStem(t: Task, hash: string): string {
   return `${stem}-${hash}`;
 }
 
-const NODE_LABELS: Record<Exclude<Node, 'pp'>, string> = { start: '解析', video: '视频', audio: '音频', av: '下载', done: '完成' };
+/** mock H1: a live recording has its own words. */
+const LIVE_LABELS: Record<Node, MsgKey> = {
+  start: 'stage.liveWait', video: 'stage.liveRecord', audio: 'stage.liveRecord', av: 'stage.liveRecord', pp: 'stage.liveEnd', done: 'stage.done',
+};
 
-/** mock H1: a live recording reads 等待 / 录制 / 收尾 / 完成. */
-const LIVE_LABELS: Record<Node, string> = { start: '等待', video: '录制', audio: '录制', av: '录制', pp: '收尾', done: '完成' };
-
-export const nodeLabel = (n: Node, plan: StagePlan, live = false): string =>
-  live ? LIVE_LABELS[n] : n === 'pp' ? plan.ppLabel : NODE_LABELS[n];
+export const nodeLabel = (n: Node, plan: StagePlan, live = false): Msg =>
+  live ? msg(LIVE_LABELS[n]) : n === 'pp' ? plan.ppLabel : msg(`stage.${n}`);

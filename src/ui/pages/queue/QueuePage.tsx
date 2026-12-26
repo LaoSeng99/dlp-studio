@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { queueSections } from '../../../core/queue';
 import { canRetry } from '../../../core/task';
+import { Trans, useT } from '../../../i18n/react';
 import type { AppState } from '../../../store';
 import { useActions, useApp } from '../../../store/context';
 import { presetFor } from '../../../store/slices/presets';
@@ -72,6 +73,7 @@ function QueueGrid({ onDrained }: { onDrained: () => void }) {
   const finished = useApp(useShallow(selectFinished));
   const retryable = useApp(selectRetryable);
   const { clearFinished, retryAllFailed } = useActions();
+  const { t } = useT();
   const ids = [...active, ...finished];
   // Fill-in waits for the exit only when a card left in this render (style.md §3).
   const prev = useRef(ids);
@@ -85,7 +87,7 @@ function QueueGrid({ onDrained }: { onDrained: () => void }) {
       <Enter i={1} className={l.grid}>
         <AnimatePresence mode="popLayout" initial={false} onExitComplete={() => ids.length === 0 && onDrained()}>
           <SecSlot key="sec-active" afterExit={afterExit} className={l.sec}>
-            进行中<small>{active.length}</small>
+            {t('queue.active')}<small>{active.length}</small>
             <span className={l.r}>
               <Slots />
             </span>
@@ -96,16 +98,16 @@ function QueueGrid({ onDrained }: { onDrained: () => void }) {
             </CardSlot>
           ))}
           <SecSlot key="sec-finished" afterExit={afterExit} className={l.sec}>
-            已结束<small>{finished.length}</small>
+            {t('queue.finished')}<small>{finished.length}</small>
             {finished.length > 0 && (
               <span className={l.r}>
                 {retryable > 1 && (
                   <button type="button" className={`${l.link} ${s.again}`} onClick={retryAllFailed}>
-                    重试失败的 {retryable} 个
+                    {t('queue.retryFailed', { count: retryable })}
                   </button>
                 )}
                 <button type="button" className={l.link} onClick={clearFinished}>
-                  清除已完成
+                  {t('queue.clearFinished')}
                 </button>
               </span>
             )}
@@ -125,26 +127,23 @@ function Slots() {
   const { running, prefetching, live } = useApp((a) => a.counters);
   const limit = useApp((a) => a.settings.downloadLimit);
   const prefetchLimit = useApp((a) => a.settings.prefetchLimit);
-  return (
-    <>
-      下载 {running}/{limit}
-      {live > 0 && ` · 直播 ${live}`} · 获取预览 {prefetching}/{prefetchLimit}
-    </>
-  );
+  const { t } = useT();
+  return t(live > 0 ? 'queue.slotsLive' : 'queue.slots', { running, limit, live, prefetching, prefetchLimit });
 }
 
 function EmptyQueue() {
+  const { t } = useT();
   const name = useApp((a) => presetFor(a, a.settings.queuePresetId).name);
   return (
     <div className={l.qempty}>
       <div className={l.ic}>
         <Icon name="download" />
       </div>
-      <b>粘贴链接开始下载</b>
+      <b>{t('queue.emptyTitle')}</b>
       <div>
-        在窗口任意位置按 <span className={s.kbd}>Ctrl</span> + <span className={s.kbd}>V</span>，用「{name}」直接下载
+        <Trans k="queue.emptyPaste" values={{ preset: name }} components={{ k: <span className={s.kbd} /> }} />
         <br />
-        想先挑清晰度和格式，打开上面的「粘贴后先选规格」
+        {t('queue.emptyPick')}
       </div>
     </div>
   );

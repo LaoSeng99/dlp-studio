@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { says } from '../i18n/says';
 import type { DownloadMeta } from './runner/parse';
 import type { StagePlan } from './stage';
 import { autoRetryDelays, createTask, metaFromDownload, reduceTask, retryPlan, STDERR_TAIL, type Task, type TaskEvent } from './task';
@@ -109,7 +110,7 @@ describe('settled', () => {
 
   it('a spawn error is failed', () => {
     const t = reduceTask(started(), { type: 'settled', settled: { kind: 'error', message: 'not found' }, at: 3 });
-    expect(t).toMatchObject({ status: 'failed', error: { code: 'spawn', message: '无法启动：not found' } });
+    expect(t).toMatchObject({ status: 'failed', error: { code: 'spawn', message: says('无法启动：not found') } });
   });
 
   it('a second settled after a finish is ignored', () => {
@@ -205,7 +206,7 @@ describe('choose', () => {
       { type: 'stderr', line: 'ERROR: [x] y: Requested format is not available. Use --list-formats' },
       { type: 'settled', settled: { kind: 'exit', code: 1, cancelled: false }, at: 2 },
     ]);
-    expect(t.error).toMatchObject({ code: 'format', message: expect.stringContaining('选的规格已经没有了') });
+    expect(t.error).toMatchObject({ code: 'format', message: says(/选的规格已经没有了/) });
   });
 
   it('is ignored once running', () => {

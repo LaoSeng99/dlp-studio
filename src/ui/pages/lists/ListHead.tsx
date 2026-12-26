@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
 import { aggregateList } from '../../../core/listSync';
+import { Trans, useT } from '../../../i18n/react';
+import { msg } from '../../../shared/msg';
 import { useActions, useApp } from '../../../store/context';
 import type { ListRow } from '../../../store/slices/lists';
 import { presetFor } from '../../../store/slices/presets';
@@ -20,6 +22,7 @@ const useRecorded = (id: string) =>
 
 /** `onDelete` asks at page level: a modal inside `.glass` is laid out against it, as backdrop-filter contains fixed children. */
 export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }) {
+  const { t } = useT();
   const ids = useApp((a) => a.channelIds[list.id]);
   const busy = useApp((a) => aggregateList(a.channelIds[list.id] ?? [], a.runs).busy);
   const recorded = useRecorded(list.id);
@@ -27,12 +30,12 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
   const [renaming, setRenaming] = useState(false);
   const idle = busy || ids.length === 0;
   const archive = `archives\\${list.id}.txt`;
-  const target = `${list.outputDir}\\<上传者>\\<标题> [<id>]`;
+  const target = `${list.outputDir}\\${t('command.pathPlaceholder')}`;
   return (
     <div className={`glass ${s.head}`}>
       <div className={s.headL}>
         {renaming ? (
-          <RenameBox label="列表名字" name={list.name} save={(n) => renameList(list.id, n)} onDone={() => setRenaming(false)}>
+          <RenameBox label={t('lists.name')} name={list.name} save={(n) => renameList(list.id, n)} onDone={() => setRenaming(false)}>
             <PresetChip id={list.presetId} />
           </RenameBox>
         ) : (
@@ -43,10 +46,14 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
         )}
         <div className={s.meta}>
           <span title={target}>
-            保存到 <code>{target}</code>
+            <Trans k="lists.savedTo" values={{ path: target }} />
           </span>
           <span>
-            archive 已记录 <b>{recorded ?? '—'}</b> 个视频 · <code title={archive}>{archive.replace(/^(.{19}).*(?=\.txt$)/, '$1…')}</code> · 上次同步 <Ago at={list.lastSyncedAt} />
+            <Trans
+              k="lists.archiveLine"
+              values={{ n: recorded ?? '—', file: archive.replace(/^(.{19}).*(?=\.txt$)/, '$1…') }}
+              components={{ file: <code title={archive} />, ago: <Ago at={list.lastSyncedAt} /> }}
+            />
           </span>
         </div>
       </div>
@@ -54,14 +61,14 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
         <div className={s.btns}>
           <Button variant="soft" onClick={() => openSheet({ kind: 'list', id: list.id })}>
             <Icon name="code" />
-            命令
+            {t('common.command')}
           </Button>
           <Button variant="soft" disabled={idle} onClick={() => checkChannels(ids)}>
-            检查更新
+            {t('lists.checkAll')}
           </Button>
           <Button disabled={idle} onClick={() => syncChannels(ids)}>
             <Icon name="retry" />
-            同步全部
+            {t('lists.syncAll')}
           </Button>
           <ListMore list={list} onRename={() => setRenaming(true)} onDelete={onDelete} />
         </div>
@@ -69,18 +76,22 @@ export function ListHead({ list, onDelete }: { list: ListRow; onDelete(): void }
           <i>
             <Icon name="check" />
           </i>
-          重新下载（忽略 archive，只对下一次同步有效）
+          {t('lists.redownload')}
         </button>
       </div>
     </div>
   );
 }
 
-const PresetChip = ({ id }: { id: string }) => <span className={s.chip}>{useApp((a) => presetFor(a, id).name)}</span>;
+function PresetChip({ id }: { id: string }) {
+  const { tr } = useT();
+  return <span className={s.chip}>{tr(useApp((a) => presetFor(a, id).name))}</span>;
+}
 
-/** round3 B1; 「改预设…」 swaps the same menu for the presets (round8 P1). */
+/** round3 B1; "Change preset…" swaps the same menu for the presets (round8 P1). */
 function ListMore({ list, onRename, onDelete }: { list: ListRow; onRename(): void; onDelete(): void }) {
   const { pickFolder, setListDir, setListPreset, showToast } = useActions();
+  const { t } = useT();
   const mine = useApp((a) => a.myPresets);
   const presetId = useApp((a) => presetFor(a, list.presetId).id);
   const [at, setAt] = useState<HTMLElement | null>(null);
@@ -91,17 +102,17 @@ function ListMore({ list, onRename, onDelete }: { list: ListRow; onRename(): voi
     const dir = await pickFolder(list.outputDir);
     if (!dir || dir === list.outputDir) return;
     setListDir(list.id, dir);
-    showToast('之后下载的文件会放到新位置');
+    showToast(msg('lists.dirChanged'));
   };
   const more: MenuEntry[] = [
-    { label: '重命名…', onSelect: onRename },
-    { label: '改保存位置…', sub: '只影响之后下载的文件', onSelect: () => void pickDir() },
-    { label: '改预设…', onSelect: () => setOpen('preset') },
+    { label: t('lists.rename'), onSelect: onRename },
+    { label: t('lists.changeDir'), sub: t('lists.changeDirSub'), onSelect: () => void pickDir() },
+    { label: t('lists.changePreset'), onSelect: () => setOpen('preset') },
     'sep',
-    { label: '删除列表', sub: '只删列表记录和 archive，已下载的文件不动', danger: true, onSelect: onDelete },
+    { label: t('lists.delete'), sub: t('lists.deleteMenuSub'), danger: true, onSelect: onDelete },
   ];
   const presets: MenuEntry[] = [
-    { heading: '只影响之后下载的视频，下过的不会重下' },
+    { heading: t('lists.changePresetSub') },
     ...presetEntries(mine, presetId, (id) => void setListPreset(list.id, id)),
   ];
   return (
@@ -109,8 +120,8 @@ function ListMore({ list, onRename, onDelete }: { list: ListRow; onRename(): voi
       <Button
         variant="soft"
         className={s.round}
-        aria-label="列表的更多操作"
-        title="更多"
+        aria-label={t('lists.moreActions')}
+        title={t('common.more')}
         aria-haspopup="menu"
         aria-expanded={open !== null}
         onClick={(e) => {
@@ -120,8 +131,8 @@ function ListMore({ list, onRename, onDelete }: { list: ListRow; onRename(): voi
       >
         <Icon name="more" />
       </Button>
-      {at && open === 'more' && <Menu key="more" label="列表操作" anchor={at} width={250} entries={more} onClose={close} />}
-      {at && open === 'preset' && <Menu key="preset" label="改预设" anchor={at} width={270} entries={presets} onClose={close} />}
+      {at && open === 'more' && <Menu key="more" label={t('lists.actions')} anchor={at} width={250} entries={more} onClose={close} />}
+      {at && open === 'preset' && <Menu key="preset" label={t('lists.changePresetLabel')} anchor={at} width={270} entries={presets} onClose={close} />}
     </>
   );
 }

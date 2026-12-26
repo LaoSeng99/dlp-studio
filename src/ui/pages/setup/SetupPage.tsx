@@ -1,18 +1,15 @@
 import { memo } from 'react';
 import { depProblemShort, type TileState, tileProgress } from '../../../core/deps';
 import { fmtBytes, fmtBytesOf } from '../../../core/fmt';
+import { Trans, useT } from '../../../i18n/react';
 import type { Dep } from '../../../shared/events';
+import { type Msg, msg } from '../../../shared/msg';
 import { useActions, useApp } from '../../../store/context';
 import { DEPS } from '../../../store/slices/deps';
 import { Button } from '../../components/controls';
 import { Enter } from '../../motion/Enter';
 import s from './SetupPage.module.css';
 
-const ABOUT: Record<Dep, string> = {
-  'yt-dlp': '下载引擎',
-  ffmpeg: '合并与转码',
-  deno: '部分网站需要的 JS 运行时',
-};
 
 const R = 38;
 const C = 2 * Math.PI * R;
@@ -29,14 +26,15 @@ const RETRY = 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5';
 export function SetupPage() {
   const ready = useApp((st) => DEPS.every((d) => st.deps[d].status?.installed));
   const { setView } = useActions();
+  const { t } = useT();
   return (
     <section className={s.setup}>
       <Enter i={0}>
-        <h1>先准备三个小工具</h1>
+        <h1>{t('setup.title')}</h1>
       </Enter>
       <Enter i={1}>
         <p>
-          它们和你电脑上已装的版本互不影响，只放在 <b>%LOCALAPPDATA%\dlp-studio\bin</b>。下载后会和 GitHub Release 公布的 SHA256 比对。
+          <Trans k="setup.intro" />
         </p>
       </Enter>
       <Enter i={2} className={s.tiles}>
@@ -46,7 +44,7 @@ export function SetupPage() {
       </Enter>
       <Enter i={3}>
         <Button variant="go" disabled={!ready} onClick={() => setView('queue')}>
-          开始使用
+          {t('setup.start')}
           <svg className="ico" viewBox="0 0 24 24">
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>
@@ -59,6 +57,7 @@ export function SetupPage() {
 const Tile = memo(function Tile({ dep }: { dep: Dep }) {
   const tile = useApp((st) => st.deps[dep].tile);
   const { retry } = useActions();
+  const { t, tr } = useT();
   const color = tile.kind === 'done' ? 'var(--ok)' : tile.kind === 'error' ? 'var(--err)' : 'var(--accent)';
   const meta = [tagOf(tile), tile.kind === 'downloading' && tile.total > 0 ? fmtBytes(tile.total) : null].filter(Boolean).join(' · ');
 
@@ -73,22 +72,22 @@ const Tile = memo(function Tile({ dep }: { dep: Dep }) {
             strokeDasharray={C} strokeDashoffset={C * (1 - tileProgress(tile))}
           />
         </svg>
-        <div className={s.c}>{center(tile)}</div>
+        <div className={s.c}>{center(tile, tr)}</div>
       </div>
       <div className={s.n}>{dep}</div>
       <div className={s.d}>
-        {ABOUT[dep]}
+        {t(`setup.${dep}`)}
         <br />
         {meta || ' '}
       </div>
       <div className={s.s}>
         {tile.kind === 'error' ? (
-          <Button title={tile.message} onClick={() => retry(dep)}>
+          <Button title={tr(tile.message)} onClick={() => retry(dep)}>
             <Icon d={RETRY} />
-            {depProblemShort(tile.message)}，重试
+            {tr(depProblemShort(tile.message))}
           </Button>
         ) : (
-          <span className={tile.kind === 'done' ? s.ok : tile.kind === 'downloading' ? s.dim : undefined}>{statusText(tile)}</span>
+          <span className={tile.kind === 'done' ? s.ok : tile.kind === 'downloading' ? s.dim : undefined}>{tr(statusText(tile))}</span>
         )}
       </div>
     </div>
@@ -97,35 +96,35 @@ const Tile = memo(function Tile({ dep }: { dep: Dep }) {
 
 const tagOf = (t: TileState) => ('tag' in t ? t.tag : null);
 
-function center(t: TileState) {
+function center(t: TileState, tr: (m: Msg) => string) {
   switch (t.kind) {
     case 'done':
       return <span className={s.ok}><Icon d={CHECK} /></span>;
     case 'error':
       return <span className={s.err}><Icon d={ALERT} /></span>;
     case 'verifying':
-      return <span className={s.word}>校验中</span>;
+      return <span className={s.word}>{tr(msg('setup.verifying'))}</span>;
     case 'extracting':
-      return <span className={s.word}>解压中</span>;
+      return <span className={s.word}>{tr(msg('setup.extracting'))}</span>;
     default:
       return `${Math.round(tileProgress(t) * 100)}%`;
   }
 }
 
-function statusText(t: Exclude<TileState, { kind: 'error' }>): string {
+function statusText(t: Exclude<TileState, { kind: 'error' }>): Msg {
   switch (t.kind) {
     case 'idle':
-      return '等待开始';
+      return msg('setup.idle');
     case 'resolving':
-      return '查询最新版本…';
+      return msg('setup.resolving');
     case 'downloading':
       return fmtBytesOf(t.downloaded, t.total);
     case 'verifying':
-      return '比对 digest…';
+      return msg('setup.comparing');
     case 'extracting':
-      return '解压到 bin…';
+      return msg('setup.unpacking');
     case 'done':
-      return '已校验 SHA256';
+      return msg('setup.verified');
   }
 }
 

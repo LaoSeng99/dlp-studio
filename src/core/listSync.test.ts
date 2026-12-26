@@ -17,6 +17,7 @@ import {
   syncStart,
   validateNewList,
 } from './listSync';
+import { tr } from '../i18n';
 import { parseLine } from './runner/parse';
 
 const yt = (id: string, o = {}) => ({ _type: 'url', ie_key: 'Youtube', id, title: `T ${id}`, url: `https://www.youtube.com/watch?v=${id}`, ...o });
@@ -179,8 +180,8 @@ describe('syncLine', () => {
     const { out, state } = outcomes(['WARNING: x', 'ERROR: [youtube:tab] @gone: Unable to download API page: HTTP Error 404: Not Found']);
     expect(out).toEqual([]);
     expect(state.seen).toBe(0);
-    expect(channelError(state.head, 1)).toBe('频道不存在或已被删除，其他频道不受影响');
-    expect(channelError(['ERROR: [x] y: getaddrinfo failed'], 1)).toBe('网络不可用，检查连接后重试');
+    expect(tr(channelError(state.head, 1))).toBe('频道不存在或已被删除，其他频道不受影响');
+    expect(tr(channelError(['ERROR: [x] y: getaddrinfo failed'], 1))).toBe('网络不可用，检查连接后重试');
   });
 });
 
@@ -244,9 +245,9 @@ describe('validateNewList', () => {
   });
 
   it('refuses an empty or taken name and a relative folder', () => {
-    expect(validateNewList({ ...d, name: ' ' }, [], 'D:\\V').problem).toBe('填一个名字');
-    expect(validateNewList(d, ['动画短片'], 'D:\\V').problem).toContain('已经有叫');
-    expect(validateNewList({ ...d, dirTouched: true, dir: 'Videos' }, [], 'D:\\V').problem).toContain('完整路径');
+    expect(tr(validateNewList({ ...d, name: ' ' }, [], 'D:\\V').problem!)).toBe('填一个名字');
+    expect(tr(validateNewList(d, ['动画短片'], 'D:\\V').problem!)).toContain('已经有叫');
+    expect(tr(validateNewList({ ...d, dirTouched: true, dir: 'Videos' }, [], 'D:\\V').problem!)).toContain('完整路径');
     expect(validateNewList({ ...d, dirTouched: true, dir: '\\\\nas\\media' }, [], 'D:\\V').problem).toBeNull();
   });
 

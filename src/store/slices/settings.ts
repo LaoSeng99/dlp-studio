@@ -1,4 +1,5 @@
 import { type Settings, type Skin, defaultSettings, encodeSettings, resolveSkin } from '../../core/settings';
+import { msg } from '../../shared/msg';
 import { type Slice, errText } from '../types';
 
 export interface SettingsSlice {
@@ -29,7 +30,7 @@ export const createSettingsSlice: Slice<SettingsSlice> = (set, get, { platform, 
         for (const [k, v] of rows) await platform.db.settings.set(k, v);
       });
       writes = done.catch(() => {});
-      return done.catch((e) => get().showToast(`设置没能保存：${errText(e)}`));
+      return done.catch((e) => get().showToast(msg('toast.settingsNotSaved', { why: errText(e) })));
     },
   };
 };

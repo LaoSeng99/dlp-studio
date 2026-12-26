@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { tr } from '../i18n';
+import { says } from '../i18n/says';
 import { SCENES } from './args/presets';
 import type { SceneId } from './args/types';
 import { parseLine, type RequestedFormat } from './runner/parse';
@@ -18,12 +20,12 @@ describe('planStages', () => {
     ['video-best', ['start', 'video', 'audio', 'pp', 'done'], '合并'],
     ['video-recode', ['start', 'video', 'audio', 'pp', 'done'], '转码'],
   ])('%s guesses from its scene args', (id, nodes, label) => {
-    expect(planStages(SCENES[id].args)).toEqual({ nodes, ppLabel: label });
+    expect(planStages(SCENES[id].args)).toEqual({ nodes, ppLabel: says(label) });
   });
 
   it('a single-file format has one av node and no pp unless an option adds one', () => {
     expect(planStages(['-f', 'best']).nodes).toEqual(['start', 'av', 'done']);
-    expect(planStages(['-f', 'best', '--embed-metadata'])).toEqual({ nodes: ['start', 'av', 'pp', 'done'], ppLabel: '处理' });
+    expect(planStages(['-f', 'best', '--embed-metadata'])).toEqual({ nodes: ['start', 'av', 'pp', 'done'], ppLabel: says('处理') });
   });
 
   it('only the first -f alternative decides the guess', () => {
@@ -97,7 +99,7 @@ describe('postprocessLabel', () => {
     ['FixupM3u8', '修复'],
     ['SomethingNew', 'SomethingNew'],
   ])('%s -> %s', (name, label) => {
-    expect(postprocessLabel(name)).toBe(label);
+    expect(tr(postprocessLabel(name))).toBe(`${label}中…`);
   });
 });
 

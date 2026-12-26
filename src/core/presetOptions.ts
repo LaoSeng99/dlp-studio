@@ -1,3 +1,4 @@
+import { type Msg, msg } from '../shared/msg';
 import { RATE_RE } from './args/build';
 import { DEFAULT_PRESET_ID, defaultOptions, SCENES } from './args/presets';
 import type { Preset, PresetOptions, SceneId } from './args/types';
@@ -5,33 +6,33 @@ import type { Preset, PresetOptions, SceneId } from './args/types';
 /** `playlist_index` is left out: a single download has none, and a list has its own template. */
 export const OUTPUT_TEMPLATES = ['%(title)s.%(ext)s', '%(uploader)s/%(title)s.%(ext)s', '%(uploader)s/%(upload_date)s - %(title)s.%(ext)s'] as const;
 
-export const SPONSOR_CHOICES = [['default', '默认（赞助、自我推广、互动提醒）'], ['sponsor', '只去赞助'], ['all', '全部标注类型']] as const;
+export const SPONSOR_CHOICES: readonly (readonly [string, Msg])[] = [['default', msg('presets.sponsorDefault')], ['sponsor', msg('presets.sponsorOnly')], ['all', msg('presets.sponsorAll')]];
 
 /** From `--list-impersonate-targets`. */
-export const IMPERSONATE_CHOICES = [['chrome:windows', 'Chrome · Windows（推荐）'], ['firefox', 'Firefox'], ['safari:macos', 'Safari · macOS']] as const;
+export const IMPERSONATE_CHOICES: readonly (readonly [string, Msg])[] = [['chrome:windows', msg('presets.impersonateChrome')], ['firefox', 'Firefox'], ['safari:macos', 'Safari · macOS']];
 
 export const FRAGMENTS = { min: 1, max: 16 } as const;
 
 const LANGS_RE = /^-?[\w.*-]+(,-?[\w.*-]+)*$/;
 
 /** What the user typed as yt-dlp takes it, or why it cannot be used. '' is no limit. */
-export function readLimitRate(raw: string): { value: string } | { problem: string } {
+export function readLimitRate(raw: string): { value: string } | { problem: Msg } {
   const v = raw.trim().toUpperCase().replace(/(I?B)?(\/S)?$/, '');
   if (v === '' || Number.parseFloat(v) === 0) return { value: '' };
-  return RATE_RE.test(v) ? { value: v } : { problem: '写数字加单位，例如 5M 或 800K' };
+  return RATE_RE.test(v) ? { value: v } : { problem: msg('presets.badRate') };
 }
 
 /** Blank goes back to the default list. */
-export function readSubLangs(raw: string): { value: string } | { problem: string } {
+export function readSubLangs(raw: string): { value: string } | { problem: Msg } {
   const v = raw.split(/[,，\s]+/).filter(Boolean).join(',');
   if (v === '') return { value: defaultOptions().subLangs };
-  return LANGS_RE.test(v) ? { value: v } : { problem: '用逗号分隔语言代码，例如 en,zh-Hans' };
+  return LANGS_RE.test(v) ? { value: v } : { problem: msg('presets.badLangs') };
 }
 
 type Check<T> = (v: unknown) => v is T;
 const isBool: Check<boolean> = (v): v is boolean => typeof v === 'boolean';
 const nullOr =
-  (known: readonly (readonly [string, string])[]): Check<string | null> =>
+  (known: readonly (readonly [string, Msg])[]): Check<string | null> =>
   (v): v is string | null =>
     v === null || known.some(([k]) => k === v);
 
@@ -74,15 +75,16 @@ export function presetOfRow(r: { id: string; name: string; base: string; optsJso
   return { id: r.id, name: r.name, builtin: false, base, opts: parseOptions(r.optsJson) };
 }
 
-export function presetNameProblem(name: string, others: string[]): string | null {
+export function presetNameProblem(name: string, others: string[]): Msg | null {
   const n = name.trim();
-  if (!n) return '填一个名字';
-  return others.includes(n) ? `已经有叫「${n}」的预设了` : null;
+  if (!n) return msg('presets.nameRequired');
+  return others.includes(n) ? msg('presets.nameTaken', { name: n }) : null;
 }
 
-/** `我的 · <name>`, numbered when taken. Copying a copy does not repeat the prefix. */
-export function copyName(name: string, taken: string[]): string {
-  const stem = `我的 · ${name.replace(/^我的 · /, '').replace(/ \d+$/, '')}`;
+/** `<prefix><name>`, numbered when taken. Copying a copy does not repeat the prefix, whichever language it was made in. */
+export function copyName(name: string, taken: string[], prefix: string, prefixes: string[]): string {
+  const old = prefixes.find((p) => name.startsWith(p)) ?? '';
+  const stem = `${prefix}${name.slice(old.length).replace(/ \d+$/, '')}`;
   let out = stem;
   for (let n = 2; taken.includes(out); n++) out = `${stem} ${n}`;
   return out;

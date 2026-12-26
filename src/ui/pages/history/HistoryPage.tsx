@@ -3,9 +3,12 @@ import { memo, type ReactNode, type Ref, useCallback, useEffect, useRef, useStat
 import { maskQuery } from '../../../core/args/display';
 import { fmtSize } from '../../../core/fmt';
 import { blocksOf, groupByDay, historyActions, presetLabel, timeLabel } from '../../../core/history';
+import { useT } from '../../../i18n/react';
 import type { HistoryFilter, HistoryItem } from '../../../shared/history';
+import { msg } from '../../../shared/msg';
 import { useActions, useApp } from '../../../store/context';
 import type { HistoryCleanup } from '../../../store/slices/history';
+import { errText } from '../../../store/types';
 import c from '../../components/Card.module.css';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Button, Seg } from '../../components/controls';
@@ -17,8 +20,8 @@ import { EASE } from '../../motion/easing';
 import { Enter } from '../../motion/Enter';
 import s from './HistoryPage.module.css';
 
-const STATUS = [['all', '全部'], ['ok', '完成'], ['err', '失败']] as const;
-const SOURCE = [['all', '全部来源'], ['manual', '手动'], ['list', '列表']] as const;
+const STATUS = [['all', 'history.all'], ['ok', 'history.ok'], ['err', 'history.err']] as const;
+const SOURCE = [['all', 'history.allSources'], ['manual', 'history.manual'], ['list', 'history.list']] as const;
 /** A row's height in HistoryPage.module.css. */
 const ROW_PX = 50;
 const unfiltered = (f: HistoryFilter) => f.status === 'all' && f.source === 'all' && f.q.trim() === '';
@@ -49,6 +52,7 @@ function PickBar() {
   const { all, matched } = useApp((a) => a.historyCounts);
   const busy = useApp((a) => a.historyRemoving);
   const { clearHistoryPicks, pickAllHistory, removePicked, stopRemoving } = useActions();
+  const { t } = useT();
   const [asking, setAsking] = useState<'record' | 'file' | null>(null);
   const close = useCallback(() => setAsking(null), []);
   const idle = !asking && !busy;
@@ -65,45 +69,47 @@ function PickBar() {
     return (
       <>
         <i className={c.mini} />
-        <b role="status">正在删除 {busy.done} / {busy.total}</b>
+        <b role="status">{t('history.removing', { done: busy.done, total: busy.total })}</b>
         <Button variant="soft" className={s.end} onClick={stopRemoving}>
-          停止
+          {t('common.stop')}
         </Button>
       </>
     );
   }
   return (
     <>
-      <button type="button" className={c.cb} aria-label="取消选择" title="取消选择" onClick={clearHistoryPicks}>
+      <button type="button" className={c.cb} aria-label={t('history.clearPicks')} title={t('history.clearPicks')} onClick={clearHistoryPicks}>
         <Icon name="x" />
       </button>
-      <b role="status">已选 {n} 条</b>
+      <b role="status">{t('history.picked', { count: n })}</b>
       {n < matched && (
         <button type="button" className={`${l.link} ${s.all}`} onClick={() => void pickAllHistory()}>
-          选中全部 {matched} 条
+          {t('history.pickAll', { count: matched })}
         </button>
       )}
       <Button variant="soft" className={s.end} onClick={() => (n >= all ? setAsking('record') : void removePicked('record'))}>
-        删除记录
+        {t('history.remove')}
       </Button>
       <Button variant="danger" onClick={() => setAsking('file')}>
-        删除记录和文件
+        {t('history.removeWithFile')}
       </Button>
       {asking === 'record' && <ClearAll n={n} onOk={() => void removePicked('record')} onClose={close} />}
       {asking === 'file' && (
-        <ConfirmModal title={`删除 ${n} 条记录和它们的文件？`} sub="文件会移到回收站。列表里的视频不会因此重新下载" ok="删除" danger onOk={() => void removePicked('file')} onClose={close} />
+        <ConfirmModal title={t('history.removeFilesTitle', { count: n })} sub={t('history.removeFilesSub')} ok={t('common.delete')} danger onOk={() => void removePicked('file')} onClose={close} />
       )}
     </>
   );
 }
 
-const ClearAll = ({ n, onOk, onClose }: { n: number; onOk(): void; onClose(): void }) => (
-  <ConfirmModal title={`清空全部 ${n} 条记录？`} sub="下载好的文件不动。清空后再粘贴下载过的链接，不会再提示「下载过」" ok="清空" danger onOk={onOk} onClose={onClose} />
-);
+function ClearAll({ n, onOk, onClose }: { n: number; onOk(): void; onClose(): void }) {
+  const { t } = useT();
+  return <ConfirmModal title={t('history.clearAllTitle', { count: n })} sub={t('history.clearAllSub')} ok={t('history.clear')} danger onOk={onOk} onClose={onClose} />;
+}
 
 /** mock round9 C1. */
 function Cleanup() {
   const { countCleanup, cleanHistory } = useActions();
+  const { t } = useT();
   const [open, setOpen] = useState<{ at: HTMLElement; n: HistoryCleanup } | null>(null);
   const [asking, setAsking] = useState<number | null>(null);
   const close = useCallback(() => setOpen(null), []);
@@ -113,17 +119,17 @@ function Cleanup() {
     if (n) setOpen({ at, n });
   };
   const entries = ({ failed, old, all }: HistoryCleanup): MenuEntry[] => [
-    ...(failed > 0 ? [{ label: `清掉失败的 ${failed} 条`, sub: '没下完的文件一起清掉', onSelect: () => void cleanHistory('failed') }] : []),
-    ...(old > 0 ? [{ label: `清掉 30 天以前的 ${old} 条`, sub: '下载好的文件不动', onSelect: () => void cleanHistory('old') }] : []),
+    ...(failed > 0 ? [{ label: t('history.cleanFailed', { count: failed }), sub: t('history.cleanFailedSub'), onSelect: () => void cleanHistory('failed') }] : []),
+    ...(old > 0 ? [{ label: t('history.cleanOld', { count: old }), sub: t('history.filesStay'), onSelect: () => void cleanHistory('old') }] : []),
     ...(failed + old > 0 ? ['sep' as const] : []),
-    { label: `清空全部 ${all} 条记录…`, sub: '下载好的文件不动', danger: true, onSelect: () => setAsking(all) },
+    { label: t('history.clearAllMenu', { count: all }), sub: t('history.filesStay'), danger: true, onSelect: () => setAsking(all) },
   ];
   return (
     <>
       <Button variant="soft" aria-haspopup="menu" aria-expanded={open !== null} onClick={(e) => void toggle(e.currentTarget)}>
-        清理…
+        {t('history.cleanup')}
       </Button>
-      {open && <Menu label="清理历史" anchor={open.at} entries={entries(open.n)} onClose={close} />}
+      {open && <Menu label={t('history.cleanupLabel')} anchor={open.at} entries={entries(open.n)} onClose={close} />}
       {asking !== null && <ClearAll n={asking} onOk={() => void cleanHistory('all')} onClose={() => setAsking(null)} />}
     </>
   );
@@ -133,31 +139,35 @@ function FilterBar() {
   const f = useApp((a) => a.historyFilter);
   const { all, matched } = useApp((a) => a.historyCounts);
   const { setHistoryFilter } = useActions();
+  const { t } = useT();
   return (
     <>
-      <SearchBox label="搜索历史" placeholder="搜索标题或上传者" value={f.q} onChange={(q) => void setHistoryFilter({ q })} />
-      <Seg label="结果" value={f.status} options={STATUS} onChange={(status) => void setHistoryFilter({ status })} />
-      <Seg label="来源" value={f.source} options={SOURCE} onChange={(source) => void setHistoryFilter({ source })} />
-      <span className={s.count}>{matched === all ? `共 ${all} 条` : `${matched} / ${all} 条`}</span>
+      <SearchBox label={t('history.search')} placeholder={t('history.searchPlaceholder')} value={f.q} onChange={(q) => void setHistoryFilter({ q })} />
+      <Seg label={t('history.result')} value={f.status} options={STATUS.map(([k, m]) => [k, t(m)] as const)} onChange={(status) => void setHistoryFilter({ status })} />
+      <Seg label={t('history.source')} value={f.source} options={SOURCE.map(([k, m]) => [k, t(m)] as const)} onChange={(source) => void setHistoryFilter({ source })} />
+      <span className={s.count}>{matched === all ? t('history.total', { count: all }) : t('history.matched', { matched, all })}</span>
       <Cleanup />
     </>
   );
 }
 
 /** Like the empty queue (E1). */
-const NoHistory = () => (
-  <div className={l.qempty}>
-    <div className={l.ic}>
-      <Icon name="clock" />
+function NoHistory() {
+  const { t } = useT();
+  return (
+    <div className={l.qempty}>
+      <div className={l.ic}>
+        <Icon name="clock" />
+      </div>
+      <b>{t('history.none')}</b>
+      <div>
+        {t('history.noneRecorded')}
+        <br />
+        {t('history.noneActions')}
+      </div>
     </div>
-    <b>还没有下载记录</b>
-    <div>
-      下载完成或者失败的视频都会记在这里
-      <br />
-      可以打开文件、重试，或者连文件一起删掉
-    </div>
-  </div>
-);
+  );
+}
 
 function Rows() {
   const items = useApp((a) => a.history)!;
@@ -166,6 +176,7 @@ function Rows() {
   const epoch = useApp((a) => a.historyEpoch);
   const picking = useApp((a) => a.historyPicked.size > 0);
   const { pickHistory } = useActions();
+  const { t } = useT();
   const box = useRef<HTMLDivElement>(null);
   // Midnight, not the current time: it is a prop of every memoized row.
   const now = new Date().setHours(0, 0, 0, 0);
@@ -183,15 +194,15 @@ function Rows() {
     >
       {/* Keyed: another filter's rows, or what a bulk delete left, replace these at once instead of sliding one by one. */}
       <Enter i={1} key={`${epoch}:${JSON.stringify(shown)}`}>
-        {items.length === 0 && !more && <div className={s.none}>{unfiltered(shown) ? '还没有下载记录' : '没有匹配的记录'}</div>}
+        {items.length === 0 && !more && <div className={s.none}>{t(unfiltered(shown) ? 'history.none' : 'history.noMatch')}</div>}
         <AnimatePresence initial={false}>
           {groups.map((g) => (
             <Leaving key={g.day}>
               <div className={`${l.sec} ${s.sec}`}>
-                {g.day}
+                {t(`time.${g.day}`)}
                 {g.count !== null && <small>{g.count}</small>}
               </div>
-              <div className={`glass ${s.list}`} role="list" aria-label={g.day}>
+              <div className={`glass ${s.list}`} role="list" aria-label={t(`time.${g.day}`)}>
                 {blocksOf(g.items).map((b) => (
                   <div key={b.key} role="presentation" className={s.block} style={{ containIntrinsicHeight: `auto ${b.items.length * ROW_PX}px` }}>
                     {/* presenceAffectsLayout would render every row again on each page load. */}
@@ -242,6 +253,7 @@ const LeavingRow = memo(({ h, now }: { h: HistoryItem; now: number }) => (
 function LoadMore({ root, after }: { root: { current: HTMLDivElement | null }; after: number }) {
   const el = useRef<HTMLDivElement>(null);
   const { loadMoreHistory } = useActions();
+  const { t } = useT();
   // Set up again after each page: one short enough to leave this in view would not trigger it a second time.
   useEffect(() => {
     if (!el.current) return;
@@ -252,28 +264,29 @@ function LoadMore({ root, after }: { root: { current: HTMLDivElement | null }; a
   return (
     <div ref={el} className={s.more}>
       <i className={c.mini} />
-      正在读取更早的记录
+      {t('history.loadingMore')}
     </div>
   );
 }
 
 function Row({ h, now }: { h: HistoryItem; now: number }) {
   const listName = useApp((a) => (h.listId === null ? null : (a.lists[h.listId]?.name ?? null)));
-  const label = useApp((a) => presetLabel(h, a.myPresets));
+  const { t, tr, lang } = useT();
+  const label = useApp((a) => tr(presetLabel(h, a.myPresets)));
   const picked = useApp((a) => a.historyPicked.has(h.id));
   const { openHistoryFile, retryHistory } = useActions();
   const [at, setAt] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAt(null), []);
   const ok = h.status === 'done';
   const can = historyActions(h, listName !== null);
-  const source = h.listId === null ? '手动' : listName === null ? '已删除的列表' : `列表：${listName}`;
-  const sub = ok ? [h.uploader, source].filter(Boolean).join(' · ') : (h.error ?? '没有下载完');
+  const source = h.listId === null ? t('history.manual') : listName === null ? t('history.deletedList') : t('history.fromList', { name: listName });
+  const sub = ok ? [h.uploader, source].filter(Boolean).join(' · ') : tr(h.error ?? msg('history.unfinished'));
   return (
     <div className={at || picked ? `${s.row} ${s.menu}` : s.row} data-history={h.id} data-status={h.status}>
       <div className={s.pick}>
         <Thumb h={h} />
         {/* Its click is handled in Rows. */}
-        <button type="button" role="checkbox" aria-checked={picked} aria-label={`选择 ${h.title ?? h.url}`} className={s.ck}>
+        <button type="button" role="checkbox" aria-checked={picked} aria-label={t('history.pick', { title: h.title ?? h.url })} className={s.ck}>
           <i>
             <Icon name="check" />
           </i>
@@ -290,27 +303,27 @@ function Row({ h, now }: { h: HistoryItem; now: number }) {
       <div className={s.meta}>
         <span className={s.chip} title={label}>{label}</span>
         <span className={s.size}>{ok && h.sizeBytes !== null ? fmtSize(h.sizeBytes) : '—'}</span>
-        <time className={s.time} dateTime={new Date(h.finishedAt).toISOString()} title={new Date(h.finishedAt).toLocaleString()}>
-          {timeLabel(h.finishedAt, now)}
+        <time className={s.time} dateTime={new Date(h.finishedAt).toISOString()} title={new Date(h.finishedAt).toLocaleString(lang)}>
+          {timeLabel(h.finishedAt, now, lang)}
         </time>
       </div>
-      <span className={ok ? `${s.st} ${s.ok}` : `${s.st} ${s.err}`} role="img" aria-label={ok ? '完成' : '失败'}>
+      <span className={ok ? `${s.st} ${s.ok}` : `${s.st} ${s.err}`} role="img" aria-label={t(ok ? 'history.ok' : 'history.err')}>
         <Icon name={ok ? 'check' : 'x'} />
       </span>
       <div className={s.act}>
         {can.has('open') && (
           <Button variant="soft" onClick={() => openHistoryFile(h.id)}>
             <Icon name="play" />
-            打开
+            {t('common.open')}
           </Button>
         )}
         {can.has('retry') && (
           <Button variant="soft" onClick={() => void retryHistory(h.id)}>
             <Icon name="retry" />
-            重试
+            {t('common.retry')}
           </Button>
         )}
-        <button type="button" className={c.cb} aria-label="更多" title="更多" aria-haspopup="menu" aria-expanded={at !== null} onClick={(e) => setAt(at ? null : e.currentTarget)}>
+        <button type="button" className={c.cb} aria-label={t('common.more')} title={t('common.more')} aria-haspopup="menu" aria-expanded={at !== null} onClick={(e) => setAt(at ? null : e.currentTarget)}>
           <Icon name="more" />
         </button>
       </div>
@@ -321,23 +334,26 @@ function Row({ h, now }: { h: HistoryItem; now: number }) {
 
 function RowMenu({ h, can, listName, anchor, onClose }: { h: HistoryItem; can: ReturnType<typeof historyActions>; listName: string | null; anchor: HTMLElement; onClose(): void }) {
   const { revealHistoryFile, removeHistory, showToast } = useActions();
+  const { t } = useT();
   const copy = () => {
     navigator.clipboard.writeText(h.url).then(
-      () => showToast('链接已复制'),
-      (e: unknown) => showToast(`没能复制：${e instanceof Error ? e.message : String(e)}`),
+      () => showToast(msg('common.linkCopied')),
+      (e: unknown) => showToast(msg('common.cannotCopy', { why: errText(e) })),
     );
   };
+  const kept =
+    h.status !== 'done' ? (h.listId === null ? 'history.removeUnfinishedSub' : 'history.removeOnlySub') : listName === null ? 'history.removeFileStaysSub' : 'history.removeArchiveStaysSub';
   const entries: MenuEntry[] = [
-    ...(can.has('reveal') ? [{ label: '打开所在文件夹', onSelect: () => revealHistoryFile(h.id) }] : []),
-    { label: '复制链接', onSelect: copy },
+    ...(can.has('reveal') ? [{ label: t('history.reveal'), onSelect: () => revealHistoryFile(h.id) }] : []),
+    { label: t('common.copyLink'), onSelect: copy },
     'sep',
-    { label: '删除记录', sub: h.status !== 'done' ? (h.listId === null ? '没下完的文件一起清掉' : '只删这条记录') : listName === null ? '文件不动' : '文件和 archive 都不动', onSelect: () => void removeHistory(h.id, 'record') },
-    ...(can.has('remove-file') ? [{ label: '删除记录和文件', sub: '文件移到回收站', danger: true, onSelect: () => void removeHistory(h.id, 'file') }] : []),
+    { label: t('history.remove'), sub: t(kept), onSelect: () => void removeHistory(h.id, 'record') },
+    ...(can.has('remove-file') ? [{ label: t('history.removeWithFile'), sub: t('history.removeWithFileSub'), danger: true, onSelect: () => void removeHistory(h.id, 'file') }] : []),
     ...(can.has('remove-resync')
-      ? [{ label: '删除记录和文件，下次同步重新下载', sub: `文件移到回收站，「${listName}」会再下一次`, danger: true, onSelect: () => void removeHistory(h.id, 'resync') }]
+      ? [{ label: t('history.removeResync'), sub: t('history.removeResyncSub', { list: listName ?? '' }), danger: true, onSelect: () => void removeHistory(h.id, 'resync') }]
       : []),
   ];
-  return <Menu label="这条记录的操作" anchor={anchor} entries={entries} onClose={onClose} />;
+  return <Menu label={t('history.rowActions')} anchor={anchor} entries={entries} onClose={onClose} />;
 }
 
 /** Sites expire cover links, so one that no longer loads falls back to the icon. */

@@ -1,5 +1,6 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { says } from '../i18n/says';
 import { CHECK_EVERY_MS, tileProgress } from '../core/deps';
 import type { PoolTask } from '../core/runner/pool';
 import { needsSetup } from '../core/view';
@@ -34,7 +35,7 @@ describe('deps slice', () => {
     expect(s().deps['yt-dlp'].tile).toEqual({ kind: 'done', tag: '2026.12.01' });
     expect(s().deps.ffmpeg.status?.installed).toBe(true);
     const deno = s().deps.deno;
-    expect(deno.tile).toMatchObject({ kind: 'error', message: expect.stringContaining('网络超时') });
+    expect(deno.tile).toMatchObject({ kind: 'error', message: says(/网络超时/) });
     expect(tileProgress(deno.tile)).toBeCloseTo(0.22);
     expect(deno.status?.installed).toBe(false);
 

@@ -1,4 +1,5 @@
 import type { DepEvent, DepStatus, Installed, Release } from '../shared/events';
+import { type Msg, msg, type MsgKey } from '../shared/msg';
 
 export const hasUpdate = (installed: Installed | null, latest: Release) =>
   installed === null || installed.digest !== latest.digest;
@@ -11,32 +12,32 @@ export const dueForCheck = (last: number | null, now: number): boolean =>
 
 // The number, not the words around it: Windows writes those in its own language.
 const OS_ERROR = /os error (\d+)\)/;
-const LOCKED = '文件夹写不进去，可能有文件正在用，或者没有权限';
-/** The part before the comma also stands alone, on the setup page's small button. */
-const PROBLEMS: [RegExp, string][] = [
-  [/os error 112\)/, '磁盘空间不够，腾出空间后重试'],
-  [/^(create|write|remove|move|install|extract) .*os error (5|32)\)/s, LOCKED],
-  [/rate limit/, 'GitHub 限制了次数，一小时内会恢复'],
-  [/^GitHub API .* returned/, 'GitHub 出错了，过一阵再试'],
-  [/timed? ?out/i, '网络超时，检查网络后重试'],
-  [/^(cannot reach GitHub|download .+: )/s, '连不上 GitHub，检查网络后重试'],
-  [/^checksum mismatch/, '校验值对不上，文件可能没下完整，重试一次'],
-  [/^(open zip|read zip|unsafe path|extract )|not found in/, '安装包解不开，重试一次'],
-  [/has no asset|has no sha256|^bad release JSON/, '版本文件不全，等 GitHub 那边传完再试'],
-  [/^downloads are running/, '还有下载在进行，等它们结束再装'],
-  [/is already being installed/, '正在安装，等它装完'],
+/** Each has a full text and a `Short` one for the setup page's small button. */
+type Problem = 'locked' | 'disk' | 'rate' | 'github' | 'timeout' | 'offline' | 'checksum' | 'archive' | 'release' | 'busy' | 'installing';
+const PROBLEMS: [RegExp, Problem][] = [
+  [/os error 112\)/, 'disk'],
+  [/^(create|write|remove|move|install|extract) .*os error (5|32)\)/s, 'locked'],
+  [/rate limit/, 'rate'],
+  [/^GitHub API .* returned/, 'github'],
+  [/timed? ?out/i, 'timeout'],
+  [/^(cannot reach GitHub|download .+: )/s, 'offline'],
+  [/^checksum mismatch/, 'checksum'],
+  [/^(open zip|read zip|unsafe path|extract )|not found in/, 'archive'],
+  [/has no asset|has no sha256|^bad release JSON/, 'release'],
+  [/^downloads are running/, 'busy'],
+  [/is already being installed/, 'installing'],
 ];
 
 /** What src-tauri/src/deps.rs reports, in the user's words. Text it does not know stays as it is. */
-export function depProblem(text: string): string {
+export function depProblem(text: string): Msg {
   const hit = PROBLEMS.find(([re]) => re.test(text));
-  if (hit) return hit[1];
+  if (hit) return msg(`dep.${hit[1]}`);
   const code = OS_ERROR.exec(text)?.[1];
-  return code === '5' || code === '32' ? LOCKED : text;
+  return code === '5' || code === '32' ? msg('dep.locked') : text;
 }
 
-/** For the setup page's button: `网络超时`, or a general word for a text nobody translated. */
-export const depProblemShort = (problem: string): string => /^([^，]{2,14})，/.exec(problem)?.[1] ?? '下载失败';
+/** For the setup page's button: what depProblem gave, in a few words. */
+export const depProblemShort = (problem: Msg): Msg => msg(typeof problem === 'string' ? 'dep.failedShort' : (`${problem.key}Short` as MsgKey));
 
 export type TileState =
   | { kind: 'idle' }
@@ -46,13 +47,13 @@ export type TileState =
   | { kind: 'extracting'; tag: string | null }
   | { kind: 'done'; tag: string }
   /** `at` keeps the ring where it stopped, as in the mock. */
-  | { kind: 'error'; tag: string | null; message: string; at: number };
+  | { kind: 'error'; tag: string | null; message: Msg; at: number };
 
 export type TileAction =
   | { type: 'start' }
   | DepEvent
   | { type: 'installed'; release: Release }
-  | { type: 'failed'; error: string };
+  | { type: 'failed'; error: Msg };
 
 export const tileFromStatus = (s: DepStatus | null): TileState =>
   s?.installed && s.version ? { kind: 'done', tag: s.version.tag } : { kind: 'idle' };

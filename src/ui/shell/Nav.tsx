@@ -2,13 +2,14 @@ import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { isBusy } from '../../core/listSync';
 import { badgeCount } from '../../core/queue';
 import type { View } from '../../core/view';
+import { useT } from '../../i18n/react';
 import { useActions, useApp } from '../../store/context';
 import type { Anchor } from '../../store/slices/app';
 import s from './Nav.module.css';
 
 interface Item {
-  key: string;
-  label: string;
+  /** Also its text, `nav.<key>`. */
+  key: 'queue' | 'lists' | 'history' | 'presets' | 'platforms' | 'deps' | 'settings';
   target: View;
   /** False for shortcuts that jump to a page without being that page's nav item. */
   owns: boolean;
@@ -23,20 +24,20 @@ interface Item {
 }
 
 const TOP: Item[] = [
-  { key: 'queue', label: '下载', target: 'queue', owns: true, count: true, icon: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" /> },
-  { key: 'lists', label: '列表', target: 'lists', owns: true, spin: true, icon: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /> },
-  { key: 'history', label: '历史', target: 'history', owns: true, icon: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> },
-  { key: 'presets', label: '预设', target: 'presets', owns: true, icon: <path d="M4 6h16M4 12h10M4 18h6" /> },
+  { key: 'queue', target: 'queue', owns: true, count: true, icon: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" /> },
+  { key: 'lists', target: 'lists', owns: true, spin: true, icon: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /> },
+  { key: 'history', target: 'history', owns: true, icon: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> },
+  { key: 'presets', target: 'presets', owns: true, icon: <path d="M4 6h16M4 12h10M4 18h6" /> },
   {
-    key: 'platforms', label: '支持的平台', target: 'platforms', owns: true,
+    key: 'platforms', target: 'platforms', owns: true,
     icon: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
   },
 ];
 
 const BOTTOM: Item[] = [
-  { key: 'deps', label: '组件', target: 'settings', owns: false, anchor: 'deps', dot: true, icon: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></> },
+  { key: 'deps', target: 'settings', owns: false, anchor: 'deps', dot: true, icon: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></> },
   {
-    key: 'settings', label: '设置', target: 'settings', owns: true,
+    key: 'settings', target: 'settings', owns: true,
     icon: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>,
   },
 ];
@@ -47,6 +48,7 @@ export function Nav() {
   const active = useApp((st) => badgeCount(st.tasks, st.order));
   const syncing = useApp((st) => Object.values(st.runs).some(isBusy));
   const { setView } = useActions();
+  const { t } = useT();
   const items = useRef(new Map<string, HTMLButtonElement>());
   const ind = useRef<HTMLDivElement>(null);
 
@@ -70,14 +72,14 @@ export function Nav() {
         onClick={() => setView(it.target, it.anchor)}
       >
         <svg className="ico" viewBox="0 0 24 24">{it.icon}</svg>
-        {it.label}
+        {t(`nav.${it.key}`)}
         {it.count && active > 0 && (
-          <span className={s.b} aria-label={`${active} 个任务进行中`}>
+          <span className={s.b} aria-label={t('nav.active', { count: active })}>
             {active}
           </span>
         )}
-        {it.spin && syncing && <i className={s.mini} role="img" aria-label="列表同步中" />}
-        {it.dot && updateAvailable && <span className={s.dot} role="img" aria-label="有新版本" title="yt-dlp 有新版本" />}
+        {it.spin && syncing && <i className={s.mini} role="img" aria-label={t('nav.syncing')} />}
+        {it.dot && updateAvailable && <span className={s.dot} role="img" aria-label={t('nav.newVersion')} title={t('nav.newYtdlp')} />}
       </button>
     );
   };

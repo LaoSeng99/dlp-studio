@@ -1,5 +1,7 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '../i18n';
+import { says } from '../i18n/says';
 import { flatten } from '../core/args/build';
 import { tempKey } from '../core/urls';
 import { createFakePlatform } from '../platform/fake';
@@ -122,7 +124,7 @@ describe('queue slice', () => {
     await settle();
     await vi.runAllTimersAsync();
     expect(only()).toMatchObject({ status: 'failed', error: { code: 'unavailable' }, meta: { state: 'failed' } });
-    expect(insert.mock.calls[0][0]).toMatchObject({ status: 'failed', error: '视频已不可用' });
+    expect(insert.mock.calls[0][0]).toMatchObject({ status: 'failed', error: says('视频已不可用') });
   });
 
   it('prefetch off: no -J run and meta stays off until the download reports it', async () => {
@@ -151,7 +153,7 @@ describe('queue slice', () => {
 
     await vi.advanceTimersByTimeAsync(0);
     expect(s().tasks[id]).toBeUndefined();
-    expect(toasts).toEqual([CANCELLED_TOAST]);
+    expect(toasts).toEqual([tr(CANCELLED_TOAST)]);
     expect(s().counters).toEqual({ running: 0, prefetching: 0, live: 0 });
     expect(insert).not.toHaveBeenCalled();
   });
@@ -164,7 +166,7 @@ describe('queue slice', () => {
     const [, second] = s().order;
     s().cancel(second);
     expect(s().tasks[second]).toBeUndefined();
-    expect(toasts).toEqual([CANCELLED_TOAST]);
+    expect(toasts).toEqual([tr(CANCELLED_TOAST)]);
     expect(ran()).not.toContain(second);
   });
 
@@ -254,7 +256,7 @@ describe('queue slice', () => {
     s().addFromText('https://EXAMPLE.com/v/ok#t=10\nhttps://example.com/v/other');
     await settle();
     expect(s().order).toHaveLength(2);
-    expect(toasts).toEqual([DUPLICATE_TOAST]);
+    expect(toasts).toEqual([tr(DUPLICATE_TOAST)]);
 
     await vi.runAllTimersAsync();
     s().addFromText('https://example.com/v/ok');
@@ -270,7 +272,7 @@ describe('queue slice', () => {
     s().cancel(s().order[0]);
     s().addFromText('https://example.com/v/slow');
     expect(s().order).toEqual([]);
-    expect(toasts).toEqual([DUPLICATE_TOAST]);
+    expect(toasts).toEqual([tr(DUPLICATE_TOAST)]);
   });
 
   it('raising the download limit starts queued tasks at once', async () => {
@@ -346,7 +348,7 @@ describe('queue slice', () => {
     s().setDraft('hello');
     s().submitDraft();
     expect(s().draftUrl).toBe('hello');
-    expect(toasts).toEqual([NO_URL_TOAST]);
+    expect(toasts).toEqual([tr(NO_URL_TOAST)]);
     s().setDraft('https://example.com/v/ok');
     s().submitDraft();
     expect(s().draftUrl).toBe('');
@@ -382,7 +384,7 @@ describe('queue slice', () => {
       expect(only()).toMatchObject({ status: 'awaiting-gap', skipMode: true, skippedFragments: [4], autoRetry: { round: 3, at: null } });
       expect(insert).not.toHaveBeenCalled();
       s().acceptGaps(id);
-      expect(only()).toMatchObject({ status: 'done', incomplete: '缺 1 个片段（约 2 秒）' });
+      expect(only()).toMatchObject({ status: 'done', incomplete: says('缺 1 个片段（约 2 秒）') });
       const runs = argsOf(run, id);
       expect(runs).toHaveLength(5);
       expect(runs.slice(0, 4).every((a) => a.includes('--abort-on-unavailable-fragments'))).toBe(true);
@@ -418,7 +420,7 @@ describe('queue slice', () => {
       await vi.advanceTimersByTimeAsync(10_000);
       s().cancel(id);
       expect(s().tasks[id]).toBeUndefined();
-      expect(toasts).toEqual([CANCELLED_TOAST]);
+      expect(toasts).toEqual([tr(CANCELLED_TOAST)]);
       await vi.runAllTimersAsync();
       expect(argsOf(run, id)).toHaveLength(1);
     });
@@ -465,7 +467,7 @@ describe('queue slice', () => {
       await settle();
       await vi.runAllTimersAsync();
       const t = only();
-      expect(t).toMatchObject({ status: 'awaiting-gap', gap: { reason: '缺 1 个片段（约 2 秒）', broken: false }, gapRound: 0, fragmentTotals: [10] });
+      expect(t).toMatchObject({ status: 'awaiting-gap', gap: { reason: says('缺 1 个片段（约 2 秒）'), broken: false }, gapRound: 0, fragmentTotals: [10] });
       expect(tools(t)).toEqual(['ffprobe']);
       expect(insert).not.toHaveBeenCalled();
       expect(platform.files.kept.has(t.files[0])).toBe(true);
@@ -479,7 +481,7 @@ describe('queue slice', () => {
       await vi.runAllTimersAsync();
       s().acceptGaps(only().id);
       await vi.runAllTimersAsync();
-      expect(only()).toMatchObject({ status: 'done', incomplete: '缺 1 个片段（约 2 秒）', gap: null });
+      expect(only()).toMatchObject({ status: 'done', incomplete: says('缺 1 个片段（约 2 秒）'), gap: null });
       expect(platform.files.kept.size).toBe(0);
       expect(insert.mock.calls.map(([r]) => r.status)).toEqual(['done']);
     });
@@ -556,8 +558,8 @@ describe('queue slice', () => {
       await addDirect(s, hls('unfixable'));
       await addDirect(s, hls('broken'));
       const [a, b] = s().order.map((id) => s().tasks[id]);
-      expect(a).toMatchObject({ status: 'failed', error: { code: 'broken', message: '重新封装后仍然不对：容器还是 MPEG-TS' } });
-      expect(b).toMatchObject({ status: 'failed', error: { code: 'broken', message: '缺的是关键片段，文件打不开' } });
+      expect(a).toMatchObject({ status: 'failed', error: { code: 'broken', message: says('重新封装后仍然不对：容器还是 MPEG-TS') } });
+      expect(b).toMatchObject({ status: 'failed', error: { code: 'broken', message: says('缺的是关键片段，文件打不开') } });
       expect(insert.mock.calls.map(([r]) => r.status)).toEqual(['failed', 'failed']);
     });
 
@@ -592,7 +594,7 @@ describe('queue slice', () => {
       expect(cancel).toHaveBeenCalledWith(`${id}:check`);
       await vi.runAllTimersAsync();
       expect(s().tasks[id]).toBeUndefined();
-      expect(toasts).toContain(CANCELLED_TOAST);
+      expect(toasts).toContain(tr(CANCELLED_TOAST));
     });
   });
 
@@ -681,7 +683,7 @@ describe('queue slice', () => {
       await vi.advanceTimersByTimeAsync(2_000);
       const id = s().order[0];
       expect(s().tasks[id].status).toBe('failed');
-      expect(s().replaceUrl(id, 'ftp://x', [])).toMatch(/http/);
+      expect(tr(s().replaceUrl(id, 'ftp://x', [])!)).toMatch(/http/);
       expect(s().replaceUrl(id, 'https://example.com/v/slow', [])).toBe(DUPLICATE_TOAST);
       expect(s().tasks[id].status).toBe('failed');
       expect(s().replaceUrl(id, '  ', ['Origin:https://p.example'])).toBeNull();
@@ -901,7 +903,7 @@ describe('queue slice', () => {
       expect(toasts).toEqual([]);
       await vi.advanceTimersByTimeAsync(0);
       expect(s().tasks[id]).toBeUndefined();
-      expect(toasts).toEqual([CANCELLED_TOAST]);
+      expect(toasts).toEqual([tr(CANCELLED_TOAST)]);
       expect(ran()).toEqual([prefetchId(id)]);
     });
   });

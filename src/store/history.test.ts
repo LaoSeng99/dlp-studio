@@ -1,5 +1,7 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '../i18n';
+import { says } from '../i18n/says';
 import { flatten } from '../core/args/build';
 import { createFakePlatform, type FakePlatform } from '../platform/fake';
 import type { NewHistoryRow } from '../platform/sql/repos';
@@ -87,7 +89,7 @@ it('a link that lists nothing is a failure, not a download without a file', asyn
   s().addFromText('https://example.com/empty-feed');
   await all();
   expect(tasks()[0]).toMatchObject({ status: 'failed', error: { code: 'empty' } });
-  expect((await open())[0]).toMatchObject({ status: 'failed', filePath: null, error: '这个链接里没有找到可以下载的视频' });
+  expect((await open())[0]).toMatchObject({ status: 'failed', filePath: null, error: says('这个链接里没有找到可以下载的视频') });
 });
 
 describe('retrying a pasted link', () => {
@@ -104,7 +106,7 @@ describe('retrying a pasted link', () => {
     platform.runner.run = (id, args, on, tool) => real(id, args.map((a) => a.replace('/removed', '/ok')), on, tool);
     await s().updateSettings({ queuePresetId: 'music-best', videoDir: 'E:\\new' });
     await s().retryHistory(failed.id);
-    expect(toasts).toContain(RETRIED_TOAST);
+    expect(toasts).toContain(tr(RETRIED_TOAST));
     await settle();
     expect(tasks()).toHaveLength(1);
     expect(flatten(tasks()[0].segments!)).toEqual(before);
@@ -140,7 +142,7 @@ describe('retrying a pasted link', () => {
     await settle();
     expect(tasks()[0]).toMatchObject({ kind: 'music', presetId: 'music-compat', meta: { title: 'Song' } });
     await s().retryHistory(h.id);
-    expect(toasts).toContain(DUPLICATE_TOAST);
+    expect(toasts).toContain(tr(DUPLICATE_TOAST));
     s().cancel(tasks()[0].id);
     await all();
     await s().openHistory();
@@ -229,7 +231,7 @@ describe('retrying a video of a list', () => {
     expect(platform.archive.lines.get(id)).toHaveLength(before + 1);
     expect(s().history!.filter((h) => h.status === 'failed')).toEqual([]);
     expect(s().history![0]).toMatchObject({ listId: id, status: 'done' });
-    expect(toasts).toContain(RETRIED_TOAST);
+    expect(toasts).toContain(tr(RETRIED_TOAST));
   });
 
   it('is refused while the list syncs, and when the row only has the channel link', async () => {
@@ -239,7 +241,7 @@ describe('retrying a video of a list', () => {
     await platform.db.history.insert(row({ status: 'failed', listId: id, url: 'https://example.com/v/a', videoId: 'a', finishedAt: 2 }));
     const [video, channel] = await open();
     await s().retryHistory(channel.id);
-    expect(toasts.pop()).toBe(CHANNEL_ONLY_TOAST);
+    expect(toasts.pop()).toBe(tr(CHANNEL_ONLY_TOAST));
     s().syncChannels(ch);
     await settle();
     await s().retryHistory(video.id);

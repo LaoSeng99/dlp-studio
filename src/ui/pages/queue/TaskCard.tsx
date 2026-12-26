@@ -5,6 +5,7 @@ import { isPickable } from '../../../core/formats';
 import { cardSubtitle, nodeLabel, presetShort, queuePosition } from '../../../core/queue';
 import { postprocessLabel, timelineState } from '../../../core/stage';
 import { canRetry, type Task } from '../../../core/task';
+import { Trans, useT } from '../../../i18n/react';
 import { useActions, useApp, useProgress } from '../../../store/context';
 import { Button } from '../../components/controls';
 import { Icon } from '../../components/Icon';
@@ -13,6 +14,7 @@ import s from './TaskCard.module.css';
 
 /** Re-renders only when this task's object changes; progress lives in the leaves below (components.md §3.3). */
 export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
+  const { t: tx, tr } = useT();
   const live = useApp((a) => a.tasks[id]);
   // A removed task is gone from the store before its exit animation ends; keep showing the last state.
   const last = useRef(live);
@@ -28,9 +30,9 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
         <div>
           <Title t={t} />
           <div className={c.sub}>
-            {t.meta.isLive && t.status === 'running' ? <LiveSub t={t} /> : cardSubtitle(t)}
-            {t.incomplete && <span className={s.subWarn}> · 不完整</span>}
-            {t.status === 'awaiting-gap' && <span className={s.subWarn}> · 缺片段</span>}
+            {t.meta.isLive && t.status === 'running' ? <LiveSub t={t} /> : cardSubtitle(t).map(tr).join(' · ')}
+            {t.incomplete && <span className={s.subWarn}> · {tx('card.incomplete')}</span>}
+            {t.status === 'awaiting-gap' && <span className={s.subWarn}> · {tx('card.gap')}</span>}
           </div>
         </div>
         <Timeline t={t} />
@@ -51,14 +53,15 @@ export const TaskCard = memo(function TaskCard({ id }: { id: string }) {
 /** mock I2: resume now, or give up on the missing fragments. */
 function RetryActs({ id }: { id: string }) {
   const { retryNow, skipMissing } = useActions();
+  const { t } = useT();
   return (
     <div className={s.acts}>
       <Button onClick={() => retryNow(id)}>
         <Icon name="retry" />
-        现在重试
+        {t('card.retryNow')}
       </Button>
       <Button variant="soft" onClick={() => skipMissing(id)}>
-        跳过缺的片段
+        {t('card.skipMissing')}
       </Button>
     </div>
   );
@@ -66,12 +69,13 @@ function RetryActs({ id }: { id: string }) {
 
 /** round6 G1: where the skipped fragments sit, drawn only for a single fragmented stream (a merged one numbers each stream apart). */
 function GapBar({ t }: { t: Task }) {
+  const { t: tx } = useT();
   if (t.fragmentTotals.length !== 1) return null;
   const total = t.fragmentTotals[0];
   const cells = Math.min(total, 60);
   const miss = new Set(t.skippedFragments.map((f) => Math.min(cells - 1, Math.floor(((f - 1) * cells) / total))));
   return (
-    <div className={s.gapbar} role="img" aria-label={`缺 ${t.skippedFragments.length} / ${total} 个片段`}>
+    <div className={s.gapbar} role="img" aria-label={tx('card.gapBar', { count: t.skippedFragments.length, total })}>
       {Array.from({ length: cells }, (_, i) => (
         <i key={i} className={miss.has(i) ? s.miss : undefined} />
       ))}
@@ -82,6 +86,7 @@ function GapBar({ t }: { t: Task }) {
 /** round6 G1: refill first; after a refill that still misses, accepting becomes the main action. */
 function GapActs({ t }: { t: Task }) {
   const { fillGaps, acceptGaps } = useActions();
+  const { t: tx } = useT();
   const [busy, setBusy] = useState(false);
   const again = t.gapRound > 0;
   return (
@@ -95,10 +100,10 @@ function GapActs({ t }: { t: Task }) {
         }}
       >
         <Icon name="retry" />
-        {again ? '再试一次' : '重下缺的片段'}
+        {tx(again ? 'card.fillAgain' : 'card.fill')}
       </Button>
       <Button variant={again ? 'pb' : 'soft'} disabled={busy} onClick={() => acceptGaps(t.id)}>
-        {t.gap?.broken ? '放弃' : '就这样，完成'}
+        {tx(t.gap?.broken ? 'card.giveUp' : 'card.accept')}
       </Button>
     </div>
   );
@@ -107,14 +112,15 @@ function GapActs({ t }: { t: Task }) {
 /** round10 P1: nothing has been downloaded yet. */
 function CollectionActs({ id }: { id: string }) {
   const { collectionToList, downloadCollection } = useActions();
+  const { t } = useT();
   return (
     <div className={s.acts}>
       <Button onClick={() => collectionToList(id)}>
         <Icon name="list" />
-        建成列表
+        {t('card.toList')}
       </Button>
       <Button variant="soft" onClick={() => downloadCollection(id)}>
-        全部下到这里
+        {t('card.allHere')}
       </Button>
     </div>
   );
@@ -123,31 +129,33 @@ function CollectionActs({ id }: { id: string }) {
 /** mock J1: a refused link is not retried as is; both buttons open the same form. */
 function DeniedActs({ id }: { id: string }) {
   const { openRelink } = useActions();
+  const { t } = useT();
   return (
     <div className={s.acts}>
       <Button onClick={() => openRelink(id)}>
         <Icon name="link" />
-        换新链接续传
+        {t('card.relink')}
       </Button>
       <Button variant="soft" onClick={() => openRelink(id)}>
-        加请求头
+        {t('card.addHeaders')}
       </Button>
     </div>
   );
 }
 
-/** mock I2 "不完整": open it anyway or start over. */
+/** mock I2, incomplete: open it anyway or start over. */
 function IncompleteActs({ id }: { id: string }) {
   const { redownload, openFile } = useActions();
+  const { t } = useT();
   return (
     <div className={s.acts}>
       <Button onClick={() => openFile(id)}>
         <Icon name="play" />
-        打开
+        {t('common.open')}
       </Button>
       <Button variant="soft" onClick={() => redownload(id)}>
         <Icon name="retry" />
-        重新下载
+        {t('card.redownload')}
       </Button>
     </div>
   );
@@ -180,6 +188,7 @@ function Title({ t }: { t: Task }) {
 }
 
 function Thumb({ t }: { t: Task }) {
+  const { t: tx, tr } = useT();
   const running = t.status === 'running' || t.status === 'waiting-retry';
   const cover = t.meta.thumbnail;
   const cls = [s.thumb];
@@ -216,13 +225,13 @@ function Thumb({ t }: { t: Task }) {
   return (
     <div className={cls.join(' ')}>
       {img}
-      <span className={s.chip}>{t.choice?.label || presetShort(t)}</span>
+      <span className={s.chip}>{tr(t.choice?.label || presetShort(t))}</span>
       {t.meta.durationSec !== undefined && <span className={s.dur}>{fmtClock(t.meta.durationSec)}</span>}
       <Corner t={t} />
       {t.meta.state === 'pending' && !cover && (
         <span className={s.fetch}>
           <i className={c.mini} />
-          获取预览图
+          {tx('card.fetchingThumb')}
         </span>
       )}
       <Overlay t={t} />
@@ -231,12 +240,13 @@ function Thumb({ t }: { t: Task }) {
 }
 
 function Corner({ t }: { t: Task }) {
+  const { t: tx } = useT();
   if (t.status === 'queued') return <QueueChip id={t.id} />;
   if (t.status === 'awaiting-name') {
     return (
       <span className={s.q}>
         <Icon name="edit" />
-        等你命名
+        {tx('card.awaitingName')}
       </span>
     );
   }
@@ -244,7 +254,7 @@ function Corner({ t }: { t: Task }) {
     return (
       <span className={s.q}>
         <Icon name="clock" />
-        等你选规格
+        {tx('card.awaitingFormat')}
       </span>
     );
   }
@@ -252,7 +262,7 @@ function Corner({ t }: { t: Task }) {
     return (
       <span className={s.q}>
         <Icon name="check" />
-        下载过
+        {tx('card.seen')}
       </span>
     );
   }
@@ -260,16 +270,16 @@ function Corner({ t }: { t: Task }) {
     return (
       <span className={s.q}>
         <Icon name="warn" />
-        等你决定
+        {tx('card.awaitingYou')}
       </span>
     );
   }
-  if (t.status === 'running' && t.meta.isLive) return <span className={s.liveChip}>● 直播</span>;
+  if (t.status === 'running' && t.meta.isLive) return <span className={s.liveChip}>● {tx('card.live')}</span>;
   if (t.status === 'waiting-retry' && t.autoRetry) {
     return (
       <span className={s.q}>
         <Icon name="clock" />
-        自动重试 {t.autoRetry.round}/3
+        {tx('card.autoRetry', { round: t.autoRetry.round })}
       </span>
     );
   }
@@ -278,41 +288,43 @@ function Corner({ t }: { t: Task }) {
 
 /** A number, so only cards whose place changed re-render. */
 function QueueChip({ id }: { id: string }) {
+  const { t } = useT();
   const n = useApp((a) => queuePosition(a.tasks, a.order, id));
   if (n === null) return null;
   return (
     <span className={s.q}>
       <Icon name="clock" />
-      排队 #{n}
+      {t('card.queuePlace', { n })}
     </span>
   );
 }
 
 function Overlay({ t }: { t: Task }) {
+  const { t: tx, tr } = useT();
   if (t.status === 'awaiting-gap' || (t.status === 'done' && t.incomplete)) {
     return (
-      <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--warn)' }} role="img" aria-label="不完整">
+      <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--warn)' }} role="img" aria-label={tx('card.incomplete')}>
         <Icon name="warn" />
       </div>
     );
   }
   if (t.status === 'awaiting-collection') {
     return (
-      <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--accent)' }} role="img" aria-label="合集">
+      <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--accent)' }} role="img" aria-label={tx('card.collection')}>
         <Icon name="list" />
       </div>
     );
   }
   if (t.status === 'done') {
     return (
-      <div className={s.badge} style={{ background: 'var(--ok)' }} role="img" aria-label="已完成">
+      <div className={s.badge} style={{ background: 'var(--ok)' }} role="img" aria-label={tx('card.done')}>
         <Icon name="check" />
       </div>
     );
   }
   if (t.status === 'failed') {
     return (
-      <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--err)' }} role="img" aria-label="失败">
+      <div className={`${s.badge} ${s.still}`} style={{ background: 'var(--err)' }} role="img" aria-label={tx('card.failed')}>
         <Icon name="alert" />
       </div>
     );
@@ -323,12 +335,12 @@ function Overlay({ t }: { t: Task }) {
   if (t.status !== 'running') return null;
   const st = t.stage ?? { kind: 'starting' as const };
   if (t.meta.isLive && (st.kind === 'starting' || st.kind === 'download')) return <Elapsed id={t.id} />;
-  if (st.kind === 'starting') return <div className={s.lab}>正在启动…</div>;
+  if (st.kind === 'starting') return <div className={s.lab}>{tx('card.starting')}</div>;
   if (st.kind === 'download') return <Percent id={t.id} />;
   return (
     <>
       <div className={s.shimmer} />
-      <div className={s.lab}>{st.kind === 'verifying' ? '检查' : postprocessLabel(st.name)}中…</div>
+      <div className={s.lab}>{st.kind === 'verifying' ? tx('card.verifying') : tr(postprocessLabel(st.name))}</div>
     </>
   );
 }
@@ -340,17 +352,19 @@ function Elapsed({ id }: { id: string }) {
 }
 
 function LiveSub({ t }: { t: Task }) {
+  const { t: tx } = useT();
   const bytes = useProgress((p) => p.byId[t.id]?.downloaded ?? null);
   return (
     <>
-      {t.host} · 已录 {bytes === null ? '—' : fmtSize(bytes)}
+      {t.host} · {tx('card.recorded', { size: bytes === null ? '—' : fmtSize(bytes) })}
     </>
   );
 }
 
 function Percent({ id }: { id: string }) {
+  const { t } = useT();
   const pct = useProgress((p) => p.byId[id]?.percent ?? null);
-  if (pct === null) return <div className={s.lab}>下载中…</div>;
+  if (pct === null) return <div className={s.lab}>{t('card.downloading')}</div>;
   return (
     <div className={s.big}>
       {Math.floor(pct)}
@@ -360,13 +374,14 @@ function Percent({ id }: { id: string }) {
 }
 
 function Timeline({ t }: { t: Task }) {
+  const { tr } = useT();
   const { cur, past, error } = timelineState(t.plan, t.stage, t.status);
   return (
     <div className={`${s.tl} ${error ? s.err : ''}`}>
       {t.plan.nodes.map((n, i) => (
         <div key={n} className={`${s.s} ${i < past ? s.past : ''} ${i === cur ? s.cur : ''}`}>
           <div className={s.dot} />
-          {nodeLabel(n, t.plan, t.meta.isLive)}
+          {tr(nodeLabel(n, t.plan, t.meta.isLive))}
         </div>
       ))}
     </div>
@@ -375,8 +390,9 @@ function Timeline({ t }: { t: Task }) {
 
 function Foot({ t }: { t: Task }) {
   const { cancel, retryTask, openFile, revealFile, openPicker } = useActions();
+  const { t: tx, tr } = useT();
   const x = (
-    <button type="button" className={c.cb} aria-label="取消" title="取消" onClick={() => cancel(t.id)}>
+    <button type="button" className={c.cb} aria-label={tx('common.cancel')} title={tx('common.cancel')} onClick={() => cancel(t.id)}>
       <Icon name="x" />
     </button>
   );
@@ -395,11 +411,11 @@ function Foot({ t }: { t: Task }) {
     case 'queued':
       return (
         <>
-          <span>等待空位</span>
+          <span>{tx('card.waitingSlot')}</span>
           <span className={c.sp} />
           {t.streams && !t.meta.isLive && isPickable(t.streams, t.kind) && (
             <Button variant="soft" onClick={() => openPicker(t.id)}>
-              规格
+              {tx('card.formats')}
             </Button>
           )}
           {cmd}
@@ -409,7 +425,7 @@ function Foot({ t }: { t: Task }) {
     case 'awaiting-format':
       return (
         <>
-          {t.streams ? <Button onClick={() => openPicker(t.id)}>选择规格</Button> : <span>正在读取可用规格…</span>}
+          {t.streams ? <Button onClick={() => openPicker(t.id)}>{tx('card.chooseFormats')}</Button> : <span>{tx('card.readingFormats')}</span>}
           <span className={c.sp} />
           {cmd}
           {x}
@@ -419,7 +435,7 @@ function Foot({ t }: { t: Task }) {
       if (t.meta.isLive && t.stage?.kind !== 'postprocess' && t.stage?.kind !== 'verifying') {
         return (
           <>
-            <span>录制中</span>
+            <span>{tx('card.recording')}</span>
             <span className={c.sp} />
             <StopLive id={t.id} />
             {cmd}
@@ -439,7 +455,7 @@ function Foot({ t }: { t: Task }) {
       if (t.incomplete) {
         return (
           <>
-            <span className={c.w}>{t.incomplete}，播放时会跳一下</span>
+            <span className={c.w}>{tx('card.incompleteNote', { what: t.incomplete })}</span>
             <span className={c.sp} />
             {cmd}
           </>
@@ -449,11 +465,11 @@ function Foot({ t }: { t: Task }) {
         <>
           <Button onClick={() => openFile(t.id)}>
             <Icon name="play" />
-            打开
+            {tx('common.open')}
           </Button>
           <Button variant="soft" onClick={() => revealFile(t.id)}>
             <Icon name="folder" />
-            位置
+            {tx('card.location')}
           </Button>
           <span className={c.sp} />
           {cmd}
@@ -462,7 +478,7 @@ function Foot({ t }: { t: Task }) {
     case 'awaiting-dup':
       return (
         <>
-          <span>等你决定</span>
+          <span>{tx('card.awaitingYou')}</span>
           <span className={c.sp} />
           {cmd}
           {x}
@@ -472,7 +488,7 @@ function Foot({ t }: { t: Task }) {
       const n = t.collection?.count;
       return (
         <>
-          <span>{n ? `这是一个合集，有 ${n} 个` : '这是一个合集'}</span>
+          <span>{n ? tx('card.isCollectionOf', { count: n }) : tx('card.isCollection')}</span>
           <span className={c.sp} />
           {cmd}
           {x}
@@ -480,8 +496,8 @@ function Foot({ t }: { t: Task }) {
       );
     }
     case 'awaiting-gap': {
-      const reason = t.gap?.reason ?? '';
-      const text = t.gap?.broken ? reason : t.gapRound > 0 ? `补了 ${t.gapRound} 次还${reason}，可能这段已经没了` : `${reason}，已经重试过 3 次`;
+      const what = t.gap?.reason ?? '';
+      const text = t.gap?.broken ? tr(what) : t.gapRound > 0 ? tx('card.gapRefilled', { count: t.gapRound, what }) : tx('card.gapFirst', { what });
       return (
         <>
           <span className={c.w}>{text}</span>
@@ -491,12 +507,12 @@ function Foot({ t }: { t: Task }) {
       );
     }
     case 'waiting-retry': {
-      const frag = t.autoRetry?.fragment;
+      const n = t.autoRetry?.fragment ?? null;
+      const clock = <Countdown at={t.autoRetry?.at ?? null} />;
       return (
         <>
           <span className={c.w}>
-          {frag === null || frag === undefined ? '有片段' : `片段 ${frag} `}下载不到，
-          <Countdown at={t.autoRetry?.at ?? null} /> 后接着下
+            {n === null ? <Trans k="card.retrySome" components={{ clock }} /> : <Trans k="card.retryFragment" values={{ n }} components={{ clock }} />}
           </span>
           <span className={c.sp} />
           {cmd}
@@ -507,11 +523,11 @@ function Foot({ t }: { t: Task }) {
     case 'failed':
       return (
         <>
-          <span className={c.e}>{t.error?.message}</span>
+          <span className={c.e}>{t.error && tr(t.error.message)}</span>
           {canRetry(t) && (
             <Button variant="soft" onClick={() => retryTask(t.id)}>
               <Icon name="retry" />
-              重试
+              {tx('common.retry')}
             </Button>
           )}
           {cmd}
@@ -524,8 +540,9 @@ function Foot({ t }: { t: Task }) {
 
 function CmdButton({ id }: { id: string }) {
   const { openSheet } = useActions();
+  const { t } = useT();
   return (
-    <button type="button" className={c.cb} aria-label="命令" title="命令" onClick={() => openSheet({ kind: 'task', id })}>
+    <button type="button" className={c.cb} aria-label={t('common.command')} title={t('common.command')} onClick={() => openSheet({ kind: 'task', id })}>
       <Icon name="code" />
     </button>
   );
@@ -533,13 +550,15 @@ function CmdButton({ id }: { id: string }) {
 
 /** The name window covers the cards, so the card only says where it stands in line (round5 K1). */
 function NamingPlace({ id }: { id: string }) {
+  const { t } = useT();
   const first = useApp((a) => a.naming[0] === id);
-  return <span>{first ? '正在命名…' : '排在上一个之后命名'}</span>;
+  return <span>{t(first ? 'card.naming' : 'card.namingLater')}</span>;
 }
 
-/** Stays disabled after one click: yt-dlp is finishing up and the card moves to 收尾 when it starts post-processing. */
+/** Stays disabled after one click: yt-dlp is finishing up and the card moves to its last step when it starts post-processing. */
 function StopLive({ id }: { id: string }) {
   const { stopLive } = useActions();
+  const { t } = useT();
   const [sent, setSent] = useState(false);
   return (
     <Button
@@ -550,36 +569,38 @@ function StopLive({ id }: { id: string }) {
       }}
     >
       <Icon name="stop" />
-      {sent ? '正在保存…' : '停止并保存'}
+      {t(sent ? 'card.saving' : 'card.stopAndSave')}
     </Button>
   );
 }
 
 function RunningFoot({ t }: { t: Task }) {
+  const { t: tx } = useT();
   const st = t.stage;
   if (t.retry) {
-    const at = t.retry.fragment === null ? '' : `片段 ${t.retry.fragment} `;
+    const { fragment: n, attempt, max } = t.retry;
     return (
       <span className={c.w}>
         <Icon name="retry" />
-        {at}重试中 {t.retry.attempt}/{t.retry.max}
+        {n === null ? tx('card.retrying', { attempt, max }) : tx('card.fragmentRetrying', { n, attempt, max })}
       </span>
     );
   }
-  if (!st || st.kind === 'starting') return <span>读取格式</span>;
-  if (st.kind === 'verifying') return <span>ffprobe 检查文件</span>;
-  if (st.kind === 'postprocess') return <span>ffmpeg 处理中，没有百分比</span>;
+  if (!st || st.kind === 'starting') return <span>{tx('card.readingFormat')}</span>;
+  if (st.kind === 'verifying') return <span>{tx('card.ffprobe')}</span>;
+  if (st.kind === 'postprocess') return <span>{tx('card.ffmpeg')}</span>;
   return <Stats id={t.id} />;
 }
 
 function Stats({ id }: { id: string }) {
+  const { t } = useT();
   const speed = useProgress((p) => p.byId[id]?.speed ?? null);
   const eta = useProgress((p) => p.byId[id]?.eta ?? null);
   return (
     <>
       <span>{speed === null ? '—' : fmtSpeed(speed)}</span>
       <span>·</span>
-      <span>剩 {eta === null ? '—' : fmtClock(eta)}</span>
+      <span>{t('card.timeLeft', { time: eta === null ? '—' : fmtClock(eta) })}</span>
     </>
   );
 }

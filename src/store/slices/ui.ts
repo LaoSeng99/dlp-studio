@@ -1,3 +1,5 @@
+import { tr } from '../../i18n';
+import { type Msg, msg } from '../../shared/msg';
 import { type Slice, errText } from '../types';
 
 export const TOAST_MS = 1700;
@@ -10,7 +12,7 @@ export interface UiSlice {
   openSheet(s: Sheet): void;
   closeSheet(): void;
   toast: { id: number; text: string } | null;
-  showToast(text: string): void;
+  showToast(m: Msg): void;
   /** Null when the user cancels or the dialog fails; a failure also shows a toast. */
   pickFolder(initial?: string): Promise<string | null>;
 }
@@ -23,10 +25,10 @@ export const createUiSlice: Slice<UiSlice> = (set, get, { platform }) => {
     openSheet: (sheet) => set({ sheet }),
     closeSheet: () => set({ sheet: null }),
     toast: null,
-    showToast(text) {
+    showToast(m) {
       const id = ++seq;
       if (timer !== null) clearTimeout(timer);
-      set({ toast: { id, text } });
+      set({ toast: { id, text: tr(m) } });
       timer = setTimeout(() => {
         timer = null;
         if (get().toast?.id === id) set({ toast: null });
@@ -36,7 +38,7 @@ export const createUiSlice: Slice<UiSlice> = (set, get, { platform }) => {
       try {
         return await platform.dialog.pickFolder(initial);
       } catch (e) {
-        get().showToast(`没能打开选择文件夹的窗口：${errText(e)}`);
+        get().showToast(msg('toast.folderDialog', { why: errText(e) }));
         return null;
       }
     },

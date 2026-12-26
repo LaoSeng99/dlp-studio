@@ -45,12 +45,12 @@ fn trash_file_inner(path: &Path, owner: isize) -> Result<bool, String> {
     })
     .join()
     .map_err(|_| "the delete thread panicked".to_string())?;
-    // A refused warning and a file in use can both end without an error, so the disk has the last word.
+    // A refused warning and a file in use can both end without an error, so the disk has the last word. core/history.ts reads this text.
     if path.exists() {
         return Err(match done {
             // For a file in use the shell's error comes without a text.
-            Err(e) if !e.message().trim().is_empty() => format!("文件没有删除：{}", e.message()),
-            _ => "文件没有删除，可能正被别的程序使用".into(),
+            Err(e) if !e.message().trim().is_empty() => format!("still there: {}", e.message()),
+            _ => "still there".into(),
         });
     }
     Ok(true)
@@ -90,7 +90,7 @@ mod tests {
         {
             use std::os::windows::fs::OpenOptionsExt;
             let _held = fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
-            assert!(trash_file_inner(&file, 0).unwrap_err().ends_with("可能正被别的程序使用"));
+            assert!(trash_file_inner(&file, 0).unwrap_err().starts_with("still there"));
             assert!(file.exists());
         }
         fs::remove_dir_all(dir).unwrap();

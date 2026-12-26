@@ -1,3 +1,4 @@
+import { useT } from '../../i18n/react';
 import { Button } from './controls';
 import { Modal } from './Modal';
 
@@ -10,6 +11,7 @@ export function ConfirmModal({ title, sub, ok, danger, onOk, onClose }: {
   onOk(): void;
   onClose(): void;
 }) {
+  const { t } = useT();
   return (
     <Modal
       title={title}
@@ -20,7 +22,7 @@ export function ConfirmModal({ title, sub, ok, danger, onOk, onClose }: {
         <>
           <span style={{ flex: 1 }} />
           <Button variant="soft" autoFocus onClick={onClose}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button
             variant={danger ? 'danger' : 'pb'}

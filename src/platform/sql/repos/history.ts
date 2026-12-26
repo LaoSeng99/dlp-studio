@@ -1,4 +1,5 @@
 import type { HistoryFilter, HistoryItem, PastDownload } from '../../../shared/history';
+import type { Msg } from '../../../shared/msg';
 import type { SqlExecutor } from '../executor';
 
 export interface NewHistoryRow {
@@ -20,7 +21,7 @@ export interface NewHistoryRow {
   argsJson: string;
   /** What a retry rebuilds the task from; null for a list's own videos, which are rebuilt from the list. */
   jobJson: string | null;
-  error: string | null;
+  error: Msg | null;
   startedAt: number | null;
   finishedAt: number;
 }
@@ -56,7 +57,7 @@ const CHUNK = 500;
 const chunks = (ids: number[]) => Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
 const marks = (ids: number[]) => ids.map(() => '?').join(', ');
 
-const COLUMNS: [string, keyof NewHistoryRow][] = [
+const COLUMNS: [string, keyof NewHistoryRow | 'errorMsg'][] = [
   ['kind', 'kind'],
   ['status', 'status'],
   ['url', 'url'],
@@ -74,6 +75,7 @@ const COLUMNS: [string, keyof NewHistoryRow][] = [
   ['args_json', 'argsJson'],
   ['job_json', 'jobJson'],
   ['error', 'error'],
+  ['error_msg', 'errorMsg'],
   ['started_at', 'startedAt'],
   ['finished_at', 'finishedAt'],
 ];
@@ -92,8 +94,12 @@ const ITEM_KEYS = [
   'id', 'kind', 'status', 'url', 'title', 'uploader', 'thumbnail', 'extractor', 'videoId', 'filePath', 'sizeBytes', 'presetId', 'listId', 'error', 'finishedAt',
 ] as const satisfies readonly (keyof HistoryItem)[];
 const columnOf = (k: string) => COLUMNS.find(([, key]) => key === k)?.[0] ?? k;
-const ITEM = ITEM_KEYS.map((k) => `${columnOf(k)} AS "${k}"`).join(', ');
+const ITEM = [...ITEM_KEYS, 'errorMsg'].map((k) => `${columnOf(k)} AS "${k}"`).join(', ');
 const PAGE = `SELECT ${ITEM} FROM history`;
+
+/** `error` holds text and `error_msg` a translatable message; a row has at most one of them. */
+const itemOf = <T extends HistoryItem>({ errorMsg, ...r }: T & { errorMsg: string | null }): T =>
+  ({ ...r, error: errorMsg === null ? r.error : (JSON.parse(errorMsg) as Msg) }) as unknown as T;
 
 function where(f: HistoryFilter): { sql: string; params: unknown[] } {
   const parts: string[] = [];
@@ -118,7 +124,9 @@ export function historyRepo(db: SqlExecutor): HistoryRepo {
     await db.execute('DELETE FROM history WHERE id = ?', [id]);
   };
   const insert = async (r: NewHistoryRow) => {
-    const { lastInsertId } = await db.execute(INSERT, COLUMNS.map(([, k]) => r[k]));
+    const keyed = r.error !== null && typeof r.error === 'object';
+    const row = { ...r, error: keyed ? null : r.error, errorMsg: keyed ? JSON.stringify(r.error) : null };
+    const { lastInsertId } = await db.execute(INSERT, COLUMNS.map(([, k]) => row[k]));
     if (lastInsertId === null) throw new Error('history insert returned no id');
     return lastInsertId;
   };
@@ -128,14 +136,15 @@ export function historyRepo(db: SqlExecutor): HistoryRepo {
       if (replaces !== undefined) await remove(replaces);
       return id;
     },
-    page(f, before, limit) {
+    async page(f, before, limit) {
       const w = where(f);
       const after = before ? ' AND (finished_at < ? OR (finished_at = ? AND id < ?))' : '';
-      return db.select<HistoryItem>(`${PAGE} WHERE ${w.sql}${after} ORDER BY finished_at DESC, id DESC LIMIT ?`, [
+      const rows = await db.select<HistoryItem & { errorMsg: string | null }>(`${PAGE} WHERE ${w.sql}${after} ORDER BY finished_at DESC, id DESC LIMIT ?`, [
         ...w.params,
         ...(before ? [before.finishedAt, before.finishedAt, before.id] : []),
         limit,
       ]);
+      return rows.map(itemOf<HistoryItem>);
     },
     async count(f) {
       const w = where(f);
@@ -150,9 +159,11 @@ export function historyRepo(db: SqlExecutor): HistoryRepo {
       return (await db.select<{ id: number }>(`SELECT id FROM history WHERE ${w.sql} ORDER BY finished_at DESC, id DESC`, w.params)).map((r) => r.id);
     },
     async rows(ids) {
-      const out: (HistoryItem & { job: string | null })[] = [];
+      type Row = HistoryItem & { job: string | null };
+      const out: Row[] = [];
       for (const c of chunks(ids)) {
-        out.push(...(await db.select<HistoryItem & { job: string | null }>(`SELECT ${ITEM}, CASE WHEN status <> 'done' THEN job_json END AS job FROM history WHERE id IN (${marks(c)}) ORDER BY finished_at DESC, id DESC`, c)));
+        const rows = await db.select<Row & { errorMsg: string | null }>(`SELECT ${ITEM}, CASE WHEN status <> 'done' THEN job_json END AS job FROM history WHERE id IN (${marks(c)}) ORDER BY finished_at DESC, id DESC`, c);
+        out.push(...rows.map(itemOf<Row>));
       }
       return out;
     },

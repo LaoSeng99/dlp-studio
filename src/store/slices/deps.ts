@@ -1,5 +1,6 @@
 import { type TileAction, type TileState, depProblem, hasUpdate, tileFromStatus, tileReducer } from '../../core/deps';
 import type { Dep, DepStatus, Release } from '../../shared/events';
+import { msg } from '../../shared/msg';
 import { type Slice, errText } from '../types';
 
 export const DEPS: Dep[] = ['yt-dlp', 'ffmpeg', 'deno'];
@@ -95,11 +96,11 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform, pools, w
       patch(UPDATE_DEP, (e) => ({ ...e, latest }));
       set({ updateState: available ? 'available' : 'latest' });
       stampCheck(available);
-      if (!quiet && !available) get().showToast(`${UPDATE_DEP} 已是最新版本（${latest.tag}）`);
+      if (!quiet && !available) get().showToast(msg('toast.depLatest', { dep: UPDATE_DEP, tag: latest.tag }));
     } catch (e) {
       set({ updateState: before });
       if (quiet) console.warn('update check failed:', e);
-      else get().showToast(`检查更新失败：${depProblem(errText(e))}`);
+      else get().showToast(msg('toast.depCheckFailed', { why: depProblem(errText(e)) }));
     }
   }
 
@@ -119,10 +120,10 @@ export const createDepsSlice: Slice<DepsSlice> = (set, get, { platform, pools, w
       if (ok && tile.kind === 'done') {
         set({ updateState: 'latest' });
         stampCheck(false);
-        get().showToast(`${dep} 已更新到 ${tile.tag}`);
+        get().showToast(msg('toast.depUpdated', { dep, tag: tile.tag }));
       } else {
         set({ updateState: 'available' });
-        get().showToast(`更新失败：${tile.kind === 'error' ? tile.message : '未知错误'}`);
+        get().showToast(msg('toast.depUpdateFailed', { why: tile.kind === 'error' ? tile.message : msg('error.unknown') }));
       }
     } finally {
       download.resume();

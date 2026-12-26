@@ -4,10 +4,13 @@ import { flatten } from '../../core/args/build';
 import { copyText, exePath, maskQuery, type ToolName } from '../../core/args/display';
 import type { Segment } from '../../core/args/types';
 import type { Task } from '../../core/task';
+import { useT } from '../../i18n/react';
+import { msg } from '../../shared/msg';
 import { useActions, useApp } from '../../store/context';
 import { previewListCommands } from '../../store/slices/lists';
 import { presetFor } from '../../store/slices/presets';
 import { previewSegments } from '../../store/slices/queue';
+import { errText } from '../../store/types';
 import { CommandCode } from '../components/CommandCode';
 import { Icon } from '../components/Icon';
 import { EASE } from '../motion/easing';
@@ -18,6 +21,7 @@ export function CommandSheet() {
   const sheet = useApp((a) => a.sheet);
   const { closeSheet } = useActions();
   const reduce = useReducedMotion();
+  const { t } = useT();
   // A task that left the queue (cleared, cancelled) or a deleted list takes its sheet with it.
   const gone = useApp((a) => (a.sheet?.kind === 'task' && !a.order.includes(a.sheet.id)) || (a.sheet?.kind === 'list' && !a.lists[a.sheet.id]));
   useEffect(() => {
@@ -40,7 +44,7 @@ export function CommandSheet() {
         <motion.section
           key="sheet"
           className={`glass ${s.sheet} ${sheet.kind === 'list' ? s.solid : ''}`}
-          aria-label="命令"
+          aria-label={t('common.command')}
           initial={hidden}
           animate={{ y: 0, opacity: 1 }}
           exit={hidden}
@@ -56,13 +60,14 @@ export function CommandSheet() {
 
 function Head({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
   const { closeSheet } = useActions();
+  const { t } = useT();
   return (
     <h3 className={s.h}>
       <Icon name="code" />
       <span title={title}>{title}</span>
       {sub && <small>{sub}</small>}
       {children}
-      <button type="button" className={`${s.cb} ${s.close}`} aria-label="关闭" title="关闭" onClick={closeSheet}>
+      <button type="button" className={`${s.cb} ${s.close}`} aria-label={t('common.close')} title={t('common.close')} onClick={closeSheet}>
         <Icon name="x" />
       </button>
     </h3>
@@ -75,11 +80,13 @@ function QueueCommand() {
   const settings = useApp((a) => a.settings);
   const draftUrl = useApp((a) => a.draftUrl);
   const preset = useApp((a) => presetFor(a, a.settings.queuePresetId));
-  const segments = useMemo(() => previewSegments({ paths, settings, draftUrl }, preset), [paths, settings, draftUrl, preset]);
+  const { t, lang } = useT();
+  // `lang`: its placeholders are translated.
+  const segments = useMemo(() => previewSegments({ paths, settings, draftUrl }, preset), [paths, settings, draftUrl, preset, lang]);
   if (!segments || !paths) return null;
   return (
     <>
-      <Head title="粘贴即下载的命令" sub={`yt-dlp + ${flatten(segments).length} 个参数`}>
+      <Head title={t('command.pasteTitle')} sub={t('command.ytdlpArgs', { count: flatten(segments).length })}>
         <CopyButton tool="yt-dlp" args={flatten(segments)} bin={paths.bin} />
       </Head>
       <div className={s.body}>
@@ -89,10 +96,11 @@ function QueueCommand() {
   );
 }
 
-const TOOL_LABEL = { ffprobe: '检查文件', ffmpeg: '重新封装' } as const;
+const TOOL_LABEL = { ffprobe: 'command.probe', ffmpeg: 'command.remux' } as const;
 
 /** round7 C1: yt-dlp first, then the after-checks in the order they ran. */
 function TaskCommands({ id }: { id: string }) {
+  const { t: tx } = useT();
   const t = useApp((a) => a.tasks[id]);
   const bin = useApp((a) => a.paths?.bin);
   if (!t || !bin) return null;
@@ -101,15 +109,15 @@ function TaskCommands({ id }: { id: string }) {
   let probes = 0;
   return (
     <>
-      <Head title={`${name} ${spawned ? '执行过的命令' : '将要执行的命令'}`} sub={t.toolRuns.length > 0 ? '按执行顺序' : undefined} />
+      <Head title={tx(spawned ? 'command.ran' : 'command.willRun', { name })} sub={t.toolRuns.length > 0 ? tx('command.inOrder') : undefined} />
       <div className={s.body}>
         {t.segments ? (
-          <Block n={1} tool="yt-dlp" label={`下载 · ${flatten(t.segments).length} 个参数`} segments={t.segments} bin={bin} />
+          <Block n={1} tool="yt-dlp" label={tx('command.downloadArgs', { count: flatten(t.segments).length })} segments={t.segments} bin={bin} />
         ) : (
           <NoArgs t={t} />
         )}
         {t.toolRuns.map((r, i) => {
-          const label = r.tool === 'ffprobe' && probes++ > 0 ? '封装后再检查' : TOOL_LABEL[r.tool];
+          const label = tx(r.tool === 'ffprobe' && probes++ > 0 ? 'command.probeAgain' : TOOL_LABEL[r.tool]);
           return <Block key={i} n={i + 2} tool={r.tool} label={label} segments={[{ tag: 'opts', args: r.args }]} bin={bin} />;
         })}
       </div>
@@ -119,6 +127,7 @@ function TaskCommands({ id }: { id: string }) {
 
 /** Every channel runs these two; the second only when the first finds something new. */
 function ListCommands({ id }: { id: string }) {
+  const { t } = useT();
   const list = useApp((a) => a.lists[id]);
   const first = useApp((a) => a.channels[a.channelIds[id]?.[0]]);
   const n = useApp((a) => a.channelIds[id]?.length ?? 0);
@@ -128,17 +137,18 @@ function ListCommands({ id }: { id: string }) {
   const { check, sync } = previewListCommands(list, preset, first ?? null, paths);
   return (
     <>
-      <Head title={`同步「${list.name}」时每个频道跑的命令`} sub={n > 1 ? '以第一个频道为例' : undefined} />
+      <Head title={t('command.listTitle', { name: list.name })} sub={n > 1 ? t('command.firstChannel') : undefined} />
       <div className={s.body}>
-        <Block n={1} tool="yt-dlp" label={`列出频道里的视频 · ${flatten(check).length} 个参数`} segments={check} bin={paths.bin} list />
-        <Block n={2} tool="yt-dlp" label={`有新视频才下载 · ${flatten(sync).length} 个参数`} segments={sync} bin={paths.bin} list />
+        <Block n={1} tool="yt-dlp" label={t('command.listArgs', { count: flatten(check).length })} segments={check} bin={paths.bin} list />
+        <Block n={2} tool="yt-dlp" label={t('command.syncArgs', { count: flatten(sync).length })} segments={sync} bin={paths.bin} list />
       </div>
     </>
   );
 }
 
 function NoArgs({ t }: { t: Task }) {
-  return <div className={s.bh}>{t.status === 'cancelled' ? '任务已取消' : '还没有生成命令'}</div>;
+  const { t: tx } = useT();
+  return <div className={s.bh}>{tx(t.status === 'cancelled' ? 'command.cancelled' : 'command.none')}</div>;
 }
 
 function Block({ n, tool, label, segments, bin, list }: { n: number; tool: ToolName; label: string; segments: Segment[]; bin: string; list?: boolean }) {
@@ -157,27 +167,29 @@ function Block({ n, tool, label, segments, bin, list }: { n: number; tool: ToolN
 
 function CopyButton({ tool, args, bin, className }: { tool: ToolName; args: string[]; bin: string; className?: string }) {
   const { showToast } = useActions();
+  const { t } = useT();
   const copy = () => {
     navigator.clipboard.writeText(copyText(exePath(tool, bin), args)).then(
-      () => showToast('已复制，可以直接粘贴到 PowerShell 运行'),
-      (e: unknown) => showToast(`没能复制：${e instanceof Error ? e.message : String(e)}`),
+      () => showToast(msg('command.copied')),
+      (e: unknown) => showToast(msg('common.cannotCopy', { why: errText(e) })),
     );
   };
   return (
-    <button type="button" className={`${s.cb} ${className ?? ''}`} aria-label={`复制 ${tool} 命令`} title="复制完整命令（含完整路径和链接）" onClick={copy}>
+    <button type="button" className={`${s.cb} ${className ?? ''}`} aria-label={t('command.copyTool', { tool })} title={t('command.copyTitle')} onClick={copy}>
       <Icon name="copy" />
     </button>
   );
 }
 
 function Legend({ list }: { list: boolean }) {
+  const { t } = useT();
   return (
     <div className={s.legend}>
-      <span>虚线框：隔离参数，每次固定附加</span>
-      <span className={s.acc}>强调色：预设</span>
-      {list && <span className={s.grn}>绿色：列表专属</span>}
-      <span className={s.pur}>紫色：链接</span>
-      <span className={s.end}>… 处悬停看全文，复制的是完整内容</span>
+      <span>{t('command.legendIso')}</span>
+      <span className={s.acc}>{t('command.legendPreset')}</span>
+      {list && <span className={s.grn}>{t('command.legendList')}</span>}
+      <span className={s.pur}>{t('command.legendUrl')}</span>
+      <span className={s.end}>{t('command.legendHover')}</span>
     </div>
   );
 }

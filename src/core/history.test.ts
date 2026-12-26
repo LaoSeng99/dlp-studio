@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tr } from '../i18n';
 import type { HistoryItem } from '../shared/history';
 import { defaultOptions } from './args/presets';
 import { blocksOf, dayOf, groupByDay, historyActions, onlyChannelLink, presetLabel, timeLabel } from './history';
@@ -12,23 +13,23 @@ const row = (id: number, finishedAt: number, o: Partial<HistoryItem> = {}): Hist
 
 describe('days', () => {
   it.each([
-    [at(25, 0), '今天', '00:00'],
-    [at(24, 23, 59), '昨天', '23:59'],
-    [at(24, 0), '昨天', '00:00'],
-    [at(23, 23, 59), '更早', '12月23日'],
-    [at(3, 9, 5, 1, 2025), '更早', '2025年1月3日'],
+    [at(25, 0), 'today', '00:00'],
+    [at(24, 23, 59), 'yesterday', '23:59'],
+    [at(24, 0), 'yesterday', '00:00'],
+    [at(23, 23, 59), 'earlier', '12月23日'],
+    [at(3, 9, 5, 1, 2025), 'earlier', '2025年1月3日'],
   ])('%#', (t, day, label) => {
     expect(dayOf(t, NOW)).toBe(day);
-    expect(timeLabel(t, NOW)).toBe(label);
+    expect(timeLabel(t, NOW, 'zh-Hans')).toBe(label);
   });
 
   it('the clock was set back: a row from the future is today', () => {
-    expect(dayOf(at(26, 1), NOW)).toBe('今天');
+    expect(dayOf(at(26, 1), NOW)).toBe('today');
   });
 
   it('groups in order and leaves out the count of a group that may go on', () => {
     const rows = [row(4, at(25, 9)), row(3, at(24, 9)), row(2, at(24, 8)), row(1, at(3, 8))];
-    expect(groupByDay(rows, NOW, true).map((g) => [g.day, g.items.length, g.count])).toEqual([['今天', 1, 1], ['昨天', 2, 2], ['更早', 1, null]]);
+    expect(groupByDay(rows, NOW, true).map((g) => [g.day, g.items.length, g.count])).toEqual([['today', 1, 1], ['yesterday', 2, 2], ['earlier', 1, null]]);
     expect(groupByDay(rows, NOW, false)[2].count).toBe(1);
     expect(groupByDay([], NOW, false)).toEqual([]);
   });
@@ -49,9 +50,9 @@ describe('historyActions', () => {
 });
 it('names the preset: built-in, custom, or the kind once it is deleted', () => {
   const mine = [{ id: 'p-1', name: '通勤', builtin: false, base: 'video-best' as const, opts: defaultOptions() }];
-  expect(presetLabel({ presetId: 'video-best', kind: 'video' }, mine)).toBe('视频·最高');
-  expect(presetLabel({ presetId: 'p-1', kind: 'video' }, mine)).toBe('通勤');
-  expect(presetLabel({ presetId: 'p-gone', kind: 'music' }, mine)).toBe('音乐');
+  expect(tr(presetLabel({ presetId: 'video-best', kind: 'video' }, mine))).toBe('视频·最高');
+  expect(tr(presetLabel({ presetId: 'p-1', kind: 'video' }, mine))).toBe('通勤');
+  expect(tr(presetLabel({ presetId: 'p-gone', kind: 'music' }, mine))).toBe('音乐');
 });
 
 it('knows a row that only has its channel link', () => {

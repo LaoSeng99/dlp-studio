@@ -31,19 +31,21 @@ import type { Settled } from '../../core/runner/pool';
 import type { Settings } from '../../core/settings';
 import { channelTempKey, extractUrls, normalizeUrl } from '../../core/urls';
 import type { ListItemRow, ListRow } from '../../platform/types';
+import { t } from '../../i18n';
+import { type Msg, msg } from '../../shared/msg';
 import type { AppPaths } from '../../shared/paths';
 import { listHistoryRow, withRealSize } from '../effects';
 import { type AppState, errText, type Slice } from '../types';
 import { presetFor } from './presets';
-import { NO_URL_TOAST, readPlaylist, TEMP_KEY_PLACEHOLDER } from './queue';
+import { NO_URL_TOAST, readPlaylist } from './queue';
 
 export type { ListItemRow, ListRow };
 
-export const CHANNEL_DUPLICATE_TOAST = '这个频道已经在列表里了';
-export const CHANNEL_ADDED_TOAST = '已添加，先检查一下有多少个视频';
-export const CHANNEL_STOPPED_TOAST = '已停止这个频道的同步';
-export const LIST_DELETED_TOAST = '列表已删除，文件都还在';
-export const NEW_LIST_OPEN_TOAST = '先创建或取消正在填的列表，再粘贴播放列表或频道';
+export const CHANNEL_DUPLICATE_TOAST = msg('toast.channelDuplicate');
+export const CHANNEL_ADDED_TOAST = msg('toast.channelAdded');
+export const CHANNEL_STOPPED_TOAST = msg('toast.channelStopped');
+export const LIST_DELETED_TOAST = msg('toast.listDeleted');
+export const NEW_LIST_OPEN_TOAST = msg('toast.newListOpen');
 
 /** What the new-list window starts with. */
 export interface NewListStart {
@@ -75,9 +77,9 @@ export interface ListsSlice {
   openListPages(urls: string[]): boolean;
   closeNewList(): void;
   /** Resolves with why it refused, or null once created; its channels are then checked. */
-  createList(d: NewListDraft): Promise<string | null>;
+  createList(d: NewListDraft): Promise<Msg | null>;
   /** Returns why it refused, or null. The folder keeps its name. */
-  renameList(id: string, name: string): string | null;
+  renameList(id: string, name: string): Msg | null;
   setListDir(id: string, dir: string): void;
   /** False when it could not be saved. */
   setListPreset(id: string, presetId: string): Promise<boolean>;
@@ -114,10 +116,11 @@ const NO_CHANNEL = { url: 'https://example.invalid/', key: '00000000' };
 export function previewListCommands(l: ListLike, preset: Preset, channel: Pick<ListItemRow, 'id' | 'url'> | null, paths: AppPaths): { check: Segment[]; sync: Segment[] } {
   const url = channel?.url ?? NO_CHANNEL.url;
   const key = channel?.id ? channelTempKey(channel.id) : NO_CHANNEL.key;
+  const hash = t('command.hashPlaceholder');
   const mask = (segs: Segment[]) =>
     segs.map((s) => ({
       ...s,
-      args: s.args.map((a) => (!channel && s.tag === 'url' ? URL_PLACEHOLDER : !channel?.id && a.startsWith('temp:') ? a.replace(NO_CHANNEL.key, TEMP_KEY_PLACEHOLDER) : a)),
+      args: s.args.map((a) => (!channel && s.tag === 'url' ? URL_PLACEHOLDER : !channel?.id && a.startsWith('temp:') ? a.replace(NO_CHANNEL.key, hash) : a)),
     }));
   return { check: mask(checkSegments(l, preset, url, paths)), sync: mask(syncSegments(l, preset, url, key, paths)) };
 }
@@ -125,11 +128,11 @@ export function previewListCommands(l: ListLike, preset: Preset, channel: Pick<L
 export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools, progress }) => {
   let closing = false;
   const { lists: db, history } = platform.db;
-  const toast = (s: string) => get().showToast(s);
+  const toast = (m: Msg) => get().showToast(m);
   const saved = (p: Promise<unknown>): Promise<boolean> =>
     p.then(
       () => true,
-      (e) => (toast(`列表没能保存：${errText(e)}`), false),
+      (e) => (toast(msg('toast.listNotSaved', { why: errText(e) })), false),
     );
 
   /** One check or sync of a channel, from the click to the end of its last process. */
@@ -168,7 +171,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
   };
 
   const dropTemp = (channelId: string, outputDir: string) =>
-    platform.files.removeTemp(tempDirOf(outputDir, channelTempKey(channelId))).catch((e) => toast(`没能删掉下载的中间文件：${errText(e)}`));
+    platform.files.removeTemp(tempDirOf(outputDir, channelTempKey(channelId))).catch((e) => toast(msg('toast.tempNotRemoved', { why: errText(e) })));
 
   const recount = async (c: ListItemRow, entries: ListEntry[]): Promise<ChannelCounts> => {
     const counts = countAgainstArchive(entries, await platform.archive.read(c.listId));
@@ -196,7 +199,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
         const added = roundAdded.get(c.listId) ?? 0;
         roundAdded.delete(c.listId);
         const l = get().lists[c.listId];
-        if (l && added > 0 && get().settings.notifyOnDone) platform.notify.notify('列表同步完成', `${l.name}：新增 ${added} 个`).catch(() => {});
+        if (l && added > 0 && get().settings.notifyOnDone) platform.notify.notify(t('notify.listDone'), t('notify.listAdded', { name: l.name, count: added })).catch(() => {});
       }
     }
     if (ev.type === 'stopped') toast(CHANNEL_STOPPED_TOAST);
@@ -290,7 +293,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
         .then(() => withRealSize(platform, row))
         .then((r) => history.insertFromList(r))
         .then(get().historyChanged)
-        .catch((e) => toast(`历史没能保存：${errText(e)}`));
+        .catch((e) => toast(msg('toast.historyNotSaved', { why: errText(e) })));
     };
 
     s.inPool = syncId(id);
@@ -401,7 +404,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
           channelIds,
         });
       } catch (e) {
-        toast(`没能读取列表：${errText(e)}`);
+        toast(msg('toast.listsNotRead', { why: errText(e) }));
       }
     },
 
@@ -438,7 +441,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
       try {
         await db.create(l, items);
       } catch (e) {
-        return `没能保存：${errText(e)}`;
+        return msg('toast.notSaved', { why: errText(e) });
       }
       const ids = items.map((i) => i.id);
       const replaces = get().newList?.replaces ?? null;
@@ -453,7 +456,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
       });
       if (replaces !== null) get().discard(replaces);
       get().setView('lists');
-      toast(ids.length > 0 ? `已创建「${l.name}」，正在检查 ${ids.length} 个频道` : `已创建「${l.name}」，可以开始添加频道了`);
+      toast(ids.length > 0 ? msg('toast.listCreatedChecking', { name: l.name, count: ids.length }) : msg('toast.listCreated', { name: l.name }));
       begin(ids, 'check');
       return null;
     },
@@ -487,7 +490,7 @@ export const createListsSlice: Slice<ListsSlice> = (set, get, { platform, pools,
         await db.remove(id);
         await platform.archive.remove(id);
       } catch (e) {
-        return toast(`没能删除列表：${errText(e)}`);
+        return toast(msg('toast.listNotDeleted', { why: errText(e) }));
       }
       const now = get();
       const dir = now.lists[id].outputDir;

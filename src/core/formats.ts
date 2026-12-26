@@ -1,3 +1,4 @@
+import { type Msg, msg } from '../shared/msg';
 import type { SceneId } from './args/types';
 import type { RequestedFormat } from './runner/parse';
 
@@ -14,6 +15,7 @@ export interface VideoStream {
   /** `1080p60`, or `—` without a tier. */
   res: string;
   codec: VideoCodec;
+  /** '' when the site does not say. */
   name: string;
   sizeBytes: number | null;
   tags: Tag[];
@@ -46,7 +48,7 @@ export interface FormatChoice {
   audioOut: AudioOut;
   /** Index into RECS, or -1 when the user combined it. */
   rec: number;
-  label: string;
+  label: Msg;
 }
 
 type Obj = Record<string, unknown>;
@@ -80,7 +82,7 @@ const AUDIO: [RegExp, AudioCodec, string][] = [
 
 function codecOf<C>(raw: string | null, table: [RegExp, C, string][], other: C): { codec: C; name: string } {
   const hit = raw === null ? undefined : table.find(([re]) => re.test(raw));
-  return hit ? { codec: hit[1], name: hit[2] } : { codec: other, name: raw?.split('.')[0] ?? '未知编码' };
+  return hit ? { codec: hit[1], name: hit[2] } : { codec: other, name: raw?.split('.')[0] ?? '' };
 }
 
 /** The first of each key; input is best first, so that is the best one. */
@@ -118,7 +120,7 @@ export function streamsFromFormats(formats: unknown, durationSec?: number): Stre
         tier,
         res: tier === null ? '—' : `${tier}p${fps > 32 ? Math.round(fps) : ''}`,
         codec,
-        name: range && range !== 'SDR' ? `${name} HDR` : name,
+        name: range && range !== 'SDR' ? `${name} HDR`.trim() : name,
         sizeBytes: sizeOf(f),
         tags: [],
         muxed,
@@ -175,7 +177,7 @@ export function isPickable(s: StreamSet, kind: 'video' | 'music'): boolean {
 export const findVideo = (s: StreamSet, id: string | null) => s.video.find((v) => v.id === id) ?? null;
 export const findAudio = (s: StreamSet, id: string | null) => s.audio.find((a) => a.id === id) ?? null;
 
-export const RECS = ['车机兼容', '最高画质', '体积最小', '只要音频'] as const;
+export const RECS: readonly Msg[] = [msg('picker.recCompat'), msg('picker.recBest'), msg('picker.recSmall'), msg('picker.recAudio')];
 type Recs = [FormatChoice | null, FormatChoice | null, FormatChoice | null, FormatChoice | null];
 
 const MIN_TIER = 480;
@@ -237,16 +239,16 @@ export function containerAllowed(v: VideoStream | null, a: AudioStream | null): 
 export const coerceContainer = (c: Container, v: VideoStream | null, a: AudioStream | null): Container =>
   containerAllowed(v, a)[c] ? c : 'mkv';
 
-export function comboWarning(c: FormatChoice, v: VideoStream | null, a: AudioStream | null): string | null {
+export function comboWarning(c: FormatChoice, v: VideoStream | null, a: AudioStream | null): Msg | null {
   if (!v) {
-    if (c.audioOut === 'flac') return 'FLAC 只会变大，不会变好听。确定要的话可以继续。';
-    if (c.audioOut === 'mp3') return '会重新编码一次，音质略降。';
-    if (c.audioOut === 'm4a' && a?.codec === 'opus') return 'Opus 转 AAC 要重新编码，有一点损失。想零损失就选 AAC 音轨 + 保留原始。';
+    if (c.audioOut === 'flac') return msg('picker.warnFlac');
+    if (c.audioOut === 'mp3') return msg('picker.warnMp3');
+    if (c.audioOut === 'm4a' && a?.codec === 'opus') return msg('picker.warnOpusToAac');
     return null;
   }
-  if (a && c.container === 'mp4' && a.codec === 'opus') return 'MP4 里装 Opus：新播放器多数能放，部分车机和老设备会没有声音。要兼容就换 AAC 音轨。';
-  if (a && c.container === 'mp4' && v.codec !== 'avc1') return `MP4 里装 ${v.name}：部分老设备放不了。要兼容就选 H.264。`;
-  if (v.codec === 'av01' && (v.tier ?? 0) >= 2160) return '4K AV1 对硬件要求高，老电脑可能卡顿。';
+  if (a && c.container === 'mp4' && a.codec === 'opus') return msg('picker.warnMp4Opus');
+  if (a && c.container === 'mp4' && v.codec !== 'avc1') return msg('picker.warnMp4Codec', { codec: v.name || msg('picker.unknownCodec') });
+  if (v.codec === 'av01' && (v.tier ?? 0) >= 2160) return msg('picker.warnAv1');
   return null;
 }
 

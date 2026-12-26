@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tr } from '../i18n';
 import { exitState, isLiveRun, isRecording, unfinishedWork } from './exit';
 import { reduceChannel } from './listSync';
 import { createTask, type Task } from './task';
@@ -50,6 +51,6 @@ describe('exitState', () => {
     [task('a', { status: 'awaiting-name' }), undefined, '等你命名'],
     [task('a', { status: 'awaiting-dup' }), undefined, '等你决定'],
   ])('%#', (t, p, text) => {
-    expect(exitState(t, p)).toBe(text);
+    expect(tr(exitState(t, p))).toBe(text);
   });
 });

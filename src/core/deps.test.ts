@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tr } from '../i18n';
 import type { Installed, Release } from '../shared/events';
 import { CHECK_EVERY_MS, depProblem, depProblemShort, dueForCheck, hasUpdate, tileFromStatus, tileProgress, tileReducer, type TileAction, type TileState } from './deps';
 
@@ -21,13 +22,13 @@ describe('depProblem', () => {
     ['open zip: invalid Zip archive', '解不开'],
     ['downloads are running, install after the queue is idle', '还有下载'],
   ])('%s', (text, part) => {
-    expect(depProblem(text)).toContain(part);
+    expect(tr(depProblem(text))).toContain(part);
   });
 
   it('keeps what it does not know', () => {
     expect(depProblem('something odd')).toBe('something odd');
-    expect(depProblemShort(depProblem('something odd'))).toBe('下载失败');
-    expect(depProblemShort(depProblem('download deno.zip: operation timed out'))).toBe('网络超时');
+    expect(tr(depProblemShort(depProblem('something odd')))).toBe('下载失败，重试');
+    expect(tr(depProblemShort(depProblem('download deno.zip: operation timed out')))).toBe('网络超时，重试');
   });
 });
 

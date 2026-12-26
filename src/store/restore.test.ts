@@ -1,5 +1,6 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '../i18n';
 import { flatten } from '../core/args/build';
 import { recommend } from '../core/formats';
 import { createFakePlatform, type FakePlatform } from '../platform/fake';
@@ -53,7 +54,7 @@ describe('queue across a restart', () => {
     const b = await start(platform);
     const back = b.s().order.map((id) => b.s().tasks[id]);
     expect(back.map((t) => t.url)).toEqual(['https://example.com/v/slow-1', 'https://example.com/v/slow-2']);
-    expect(b.toasts).toContain(RESTORED_TOAST(2));
+    expect(b.toasts).toContain(tr(RESTORED_TOAST(2)));
     expect(back[0]).toMatchObject({ status: 'running', addedAt: before[1].addedAt });
     expect(back[1].status).toBe('queued');
     expect(run.mock.calls[0][0]).toBe(back[0].id);
@@ -117,7 +118,7 @@ describe('queue across a restart', () => {
     expect(a.s().order).toEqual([]);
     await written();
     expect(await rows(platform)).toEqual([]);
-    expect(a.toasts).not.toContain(RESTORED_TOAST(1));
+    expect(a.toasts).not.toContain(tr(RESTORED_TOAST(1)));
   });
 
   it('waiting for a pick: the format list survives, so nothing is fetched again', async () => {

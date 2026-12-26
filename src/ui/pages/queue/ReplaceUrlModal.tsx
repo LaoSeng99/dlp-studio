@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { headerArgs, parseHeaders } from '../../../core/headers';
+import { useT } from '../../../i18n/react';
+import type { Msg } from '../../../shared/msg';
 import { useActions, useApp } from '../../../store/context';
 import { Button } from '../../components/controls';
 import { Icon } from '../../components/Icon';
@@ -13,59 +15,61 @@ export function ReplaceUrlModal() {
 }
 
 function RelinkForm({ id }: { id: string }) {
+  const { t: tx, tr } = useT();
   const t = useApp((a) => a.tasks[id]);
   const { replaceUrl, closeRelink } = useActions();
   const [url, setUrl] = useState('');
   const [referer, setReferer] = useState('');
   const [other, setOther] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Msg | null>(null);
   if (!t) return null;
 
   const { headers, bad } = parseHeaders(other, referer);
   const args = headerArgs(headers);
   const nothing = !url.trim() && headers.length === 0;
   const submit = () => setError(replaceUrl(id, url, headers));
-  const code = t.error?.message.match(/（(\d{3})）/)?.[1];
+  const why = t.error?.message;
+  const status = typeof why === 'object' ? why.params?.status : undefined;
 
   return (
     <Modal
-      title="这个链接被拒绝了"
-      sub={`${code ? `服务器返回 ${code}。` : ''}换一个新链接，或者补上请求头再试`}
+      title={tx('relink.title')}
+      sub={status === undefined ? tx('relink.sub') : tx('relink.subWithStatus', { status })}
       width={560}
       onClose={closeRelink}
       foot={
         <>
           <span style={{ flex: 1 }} />
           <Button variant="soft" onClick={closeRelink}>
-            取消
+            {tx('common.cancel')}
           </Button>
           <Button onClick={submit} disabled={nothing || bad.length > 0}>
             <Icon name="retry" />
-            续传
+            {tx('relink.resume')}
           </Button>
         </>
       }
     >
       <div className={f.fm}>
-        <label htmlFor="relink-url">新链接</label>
+        <label htmlFor="relink-url">{tx('relink.url')}</label>
         <div>
-          <input id="relink-url" className={f.fi} autoFocus placeholder="粘贴重新获取的链接" value={url} onChange={(e) => setUrl(e.target.value)} />
-          <div className={`${f.fh} ${error ? f.err : ''}`}>{error ?? '文件名不变，接着已经下载的部分继续'}</div>
+          <input id="relink-url" className={f.fi} autoFocus placeholder={tx('relink.urlPlaceholder')} value={url} onChange={(e) => setUrl(e.target.value)} />
+          <div className={`${f.fh} ${error ? f.err : ''}`}>{error ? tr(error) : tx('relink.urlHint')}</div>
         </div>
-        <label htmlFor="relink-referer">来源页</label>
+        <label htmlFor="relink-referer">{tx('relink.referer')}</label>
         <div>
           <input id="relink-referer" className={f.fi} placeholder="https://…" value={referer} onChange={(e) => setReferer(e.target.value)} />
-          <div className={f.fh}>很多视频站要求带上播放页地址（Referer）</div>
+          <div className={f.fh}>{tx('relink.refererHint')}</div>
         </div>
-        <label htmlFor="relink-other">其他</label>
+        <label htmlFor="relink-other">{tx('relink.other')}</label>
         <div>
-          <textarea id="relink-other" className={f.fi} style={{ height: 54, resize: 'none' }} placeholder="每行一个，例如 Origin: https://player.example" value={other} onChange={(e) => setOther(e.target.value)} />
-          {bad.length > 0 && <div className={`${f.fh} ${f.err}`}>这几行不是「名称: 值」的格式：{bad.join('；')}</div>}
+          <textarea id="relink-other" className={f.fi} style={{ height: 54, resize: 'none' }} placeholder={tx('relink.otherPlaceholder')} value={other} onChange={(e) => setOther(e.target.value)} />
+          {bad.length > 0 && <div className={`${f.fh} ${f.err}`}>{tx('relink.bad', { lines: bad.join(tx('relink.badJoin')) })}</div>}
         </div>
       </div>
       {args.length > 0 && (
         <div className={f.cmd}>
-          <div>会加上的参数</div>
+          <div>{tx('relink.args')}</div>
           <div className={f.chips}>
             {args.map((a, i) => (
               <code key={i}>{a}</code>

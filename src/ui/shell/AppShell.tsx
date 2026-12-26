@@ -54,13 +54,14 @@ export function AppShell() {
 function BootError() {
   const message = useApp((st) => st.bootError);
   const { bootstrap } = useActions();
+  const { t } = useT();
   return (
     <main className={s.main}>
       <Enter i={0} className={`glass ${s.error}`}>
-        <b>启动失败</b>
+        <b>{t('window.bootFailed')}</b>
         <pre>{message}</pre>
         <button className={s.retry} onClick={() => bootstrap()}>
-          重试
+          {t('common.retry')}
         </button>
       </Enter>
     </main>

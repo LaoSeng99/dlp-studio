@@ -1,5 +1,7 @@
 import { isolationArgs } from '../../core/args/build';
+import { humanizeError } from '../../core/outcome';
 import { type Extractor, parseExtractors } from '../../core/platforms';
+import { tr } from '../../i18n';
 import { errText, type Slice } from '../types';
 
 export interface PlatformsSlice {
@@ -26,7 +28,7 @@ export const createPlatformsSlice: Slice<PlatformsSlice> = (set, get, { platform
             if (ev.stream === 'stdout') stdout.push(ev.text);
             else last = ev.text;
           } else if (ev.code === 0 && stdout.length > 0) resolve(stdout);
-          else reject(last || `yt-dlp 退出码 ${ev.code}`);
+          else reject(last || tr(humanizeError([], ev.code).message));
         })
         .catch(reject);
     });

@@ -1,17 +1,19 @@
 import type { HistoryItem } from '../shared/history';
+import { type Lang, type Msg, msg } from '../shared/msg';
 import { SCENES } from './args/presets';
 import type { Preset, SceneId } from './args/types';
+import { fmtDate, fmtTime } from './fmt';
 import { normalizeUrl } from './urls';
 
-export type Day = '今天' | '昨天' | '更早';
+export type Day = 'today' | 'yesterday' | 'earlier';
 
 const midnightOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
 export function dayOf(at: number, now: number): Day {
   const today = midnightOf(now);
-  if (at >= today) return '今天';
+  if (at >= today) return 'today';
   // Noon of the day before, so a 23 or 25 hour day does not land on the wrong date.
-  return at >= midnightOf(today - 12 * 3_600_000) ? '昨天' : '更早';
+  return at >= midnightOf(today - 12 * 3_600_000) ? 'yesterday' : 'earlier';
 }
 
 /** Rows come newest first. `more` means older rows are not loaded, so the last group's size is not known yet. */
@@ -47,18 +49,19 @@ export function blocksOf<T extends { id: number }>(items: T[]): { key: string; i
   return blocks;
 }
 
-/** `12:01` today and yesterday, then `12月3日`, with the year once it differs. */
-export function timeLabel(at: number, now: number): string {
-  const d = new Date(at);
-  if (dayOf(at, now) !== '更早') return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
-  return d.getFullYear() === new Date(now).getFullYear() ? md : `${d.getFullYear()}年${md}`;
-}
+/** `12:01` today and yesterday, then the date. */
+export const timeLabel = (at: number, now: number, lang: Lang): string => (dayOf(at, now) === 'earlier' ? fmtDate(at, now, lang) : fmtTime(at));
 
 /** A custom preset goes by its name; one since deleted by its kind. */
-export function presetLabel(h: Pick<HistoryItem, 'presetId' | 'kind'>, mine: Preset[]): string {
+export function presetLabel(h: Pick<HistoryItem, 'presetId' | 'kind'>, mine: Preset[]): Msg {
   if (Object.keys(SCENES).includes(h.presetId)) return SCENES[h.presetId as SceneId].short;
-  return mine.find((p) => p.id === h.presetId)?.name ?? (h.kind === 'music' ? '音乐' : '视频');
+  return mine.find((p) => p.id === h.presetId)?.name ?? msg(`common.${h.kind}`);
+}
+
+/** What src-tauri/src/trash.rs reports when a file is still there. */
+export function trashProblem(text: string): Msg {
+  const m = /^still there(?:: ([\s\S]+))?$/.exec(text);
+  return !m ? text : m[1] ? msg('error.trashFailed', { why: m[1] }) : msg('error.trashInUse');
 }
 
 /** A list's video that failed before yt-dlp named it may only have its channel's link, which would download the whole channel. */

@@ -17,15 +17,17 @@ import type { NewHistoryRow, QueueRow, SourceQuery } from '../../platform/sql/re
 import type { ListRow } from '../../platform/types';
 import type { Settings } from '../../core/settings';
 import type { HistoryItem, PastDownload } from '../../shared/history';
+import { t as text, tr } from '../../i18n';
+import { type Msg, msg } from '../../shared/msg';
 import type { AppPaths } from '../../shared/paths';
 import { runEffects, withRealSize } from '../effects';
 import { createQueuePersist } from '../persist';
 import { type AppState, errText, type Slice } from '../types';
 import { presetFor, presetOfRow } from './presets';
 
-export const DUPLICATE_TOAST = '这个链接已经在队列里了';
-export const CANCELLED_TOAST = '已取消，相关进程已全部结束';
-export const NO_URL_TOAST = '没有找到链接';
+export const DUPLICATE_TOAST = msg('toast.duplicate');
+export const CANCELLED_TOAST = msg('toast.cancelled');
+export const NO_URL_TOAST = msg('toast.noUrl');
 
 export interface Counters {
   /** Download slots in use; live recordings are counted in `live` instead (round3 H1). */
@@ -99,12 +101,12 @@ export interface QueueSlice {
   downloadCollection(id: string): void;
   /** Live stop-and-save: yt-dlp finishes and saves the recording instead of being killed. */
   stopLive(id: string): Promise<void>;
-  /** The failed task whose "换新链接续传" form is open (mock J1). */
+  /** The failed task whose "Resume with new link" form is open (mock J1). */
   relinkId: string | null;
   openRelink(id: string): void;
   closeRelink(): void;
   /** Resumes a failed task with a new link and/or headers, keeping its -o. Returns why it refused, or null. */
-  replaceUrl(id: string, url: string, headers: string[]): string | null;
+  replaceUrl(id: string, url: string, headers: string[]): Msg | null;
   /** Once per start, after deps are ready: reads back the unfinished tasks and resumes them. Resolves how many came back. */
   restoreQueue(): Promise<number>;
   /** Before the window closes: writes the queue, then ignores the exits of the processes being killed. */
@@ -153,7 +155,7 @@ function jobCtxFor(url: string, preset: Preset, settings: Settings, paths: AppPa
 
 const segmentsOf = (c: JobCtx) => buildArgs(c.job, c.preset, c.paths);
 
-const customOf = (p: Preset): Task['custom'] => (p.builtin ? null : { name: p.name, base: p.base });
+const customOf = (p: Preset): Task['custom'] => (p.builtin ? null : { name: tr(p.name), base: p.base });
 
 /** Null when a history row has no job, or one this version cannot build args from. */
 function readJob(json: string | null): JobCtx | null {
@@ -175,7 +177,6 @@ export function readPlaylist(stdout: string): PlaylistInfo | null {
 }
 
 const PLACEHOLDER_URL = 'https://example.invalid/';
-export const TEMP_KEY_PLACEHOLDER = '<链接的 hash>';
 
 /** What a paste would run: the first link in the URL box, or `<url>` when there is none. Null before boot. */
 export function previewSegments(a: Pick<AppState, 'paths' | 'settings' | 'draftUrl'>, preset: Preset): Segment[] | null {
@@ -185,11 +186,12 @@ export function previewSegments(a: Pick<AppState, 'paths' | 'settings' | 'draftU
   const segments = segmentsOf(jobCtxFor(url ?? PLACEHOLDER_URL, preset, a.settings, a.paths).ctx);
   if (url) return segments;
   // The temp folder is named after the link, so without one its name is a placeholder too.
-  const noKey = (a: string) => (a.startsWith('temp:') ? a.replace(/[0-9a-f]{8}$/, TEMP_KEY_PLACEHOLDER) : a);
+  const hash = text('command.hashPlaceholder');
+  const noKey = (a: string) => (a.startsWith('temp:') ? a.replace(/[0-9a-f]{8}$/, hash) : a);
   return segments.map((s) => (s.tag === 'url' ? { ...s, args: [URL_PLACEHOLDER] } : { ...s, args: s.args.map(noKey) }));
 }
 
-export const RESTORED_TOAST = (n: number) => `接着下载上次没完成的 ${n} 个任务`;
+export const RESTORED_TOAST = (count: number) => msg('toast.restored', { count });
 
 export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, pools, progress }) => {
   let seq = 0;
@@ -217,7 +219,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     // One toast per distinct error: a broken disk would otherwise toast on every change.
     if (errText(e) === persistError) return;
     persistError = errText(e);
-    get().showToast(`队列没能保存，重启后可能接不上：${persistError}`);
+    get().showToast(msg('toast.queueNotSaved', { why: persistError }));
   });
 
   /** What a restored task waits on: the pool, the name or seen window, a format pick, or the user's gap decision. */
@@ -269,7 +271,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
         get().historyChanged();
         persist.schedule();
       })
-      .catch((e) => get().showToast(`历史没能保存：${errText(e)}`));
+      .catch((e) => get().showToast(msg('toast.historyNotSaved', { why: errText(e) })));
   };
 
   const archiveRetried = async (id: string, { meta: m }: Task) => {
@@ -278,18 +280,18 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     try {
       await platform.archive.add(listId, [archiveKey(m.extractor, m.videoId)]);
     } catch (e) {
-      get().showToast(`没能记进列表的 archive，下次同步会再检查它：${errText(e)}`);
+      get().showToast(msg('toast.archiveNotAdded', { why: errText(e) }));
     }
   };
 
-  /** A failed task keeps its temp folder, so 重试 resumes the .part; one past refilling has nothing left to resume. */
+  /** A failed task keeps its temp folder, so a retry resumes the .part; one past refilling has nothing left to resume. */
   const leavesForGood = (prev: Task, next: Task) =>
     (next.status === 'done' && prev.status !== 'done') || (next.status === 'failed' && prev.status === 'awaiting-gap');
   const tempDir = (c: JobCtx | null | undefined): string | null => (c?.job.temp ? tempDirOf(c.paths.outputDir, c.job.temp) : null);
   const tempOf = (id: string) => tempDir(jobs.get(id));
   const dropTemp = (id: string) => removeTemp(tempOf(id));
   const removeTemp = (dir: string | null) => {
-    if (dir) platform.files.removeTemp(dir).catch((e) => get().showToast(`没能删掉下载的中间文件：${errText(e)}`));
+    if (dir) platform.files.removeTemp(dir).catch((e) => get().showToast(msg('toast.tempNotRemoved', { why: errText(e) })));
   };
 
   /** Not awaited: yt-dlp creates the folder itself, and hiding its parent works before or after. */
@@ -374,14 +376,14 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
         if (v.kind === 'incomplete') return end({ ok: true, incomplete: v.reason });
         if (v.kind === 'broken') return end({ ok: false, message: v.message });
         const args = repairArgs(file);
-        if (!args) return end({ ok: false, message: '容器不对，这种扩展名没法重新封装' });
+        if (!args) return end({ ok: false, message: msg('verify.noMuxer') });
         const remux = await runTool(id, 'ffmpeg', args);
         if (stop()) return;
-        if (remux.code !== 0) return end({ ok: false, message: '重新封装失败，文件保持原样' });
+        if (remux.code !== 0) return end({ ok: false, message: msg('verify.remuxFailed') });
         try {
           await platform.files.replace(repairTmp(file), file);
         } catch (e) {
-          return end({ ok: false, message: `重新封装好了，但替换原文件失败：${errText(e)}` });
+          return end({ ok: false, message: msg('verify.replaceFailed', { why: errText(e) }) });
         }
         if (stop()) return;
       }
@@ -426,7 +428,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     try {
       past = await platform.db.history.findDone(q);
     } catch (e) {
-      get().showToast(`没能查下载历史：${errText(e)}`);
+      get().showToast(msg('toast.historyNotChecked', { why: errText(e) }));
     }
     // Overwriting means the user already chose to download it again.
     if (!past || !get().order.includes(id) || jobs.get(id)?.job.forceOverwrites) return false;
@@ -456,8 +458,8 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     if (t.streams && !t.meta.isLive && isPickable(t.streams, t.kind)) return;
     dispatch(id, { type: 'use-preset' });
     pools.download.release(id);
-    const why = t.meta.state === 'failed' ? '没能读取可选规格' : '这个链接没有可选的规格';
-    get().showToast(`${why}，已按预设「${jobs.get(id)?.preset.name}」下载`);
+    const preset = jobs.get(id)?.preset.name ?? '';
+    get().showToast(msg(t.meta.state === 'failed' ? 'picker.cannotRead' : 'picker.nothingToPick', { preset }));
   };
 
   /** Links found to be collections whose download is being stopped. */
@@ -599,7 +601,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       try {
         rows = await platform.db.queue.list();
       } catch (e) {
-        get().showToast(`没能读取上次的队列：${errText(e)}`);
+        get().showToast(msg('toast.queueNotRead', { why: errText(e) }));
         return 0;
       }
       let n = 0;
@@ -685,9 +687,9 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
     replaceUrl(id, raw, headers) {
       const t = get().tasks[id];
       const c = jobs.get(id);
-      if (t?.status !== 'failed' || !c) return '这个任务现在不能续传';
+      if (t?.status !== 'failed' || !c) return msg('relink.notNow');
       const url = raw.trim() || t.url;
-      if (normalizeUrl(url) === null) return '新链接要以 http:// 或 https:// 开头';
+      if (normalizeUrl(url) === null) return msg('relink.needHttp');
       const others = Object.values(get().tasks).filter((x) => x.id !== id);
       if (url !== t.url && findDuplicate(url, others)) return DUPLICATE_TOAST;
       // The -o was fixed at paste time (hash of the first link or the typed name), so the new link continues the same .part.
@@ -702,9 +704,9 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       const t = get().tasks[id];
       if (t?.status !== 'running' || !t.meta.isLive) return;
       try {
-        if (!(await platform.runner.stop(id))) get().showToast('录制已经结束了');
+        if (!(await platform.runner.stop(id))) get().showToast(msg('toast.recordingEnded'));
       } catch (e) {
-        get().showToast(`没能停止录制：${errText(e)}`);
+        get().showToast(msg('toast.recordingNotStopped', { why: errText(e) }));
       }
     },
 
@@ -721,7 +723,7 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
       try {
         await platform.files.discardGapOutput(file, temp);
       } catch (e) {
-        get().showToast(`没法只补缺的片段：${errText(e)}`);
+        get().showToast(msg('toast.cannotRefill', { why: errText(e) }));
         return;
       }
       if (get().tasks[id]?.status === 'awaiting-gap') requeueWith(id, {});
@@ -806,12 +808,12 @@ export const createQueueSlice: Slice<QueueSlice> = (rawSet, get, { platform, poo
 
     openFile(id) {
       const file = doneFile(id);
-      if (file) platform.shell.openPath(file).catch((e) => get().showToast(`没能打开文件：${errText(e)}`));
+      if (file) platform.shell.openPath(file).catch((e) => get().showToast(msg('toast.fileNotOpened', { why: errText(e) })));
     },
 
     revealFile(id) {
       const file = doneFile(id);
-      if (file) platform.shell.revealInFolder(file).catch((e) => get().showToast(`没能打开文件所在的文件夹：${errText(e)}`));
+      if (file) platform.shell.revealInFolder(file).catch((e) => get().showToast(msg('toast.folderNotOpened', { why: errText(e) })));
     },
 
     retryFromHistory(h, job, list) {

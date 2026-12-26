@@ -1,5 +1,6 @@
 import type { ItemOutcome, ListEntry } from '../core/listSync';
 import type { Task } from '../core/task';
+import { t as text } from '../i18n';
 import { hostOf, urlKey } from '../core/urls';
 import type { NewHistoryRow } from '../platform/sql/repos';
 import type { Platform } from '../platform/types';
@@ -83,7 +84,7 @@ export function runEffects(
     const file = next.files[next.files.length - 1];
     const name = next.meta.title ?? (file ? baseName(file) : next.url);
     deps.platform.notify
-      .notify(next.incomplete ? '下载完成，但不完整' : '下载完成', name)
+      .notify(text(next.incomplete ? 'notify.incomplete' : 'notify.done'), name)
       .catch(() => {});
   }
 }

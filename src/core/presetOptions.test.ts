@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tr } from '../i18n';
 import { defaultOptions } from './args/presets';
 import { copyName, parseOptions, presetNameProblem, presetOfRow, readLimitRate, readSubLangs } from './presetOptions';
 
@@ -29,17 +30,17 @@ it('an unknown base falls back', () => {
 });
 
 it.each([['5M', '5M'], [' 5mb ', '5M'], ['800k', '800K'], ['2.5 MiB/s', null], ['2.5MiB/s', '2.5M'], ['', ''], ['0', ''], ['fast', null], ['-1M', null]])('readLimitRate %j', (raw, v) => {
-  expect(readLimitRate(raw)).toEqual(v === null ? { problem: expect.any(String) } : { value: v });
+  expect(readLimitRate(raw)).toEqual(v === null ? { problem: expect.objectContaining({ key: expect.any(String) }) } : { value: v });
 });
 
 it.each([['en, zh-Hans', 'en,zh-Hans'], ['en，ja', 'en,ja'], ['', defaultOptions().subLangs], ['en.*,-live_chat', 'en.*,-live_chat'], ['(en|ja)', null]])('readSubLangs %j', (raw, v) => {
-  expect(readSubLangs(raw)).toEqual(v === null ? { problem: expect.any(String) } : { value: v });
+  expect(readSubLangs(raw)).toEqual(v === null ? { problem: expect.objectContaining({ key: expect.any(String) }) } : { value: v });
 });
 
 it('names', () => {
-  expect(presetNameProblem(' ', [])).toBe('填一个名字');
-  expect(presetNameProblem(' a ', ['a'])).toBe('已经有叫「a」的预设了');
-  expect(copyName('视频·最高画质', [])).toBe('我的 · 视频·最高画质');
-  expect(copyName('我的 · 视频', ['我的 · 视频'])).toBe('我的 · 视频 2');
-  expect(copyName('我的 · 视频 2', ['我的 · 视频', '我的 · 视频 2'])).toBe('我的 · 视频 3');
+  expect(tr(presetNameProblem(' ', [])!)).toBe('填一个名字');
+  expect(tr(presetNameProblem(' a ', ['a'])!)).toBe('已经有叫「a」的预设了');
+  expect(copyName('视频·最高画质', [], '我的 · ', ['我的 · ', 'My '])).toBe('我的 · 视频·最高画质');
+  expect(copyName('我的 · 视频', ['我的 · 视频'], '我的 · ', ['我的 · ', 'My '])).toBe('我的 · 视频 2');
+  expect(copyName('我的 · 视频 2', ['我的 · 视频', '我的 · 视频 2'], '我的 · ', ['我的 · ', 'My '])).toBe('我的 · 视频 3');
 });

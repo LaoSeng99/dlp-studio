@@ -6,6 +6,7 @@ import { streamsFromFormats } from '../core/formats';
 import { FORMATS } from '../platform/fake/fixtures';
 import type { ChannelRun } from '../core/listSync';
 import type { Platform } from '../platform/types';
+import { type Msg, msg } from '../shared/msg';
 import type { AppStore } from '../store';
 import { channelProgressId } from '../store/slices/lists';
 
@@ -52,7 +53,7 @@ function seedQueue(store: AppStore) {
       status: 'failed',
       stage: { kind: 'starting' },
       meta: { state: 'failed' },
-      error: { code: 'login', message: '需要登录才能观看，v1 暂不支持 cookies' },
+      error: { code: 'login', message: msg('error.login') },
     }),
   ];
   store.app.setState({
@@ -105,13 +106,13 @@ function seedFailed(store: AppStore) {
     task(id, 'video-best', { status: 'failed', stage: { kind: 'starting' }, meta: ok(title, 600, 210, g, true), error });
   const more = [
     tasks['members-only'],
-    failed('charge', 'Charge', 3, { code: 'network', message: '网络不可用，检查连接后重试' }),
-    failed('glass', 'Glass Half', 0, { code: 'denied', message: '链接被拒绝（403）：可能已过期、换了网络，或需要来源页' }),
+    failed('charge', 'Charge', 3, { code: 'network', message: msg('error.network') }),
+    failed('glass', 'Glass Half', 0, { code: 'denied', message: msg('error.denied', { status: '403' }) }),
   ];
   store.app.setState({ tasks: { spring: tasks.spring, ...Object.fromEntries(more.map((t) => [t.id, t])) }, order: ['spring', ...more.map((t) => t.id)], counters: { running: 0, prefetching: 0, live: 0 } });
 }
 
-/** The queue with the exit window open; `saving` after 保存录像并退出. */
+/** The queue with the exit window open; `saving` after "Save recording and quit". */
 function seedExit(store: AppStore, o: { live?: boolean; saving?: boolean } = {}) {
   seedQueue(store);
   const { tasks, order } = store.app.getState();
@@ -156,7 +157,7 @@ function seedLists(store: AppStore, sync: boolean) {
     runs: !sync ? {} : {
       c1: { ...RUN, phase: 'dl', i: 2, n: 6, current: 'Glass Half' },
       c2: { ...RUN, result: { added: 2, skipped: 130, failed: 1, live: 0 } },
-      c3: { ...RUN, phase: 'error', error: '频道不存在或已被删除，其他频道不受影响' },
+      c3: { ...RUN, phase: 'error', error: msg('error.channelGone') },
       c4: { ...RUN, phase: 'wait' },
       c5: { ...RUN, phase: 'list' },
     },
@@ -179,10 +180,10 @@ async function seedHistory(store: AppStore, platform: Platform) {
   const midnight = new Date().setHours(0, 0, 0, 0);
   const at = (days: number, h: number, m: number) => midnight - days * 86_400_000 + (h * 60 + m) * 60_000;
   const [a, b] = ['l-3f2a9c1e-0000', 'l-77b0d2aa-0000'];
-  const rows: [title: string | null, up: string, preset: SceneId, mb: number | null, list: string | null, finishedAt: number, g: number, error?: string][] = [
+  const rows: [title: string | null, up: string, preset: SceneId, mb: number | null, list: string | null, finishedAt: number, g: number, error?: Msg][] = [
     ['Sintel', 'Open Movie Studio', 'video-best', 486, null, at(0, 12, 1), 1],
     ['Spring', 'CC Music Collective', 'music-compat', 7.2, b, at(0, 11, 40), 2],
-    [null, '', 'video-best', null, null, at(0, 11, 2), 0, '需要登录才能观看，v1 暂不支持 cookies'],
+    [null, '', 'video-best', null, null, at(0, 11, 2), 0, msg('error.login')],
     ['Cosmos Laundromat', 'Open Movie Studio', 'video-best', 512, a, at(0, 9, 15), 3],
     ['Caminandes 3: Llamigos', 'Open Movie Studio', 'video-best', 88, a, at(1, 21, 34), 4],
     ['Glass Half', 'Short Film Commons', 'video-best', 104, a, at(1, 21, 32), 5],

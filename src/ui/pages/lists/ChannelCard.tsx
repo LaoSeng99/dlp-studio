@@ -1,7 +1,10 @@
 import { memo, type ReactNode, useCallback, useRef, useState } from 'react';
 import { type ChannelRun, channelLabel, isBusy, type SyncResult } from '../../../core/listSync';
+import { Trans, useT } from '../../../i18n/react';
+import { type Msg, msg } from '../../../shared/msg';
 import { useActions, useApp, useProgress } from '../../../store/context';
 import { channelProgressId, type ListItemRow } from '../../../store/slices/lists';
+import { errText } from '../../../store/types';
 import { Ago } from '../../components/Ago';
 import c from '../../components/Card.module.css';
 import { Button } from '../../components/controls';
@@ -13,6 +16,7 @@ const bareUrl = (url: string) => url.replace(/^https?:\/\//i, '');
 
 /** mock `chCard`. `runs` only changes between videos; the percent lives in the Bar leaf. */
 export const ChannelCard = memo(function ChannelCard({ id }: { id: string }) {
+  const { t } = useT();
   const live = useApp((a) => a.channels[id]);
   const run = useApp((a) => a.runs[id]);
   // A removed channel is gone from the store before its exit animation ends; keep showing it.
@@ -38,9 +42,9 @@ export const ChannelCard = memo(function ChannelCard({ id }: { id: string }) {
           </div>
         </div>
         <div className={s.stats}>
-          <Stat n={ch.total} label="频道共有" />
-          <Stat n={ch.recorded} label="已下载" title="archive 里记录的数量" />
-          <Stat n={run?.phase === 'list' ? '…' : redownload ? ch.total : ch.fresh} label={redownload ? '这次要下载' : '新视频'} hot />
+          <Stat n={ch.total} label={t('channel.total')} />
+          <Stat n={ch.recorded} label={t('channel.recorded')} title={t('channel.recordedTitle')} />
+          <Stat n={run?.phase === 'list' ? '…' : redownload ? ch.total : ch.fresh} label={t(redownload ? 'channel.toDownload' : 'channel.fresh')} hot />
         </div>
         <Status ch={ch} run={run} />
         <div className={c.foot}>
@@ -53,32 +57,29 @@ export const ChannelCard = memo(function ChannelCard({ id }: { id: string }) {
 });
 
 function Stat({ n, label, title, hot }: { n: number | string | null; label: string; title?: string; hot?: boolean }) {
+  const { t } = useT();
   return (
-    <div className={hot ? `${s.stat} ${s.new}` : s.stat} title={n === null ? '这个网站的列表里没有视频 id，或者还没检查过，数不出来' : title}>
+    <div className={hot ? `${s.stat} ${s.new}` : s.stat} title={n === null ? t('channel.unknownCount') : title}>
       <b>{n ?? '—'}</b>
       <span>{label}</span>
     </div>
   );
 }
 
-const summary = (r: SyncResult): string =>
-  [
-    r.added > 0 && `新增 ${r.added} 个`,
-    r.failed > 0 && `失败 ${r.failed} 个`,
-    r.skipped > 0 && `跳过 ${r.skipped} 个已下载`,
-    r.live > 0 && `跳过 ${r.live} 个直播`,
-  ].filter(Boolean).join(' · ');
+const summary = (r: SyncResult): Msg[] =>
+  (['added', 'failed', 'skipped', 'live'] as const).filter((k) => r[k] > 0).map((k) => msg(`channel.${k}`, { count: r[k] }));
 
 function Status({ ch, run }: { ch: ListItemRow; run: ChannelRun | undefined }) {
+  const { t, tr } = useT();
   const limit = useApp((a) => a.settings.downloadLimit);
   const line = (body: ReactNode, tone = '') => <div className={`${s.st} ${tone}`}>{body}</div>;
-  const nothing = line(<><Icon name="check" /><span>没有新视频</span></>, s.ok);
+  const nothing = line(<><Icon name="check" /><span>{t('channel.nothingNew')}</span></>, s.ok);
   switch (run?.phase) {
     case 'wait':
       return (
         <>
           <Bar id={ch.id} i={run.i} n={run.n} />
-          {line(<><Icon name="clock" /><span>等待空位（和下载共用 {limit} 个名额）</span></>)}
+          {line(<><Icon name="clock" /><span>{t('channel.waiting', { count: limit })}</span></>)}
         </>
       );
     case 'list':
@@ -87,40 +88,43 @@ function Status({ ch, run }: { ch: ListItemRow; run: ChannelRun | undefined }) {
           <div className={`${s.bar} ${s.ind}`}>
             <i />
           </div>
-          {line(<><i className={c.mini} /><span>正在列出频道里的视频…</span></>)}
+          {line(<><i className={c.mini} /><span>{t('channel.listing')}</span></>)}
         </>
       );
     case 'dl':
       return (
         <>
           <Bar id={ch.id} i={run.i} n={run.n} />
-          {line(<><span>第 {Math.min(run.i + 1, run.n)}/{run.n} 个</span><b title={run.current ?? undefined}>{run.current}</b></>)}
+          {line(<><span>{t('channel.item', { i: Math.min(run.i + 1, run.n), n: run.n })}</span><b title={run.current ?? undefined}>{run.current}</b></>)}
         </>
       );
     case 'done': {
       const r = run.result;
       if (r.added + r.failed === 0) return nothing;
-      const text = summary(r);
+      const text = summary(r).map(tr).join(' · ');
       return line(<><Icon name={r.failed > 0 ? 'warn' : 'check'} /><span title={text}>{text}</span></>, r.failed > 0 ? s.warn : s.ok);
     }
     case 'checked':
       if (ch.fresh === 0) return nothing;
-      return line(ch.fresh === null ? <span>共 {ch.total} 个，同步时才知道哪些是新的</span> : <span>发现 <b>{ch.fresh}</b> 个新视频，还没下载</span>);
-    case 'error':
-      return line(<span title={run.error ?? undefined}>{run.error}</span>, s.err);
+      return line(ch.fresh === null ? <span>{t('channel.checkedUnknown', { count: ch.total ?? 0 })}</span> : <span><Trans k="channel.checkedFresh" values={{ count: ch.fresh }} /></span>);
+    case 'error': {
+      const why = run.error === null ? undefined : tr(run.error);
+      return line(<span title={why}>{why}</span>, s.err);
+    }
     default:
-      return line(<span>上次同步 <Ago at={ch.lastSyncedAt} /></span>);
+      return line(<span><Trans k="channel.lastSynced" components={{ ago: <Ago at={ch.lastSyncedAt} /> }} /></span>);
   }
 }
 
 /** Never steps back inside one video: its audio starts from 0% again after the picture. */
 function Bar({ id, i, n }: { id: string; i: number; n: number }) {
+  const { t } = useT();
   const pct = useProgress((p) => p.byId[channelProgressId(id)]?.percent ?? 0);
   const top = useRef({ i, pct: 0 });
   top.current = { i, pct: top.current.i === i ? Math.max(top.current.pct, pct) : pct };
   const done = n === 0 ? 0 : Math.min(1, (i + top.current.pct / 100) / n);
   return (
-    <div className={s.bar} role="progressbar" aria-label="同步进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}>
+    <div className={s.bar} role="progressbar" aria-label={t('channel.progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}>
       <i style={{ width: `${(done * 100).toFixed(1)}%` }} />
     </div>
   );
@@ -128,13 +132,14 @@ function Bar({ id, i, n }: { id: string; i: number; n: number }) {
 
 function Foot({ ch, run }: { ch: ListItemRow; run: ChannelRun | undefined }) {
   const { checkChannels, syncChannels, stopChannel } = useActions();
+  const { t } = useT();
   const sync = () => syncChannels([ch.id]);
   if (isBusy(run)) {
     return (
       <>
-        {run?.phase === 'dl' && <span>{run.redownload ? '重新下载，不查 archive' : '只下 archive 里没有的'}</span>}
+        {run?.phase === 'dl' && <span>{t(run.redownload ? 'channel.redownloading' : 'channel.onlyNew')}</span>}
         <span className={c.sp} />
-        <button type="button" className={c.cb} aria-label="停止" title="停止" onClick={() => stopChannel(ch.id)}>
+        <button type="button" className={c.cb} aria-label={t('common.stop')} title={t('common.stop')} onClick={() => stopChannel(ch.id)}>
           <Icon name="x" />
         </button>
       </>
@@ -144,19 +149,19 @@ function Foot({ ch, run }: { ch: ListItemRow; run: ChannelRun | undefined }) {
     case 'done':
       return (
         <>
-          <span>{run.result.failed > 0 ? '失败的下次同步再试' : <Ago at={ch.lastSyncedAt} />}</span>
+          <span>{run.result.failed > 0 ? t('channel.failedRetryNext') : <Ago at={ch.lastSyncedAt} />}</span>
           <span className={c.sp} />
           <Button variant="soft" onClick={sync}>
-            再同步
+            {t('channel.syncAgain')}
           </Button>
         </>
       );
     case 'checked':
       return (
         <>
-          <span>已检查</span>
+          <span>{t('channel.checked')}</span>
           <span className={c.sp} />
-          <Button onClick={sync}>同步</Button>
+          <Button onClick={sync}>{t('channel.sync')}</Button>
         </>
       );
     case 'error':
@@ -165,7 +170,7 @@ function Foot({ ch, run }: { ch: ListItemRow; run: ChannelRun | undefined }) {
           <span className={c.sp} />
           <Button variant="soft" onClick={() => (run.mode === 'check' ? checkChannels([ch.id]) : sync())}>
             <Icon name="retry" />
-            重试
+            {t('common.retry')}
           </Button>
         </>
       );
@@ -174,9 +179,9 @@ function Foot({ ch, run }: { ch: ListItemRow; run: ChannelRun | undefined }) {
         <>
           <span className={c.sp} />
           <Button variant="soft" onClick={() => checkChannels([ch.id])}>
-            检查
+            {t('channel.check')}
           </Button>
-          <Button onClick={sync}>同步</Button>
+          <Button onClick={sync}>{t('channel.sync')}</Button>
         </>
       );
   }
@@ -184,35 +189,36 @@ function Foot({ ch, run }: { ch: ListItemRow; run: ChannelRun | undefined }) {
 
 function More({ ch }: { ch: ListItemRow }) {
   const { removeChannel, showToast } = useActions();
+  const { t } = useT();
   const [at, setAt] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAt(null), []);
   const copy = () => {
     navigator.clipboard.writeText(ch.url).then(
-      () => showToast('链接已复制'),
-      (e: unknown) => showToast(`没能复制：${e instanceof Error ? e.message : String(e)}`),
+      () => showToast(msg('common.linkCopied')),
+      (e: unknown) => showToast(msg('common.cannotCopy', { why: errText(e) })),
     );
   };
   return (
     <>
-      <button type="button" className={c.cb} aria-label="更多" title="更多" aria-haspopup="menu" aria-expanded={at !== null} onClick={(e) => setAt(at ? null : e.currentTarget)}>
+      <button type="button" className={c.cb} aria-label={t('common.more')} title={t('common.more')} aria-haspopup="menu" aria-expanded={at !== null} onClick={(e) => setAt(at ? null : e.currentTarget)}>
         <Icon name="more" />
       </button>
       {at && (
         <Menu
-          label="频道操作"
+          label={t('channel.actions')}
           anchor={at}
           width={240}
           onClose={close}
           entries={[
-            { label: '复制链接', sub: bareUrl(ch.url), onSelect: copy },
+            { label: t('common.copyLink'), sub: bareUrl(ch.url), onSelect: copy },
             'sep',
             {
-              label: '移除频道',
-              sub: '从列表移除，已下载的文件不动',
+              label: t('channel.remove'),
+              sub: t('channel.removeSub'),
               danger: true,
               onSelect: () => {
                 removeChannel(ch.id);
-                showToast(`已移除「${ch.name ?? channelLabel(ch.url)}」`);
+                showToast(msg('channel.removed', { name: ch.name ?? channelLabel(ch.url) }));
               },
             },
           ]}

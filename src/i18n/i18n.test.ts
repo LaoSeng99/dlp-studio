@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { msg, raw } from '../shared/msg';
+import { type Keyed, msg } from '../shared/msg';
 import { currentLang, i18n, setLanguage, t, tr } from '.';
 
 afterEach(() => setLanguage('zh-Hans'));
@@ -12,16 +12,16 @@ describe('i18n', () => {
     expect(t('settings.language')).toBe('Language');
   });
 
-  it('raw text passes through in every language', () => {
+  it('plain text passes through in every language', () => {
     setLanguage('en');
-    expect(tr(raw('KeyError: x'))).toBe('KeyError: x');
+    expect(tr('KeyError: x')).toBe('KeyError: x');
     expect(tr(msg('settings.language'))).toBe('Language');
   });
 
   it('fills in variables, translates nested messages and does not escape', () => {
     i18n.addResource('en', 'translation', 'test.nested', '{{name}}: {{what}}');
     setLanguage('en');
-    const m = { key: 'test.nested', params: { name: 'A & B', what: msg('settings.language') } } as unknown as Parameters<typeof tr>[0];
+    const m = { key: 'test.nested', params: { name: 'A & B', what: msg('settings.language') } } as unknown as Keyed;
     expect(tr(m)).toBe('A & B: Language');
   });
 

@@ -1,3 +1,5 @@
+import type { Msg } from './msg';
+
 /** A finished download found in history for a pasted link (round6 D1). */
 export interface PastDownload {
   title: string | null;
@@ -20,7 +22,8 @@ export interface HistoryItem {
   sizeBytes: number | null;
   presetId: string;
   listId: string | null;
-  error: string | null;
+  /** Text on rows written before 2026-12-26. */
+  error: Msg | null;
   finishedAt: number;
 }
 

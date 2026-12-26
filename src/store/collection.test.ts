@@ -1,5 +1,6 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '../i18n';
 import { flatten } from '../core/args/build';
 import { createFakePlatform } from '../platform/fake';
 import type { Platform } from '../platform/types';
@@ -103,7 +104,7 @@ describe('a link to an album on any site (round10 P1)', () => {
     await vi.runAllTimersAsync();
     s().cancel(id);
     expect(s()).toMatchObject({ order: [], tasks: {} });
-    expect(toasts).toEqual([CANCELLED_TOAST]);
+    expect(toasts).toEqual([tr(CANCELLED_TOAST)]);
 
     const again = await setup({ pickFirst: false, prefetch: false });
     const b = await again.paste(ALBUM);

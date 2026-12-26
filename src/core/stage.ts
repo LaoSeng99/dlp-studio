@@ -1,3 +1,4 @@
+import { type Msg, msg, type MsgKey } from '../shared/msg';
 import type { ParsedLine, RequestedFormat } from './runner/parse';
 import { nodeIndex, type Stage, type TaskStatus } from './task';
 
@@ -6,7 +7,7 @@ type Stream = 'video' | 'audio' | 'av';
 
 export interface StagePlan {
   nodes: Node[];
-  ppLabel: string;
+  ppLabel: Msg;
 }
 
 const PP_FLAGS = [
@@ -19,12 +20,12 @@ const flagValue = (args: string[], flag: string) => {
   return i >= 0 && i + 1 < args.length ? args[i + 1] : null;
 };
 
-function ppLabelOf(args: string[], merges: boolean): string {
-  if (args.includes('-x')) return '转换';
-  if (args.includes('--recode-video')) return '转码';
-  if (merges) return '合并';
-  if (args.includes('--remux-video')) return '转封装';
-  return '处理';
+function ppLabelOf(args: string[], merges: boolean): Msg {
+  if (args.includes('-x')) return msg('stage.convert');
+  if (args.includes('--recode-video')) return msg('stage.recode');
+  if (merges) return msg('stage.merge');
+  if (args.includes('--remux-video')) return msg('stage.remux');
+  return msg('stage.process');
 }
 
 /** Which stream a requested format is. HLS often lacks codecs, so fall back to position: yt-dlp lists video first. */
@@ -78,24 +79,25 @@ export function inferStage(line: ParsedLine, ctx: { plan: StagePlan; requested: 
   return streams.length === 1 ? { kind: 'download', stream: streams[0] } : null;
 }
 
-const PP_LABELS: Record<string, string> = {
-  Merger: '合并',
-  ExtractAudio: '转换',
-  Metadata: '写元数据',
-  EmbedThumbnail: '嵌入封面',
-  EmbedSubtitle: '嵌入字幕',
-  MoveFiles: '收尾',
-  VideoConvertor: '转码',
-  VideoRemuxer: '转封装',
-  SponsorBlock: '去片段',
-  ModifyChapters: '去片段',
-  SplitChapters: '分章节',
+const PP_LABELS: Record<string, MsgKey> = {
+  Merger: 'pp.merge',
+  ExtractAudio: 'pp.convert',
+  Metadata: 'pp.metadata',
+  EmbedThumbnail: 'pp.thumbnail',
+  EmbedSubtitle: 'pp.subtitle',
+  MoveFiles: 'pp.move',
+  VideoConvertor: 'pp.recode',
+  VideoRemuxer: 'pp.remux',
+  SponsorBlock: 'pp.sponsor',
+  ModifyChapters: 'pp.sponsor',
+  SplitChapters: 'pp.chapters',
 };
 
-export function postprocessLabel(name: string): string {
-  const key = name.replace(/^FFmpeg/, '');
-  if (key.startsWith('Fixup')) return '修复';
-  return PP_LABELS[key] ?? key;
+/** What it is doing right now: `Merging…`. */
+export function postprocessLabel(name: string): Msg {
+  const id = name.replace(/^FFmpeg/, '');
+  if (id.startsWith('Fixup')) return msg('pp.fixup');
+  return PP_LABELS[id] ? msg(PP_LABELS[id]) : msg('pp.other', { name: id });
 }
 
 /** `cur` is -1 when no node is lit; `past` counts the nodes drawn as finished. */

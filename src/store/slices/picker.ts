@@ -1,9 +1,10 @@
 import type { FormatChoice } from '../../core/formats';
 import { freeName } from '../../core/listSync';
+import { msg } from '../../shared/msg';
 import type { Slice } from '../types';
 
-export const PICKED_TOAST = '规格已应用';
-export const STARTED_TOAST = '这个任务已经开始下载，不能再改规格了';
+export const PICKED_TOAST = msg('picker.applied');
+export const STARTED_TOAST = msg('picker.alreadyStarted');
 
 export interface PickerSlice {
   /** The task whose format picker is open. It cannot start until the picker closes. */

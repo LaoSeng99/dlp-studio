@@ -1,5 +1,7 @@
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '../i18n';
+import { says } from '../i18n/says';
 import { flatten } from '../core/args/build';
 import { type FormatChoice, recommend } from '../core/formats';
 import { createFakePlatform } from '../platform/fake';
@@ -116,7 +118,7 @@ describe('a link that names a playlist too (round3 F2)', () => {
     s().cancel(id);
     await vi.runAllTimersAsync();
     expect(s().playlists).toEqual({});
-    expect(toasts).toEqual([CANCELLED_TOAST]);
+    expect(toasts).toEqual([tr(CANCELLED_TOAST)]);
   });
 });
 
@@ -176,7 +178,7 @@ describe('a link to a whole playlist', () => {
     s().setDraft(PAGE);
     s().submitDraft();
     expect(s()).toMatchObject({ draftUrl: PAGE, newList: { draft: {} } });
-    expect(toasts).toEqual([NEW_LIST_OPEN_TOAST]);
+    expect(toasts).toEqual([tr(NEW_LIST_OPEN_TOAST)]);
   });
 
   it.each([['running', 1], ['still queued', 0]])('closing while the lookup is %s: its answer does not reach the next window', async (_, ms) => {
@@ -205,7 +207,7 @@ describe('picking first', () => {
     expect(s().picker).toEqual({ taskId: id });
     s().applyPicker(rec(task(id), 1));
     expect(s().picker).toBeNull();
-    expect(toasts).toEqual([PICKED_TOAST]);
+    expect(toasts).toEqual([tr(PICKED_TOAST)]);
     expect(task(id)).toMatchObject({ status: 'running', choice: { video: '401', audio: '251' }, meta: { sizeBytes: 1112 * 1024 * 1024, sizeApprox: true } });
     await vi.runAllTimersAsync();
     expect(task(id)).toMatchObject({ status: 'done', files: ['C:\\Users\\fake\\Videos\\Sample Clip.mkv'], plan: { nodes: ['start', 'video', 'audio', 'pp', 'done'] } });
@@ -371,7 +373,7 @@ describe('changing a queued task', () => {
     const { s, toasts } = await full();
     s().openPicker(s().order[0]);
     expect(s().picker).toBeNull();
-    expect(toasts).toEqual([STARTED_TOAST]);
+    expect(toasts).toEqual([tr(STARTED_TOAST)]);
   });
 
   it('cancelling closes the picker', async () => {
@@ -390,7 +392,7 @@ describe('after a pick', () => {
     s().openPicker(id);
     s().applyPicker(rec(task(id), 0));
     await vi.runAllTimersAsync();
-    expect(task(id)).toMatchObject({ status: 'failed', error: { code: 'format', message: expect.stringContaining('选的规格') } });
+    expect(task(id)).toMatchObject({ status: 'failed', error: { code: 'format', message: says(/选的规格/) } });
     s().retryTask(id);
     await vi.runAllTimersAsync();
     const runs = run.mock.calls.filter(([x]) => x === id).map(([, args]) => args);
