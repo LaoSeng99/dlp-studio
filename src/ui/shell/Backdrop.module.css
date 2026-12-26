@@ -11,8 +11,8 @@
 .w2 .blob { width: 400px; height: 400px; background: var(--b2) }
 .w3 .blob { width: 360px; height: 360px; background: var(--b3) }
 
-.backdrop[data-drift="on"] .x { animation: driftX var(--tx) ease-in-out infinite alternate }
-.backdrop[data-drift="on"] .y { animation: driftY var(--ty) ease-in-out infinite alternate }
+.backdrop[data-drift="on"] .x { animation: driftX var(--tx) ease-in-out infinite alternate paused }
+.backdrop[data-drift="on"] .y { animation: driftY var(--ty) ease-in-out infinite alternate paused }
 @keyframes driftX { to { transform: translateX(var(--dx)) } }
 @keyframes driftY { to { transform: translateY(var(--dy)) } }
 
