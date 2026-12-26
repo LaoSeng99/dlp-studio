@@ -174,6 +174,19 @@ for (const s of SHOTS) {
   });
 }
 
+/** `slow` holds the card in one stage, a real card also has the command button beside the cancel button. */
+test('english · every stage of a running card', async ({ page }) => {
+  const errors = await openApp(page, 'dark', 'queue', '', 'en');
+  await add(page, 'https://example.com/v/slow');
+  await status(page, 'running');
+  await expect(page.locator('article button')).toHaveCount(2);
+  for (const patch of ["stage: { kind: 'starting' }", "stage: { kind: 'postprocess', name: 'Merger' }", "stage: { kind: 'verifying' }", "stage: { kind: 'download', stream: 'video' }, retry: { fragment: 1284, attempt: 2, max: 3 }"]) {
+    await app(page, `const { tasks, order } = st; dlp.store.app.setState({ tasks: { ...tasks, [order[0]]: { ...tasks[order[0]], retry: null, ${patch} } } });`);
+    expect.soft(await cutOff(page), patch).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('english · setup', async ({ page }) => {
   const errors = await openSetup(page, 'dark', 'en');
   await check(page, 'setup', undefined);

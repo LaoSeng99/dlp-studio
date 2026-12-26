@@ -365,7 +365,7 @@
     "retrying": "Retry {{attempt}}/{{max}}",
     "readingFormat": "Reading formats",
     "ffprobe": "ffprobe is checking the file",
-    "ffmpeg": "ffmpeg is working, no percentage",
+    "ffmpeg": "No percentage for this step",
     "timeLeft": "{{time}} left"
   },
   "seen": {
