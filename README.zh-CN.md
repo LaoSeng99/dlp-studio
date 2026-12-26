@@ -18,7 +18,7 @@ dlp-studio 是一个免费、开源的 Windows 应用，给 [yt-dlp](https://git
 ![粘贴三个链接，等它们下载完成](docs/images/demo.webp)
 
 > [!NOTE]
-> 这个项目的代码全部由 AI 编写，用的是 [Claude Code](https://claude.com/product/claude-code)。
+> 这个项目的代码全部由 AI 编写，用的是 [Claude Code](https://github.com/anthropics/claude-code)。
 
 ## 功能
 
@@ -118,11 +118,18 @@ npm run tauri build    # 打安装包
 
 欢迎提 [issue](https://github.com/LaoSeng99/dlp-studio/issues) 和 pull request，说明在 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。
 
+## 致谢
+
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp)：真正负责下载
+- [FFmpeg](https://ffmpeg.org) 和 [deno](https://github.com/denoland/deno)：yt-dlp 要用到它们
+- [Tauri](https://github.com/tauri-apps/tauri) 和 [React](https://github.com/facebook/react)：App 的基础
+- Anthropic 的 [Claude Code](https://github.com/anthropics/claude-code)：编写了代码、测试和大部分文档
+
 ## 法律说明
 
 dlp-studio 只是一个界面。它生成 yt-dlp 命令，执行命令，再显示进度。它不支持有 DRM 保护的内容。
 
-请只下载你有权下载的内容。你需要自己遵守所在国家的法律和网站的服务条款。本项目和 yt-dlp、FFmpeg 以及任何网站都没有关联。
+请只下载你有权下载的内容。你需要自己遵守所在国家的法律和网站的服务条款。本项目和 yt-dlp、FFmpeg、Anthropic 以及任何网站都没有关联。
 
 截图里的视频名是知识共享（CC）授权的影片或虚构的例子，缩略图是画出来的示意图。
 

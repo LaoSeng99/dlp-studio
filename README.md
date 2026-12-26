@@ -18,7 +18,7 @@ dlp-studio is a free, open-source Windows app that puts a clear interface on top
 ![Pasting three links and watching them finish](docs/images/demo.webp)
 
 > [!NOTE]
-> The code in this project is written entirely by AI, with [Claude Code](https://claude.com/product/claude-code).
+> The code in this project is written entirely by AI, with [Claude Code](https://github.com/anthropics/claude-code).
 
 ## Features
 
@@ -118,11 +118,18 @@ npm run tauri build    # build the installer
 
 [Issues](https://github.com/LaoSeng99/dlp-studio/issues) and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Thanks to
+
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp), which does the actual downloading
+- [FFmpeg](https://ffmpeg.org) and [deno](https://github.com/denoland/deno), which yt-dlp relies on
+- [Tauri](https://github.com/tauri-apps/tauri) and [React](https://github.com/facebook/react), which the app is built on
+- [Claude Code](https://github.com/anthropics/claude-code) by Anthropic, which wrote the code, the tests and most of the docs
+
 ## Legal
 
 dlp-studio is a front end. It builds yt-dlp commands, runs them and shows the progress. It does not support DRM-protected content.
 
-Download only what you have the right to download. You are responsible for following the laws of your country and the terms of the sites you use. This project is not affiliated with yt-dlp, FFmpeg or any website.
+Download only what you have the right to download. You are responsible for following the laws of your country and the terms of the sites you use. This project is not affiliated with yt-dlp, FFmpeg, Anthropic or any website.
 
 The videos named in the screenshots are Creative Commons films or made-up examples, and the thumbnails are drawings.
 
