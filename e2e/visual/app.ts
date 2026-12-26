@@ -9,10 +9,10 @@ export const APP_URL = `http://localhost:${APP_PORT}/`;
 export const MOCK_URL = 'http://127.0.0.1:5178/round2/hybrid.html';
 
 /** Opens the fake-mode app, waits for boot and applies a skin through the store, as the settings page will. */
-export async function openApp(page: Page, skin: Skin, view = 'queue', scenario?: string): Promise<string[]> {
+export async function openApp(page: Page, skin: Skin, view = 'queue', scenario = '', lang = 'zh-CN'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(scenario ? `${APP_URL}?scenario=${scenario}` : APP_URL);
+  await page.goto(`${APP_URL}?scenario=${scenario}&lang=${lang}`);
   await page.waitForFunction(() => (window as any).__dlp?.store.app.getState().boot === 'ready');
   await page.evaluate(async ([s, v]) => {
     const st = (window as any).__dlp.store.app.getState();
@@ -24,10 +24,10 @@ export async function openApp(page: Page, skin: Skin, view = 'queue', scenario?:
 }
 
 /** Runs the real `setup-error` flow to the end, then holds ffmpeg at 61% so the frame matches `#setup-*`. */
-export async function openSetup(page: Page, skin: Skin): Promise<string[]> {
+export async function openSetup(page: Page, skin: Skin, lang = 'zh-CN'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${APP_URL}?scenario=setup-error`);
+  await page.goto(`${APP_URL}?scenario=setup-error&lang=${lang}`);
   await page.waitForFunction(() => (window as any).__dlp?.store.app.getState().boot === 'ready');
   await page.evaluate((s) => (window as any).__dlp.store.app.getState().updateSettings({ skin: s }), skin);
   await expect(page.locator('[data-dep="deno"]')).toHaveAttribute('data-state', 'error');

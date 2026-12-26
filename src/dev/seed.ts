@@ -6,6 +6,7 @@ import { streamsFromFormats } from '../core/formats';
 import { FORMATS } from '../platform/fake/fixtures';
 import type { ChannelRun } from '../core/listSync';
 import type { Platform } from '../platform/types';
+import { currentLang } from '../i18n';
 import { type Msg, msg } from '../shared/msg';
 import type { AppStore } from '../store';
 import { channelProgressId } from '../store/slices/lists';
@@ -23,6 +24,9 @@ function scene(g: number): string {
 }
 
 const MB = 1024 ** 2;
+
+/** What a user of that language would have typed. */
+const typed = (zh: string, en: string) => (currentLang() === 'en' ? en : zh);
 
 function task(id: string, base: SceneId, o: Partial<Task>): Task {
   const t = createTask({
@@ -137,8 +141,8 @@ function seedLists(store: AppStore, sync: boolean) {
   const channel = (id: string, listId: string, position: number, name: string, url: string, total: number, recorded: number, g: number, lastSyncedAt: number) =>
     ({ id, listId, position, name, url, total, recorded, fresh: total - recorded, lastSyncedAt, banner: scene(g), avatar: scene(g) });
   const lists = [
-    list('l-3f2a9c1e-0000', '动画短片', 'video-best', 'C:\\Users\\fake\\Videos\\动画短片', yesterday),
-    list('l-77b0d2aa-0000', '车机歌单', 'music-compat', 'C:\\Users\\fake\\Music\\车机', yesterday),
+    list('l-3f2a9c1e-0000', typed('动画短片', 'Short films'), 'video-best', `C:\\Users\\fake\\Videos\\${typed('动画短片', 'Short films')}`, yesterday),
+    list('l-77b0d2aa-0000', typed('车机歌单', 'Car music'), 'music-compat', `C:\\Users\\fake\\Music\\${typed('车机', 'Car')}`, yesterday),
   ];
   const [a, b] = lists.map((l) => l.id);
   const channels = [
@@ -169,7 +173,7 @@ function seedLists(store: AppStore, sync: boolean) {
 function seedPresets(store: AppStore) {
   const opts = { ...defaultOptions(), embedMetadata: true, embedThumbnail: true, embedChapters: true, embedSubs: true, concurrentFragments: 4, outputTemplate: '%(uploader)s/%(title)s.%(ext)s', trimTitle: true };
   store.app.setState({
-    myPresets: [{ id: 'my1', name: '我的 · 车机加字幕', builtin: false, base: 'video-compat', opts }],
+    myPresets: [{ id: 'my1', name: typed('我的 · 车机加字幕', 'My · Car subtitles'), builtin: false, base: 'video-compat', opts }],
     settings: { ...store.app.getState().settings, queuePresetId: 'my1' },
   });
 }
@@ -187,7 +191,7 @@ async function seedHistory(store: AppStore, platform: Platform) {
     ['Cosmos Laundromat', 'Open Movie Studio', 'video-best', 512, a, at(0, 9, 15), 3],
     ['Caminandes 3: Llamigos', 'Open Movie Studio', 'video-best', 88, a, at(1, 21, 34), 4],
     ['Glass Half', 'Short Film Commons', 'video-best', 104, a, at(1, 21, 32), 5],
-    ['Charge', 'Short Film Commons', 'video-best', 131, a, at(1, 21, 31), 0, '视频已不可用，archive 没有记录它，下次同步会再试'],
+    ['Charge', 'Short Film Commons', 'video-best', 131, a, at(1, 21, 31), 0, typed('视频已不可用，archive 没有记录它，下次同步会再试', 'The video is no longer available')],
     ['Tears of Steel', 'Open Movie Studio', 'video-compat', 9.4, null, at(1, 18, 20), 6],
     ['Big Buck Bunny', 'Open Movie Studio', 'video-compat', 263, null, at(22, 20, 0), 0],
     ['Wing It!', 'Short Film Commons', 'video-best', 142, a, at(22, 19, 0), 2],

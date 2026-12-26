@@ -77,6 +77,7 @@ node scripts/drive-real.cjs platforms         # 平台页的名单和直接跑 -
 node scripts/drive-real.cjs exit [A,B]        # 退出确认：A 最小化时关窗，再选继续下载，B 录直播时保存并退出，然后自己重启 tauri dev。结果写 out/real/exit-report.json，B 之后 App 留在后台
 node scripts/drive-real.cjs playlist [url]    # 先粘贴播放列表自己的链接，看「新建列表」自动填好。再用带 list= 的真实链接，从规格弹层建列表，同步一两个视频后停下，再删掉。结果写 out/real/playlist-report.json
 node scripts/drive-real.cjs album [url]       # 真实的合集页：下载和预取各识别一次，建成列表再删掉，「全部下到这里」开始后取消。结果写 out/real/album-report.json
+node scripts/drive-real.cjs lang            # 语言：跟随系统、当场切换、reload 后还在，本地 404 制造一条失败，看它在两种语言下的文字。结果写 out/real/lang-report.json
 node scripts/drive-real.cjs shot <名字>  # 截一张图
 ```
 
@@ -86,6 +87,7 @@ node scripts/drive-real.cjs shot <名字>  # 截一张图
 - `setup` 要先关掉 App，把 `%LOCALAPPDATA%\dlp-studio\bin` 改名，App 才会进引导页。
 - `update` 要先关掉 App，把 `bin\versions.json` 里 yt-dlp 的 `digest` 改成别的值，App 才会认为有新版本。App 只在启动时读这个文件。
 - `pick` 调用 `scripts/pick-folder.ps1`。这个对话框在 UIA 里挂在 Tauri 窗口下面，里面的控件只能用 Win32 消息操作。
+- 除了 `lang`，脚本先把语言设成简体中文，跑完改回原来的值，因为它靠中文按钮文字找元素。
 - 脚本会写真实的 `data.db` 和 `bin`，不是 fake。
 
 ## UI mock 和 Playwright

@@ -1797,7 +1797,57 @@ async function album(page) {
   }
 }
 
-const COMMANDS = { album, exit, playlist, setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, lists, history, presets, platforms, shot: (page) => shot(page, process.argv[3] || 'shot') };
+/** The language setting: follows Windows, switches at once, survives a reload, and a failure kept in the database reads in either. */
+async function lang(page) {
+  const http = require('http');
+  const st = (fn, arg) => page.evaluate(`(${fn})(window.__dlp.store.app.getState(), ${JSON.stringify(arg ?? null)})`);
+  const set = async (language) => { await st((s, language) => s.updateSettings({ language }), language); await page.waitForTimeout(300); };
+  const htmlLang = () => page.evaluate(() => document.documentElement.lang);
+  const n = async () => (await sql(page, 'select', 'SELECT count(*) AS n FROM history'))[0].n;
+  const before = { language: await st((s) => s.settings.language), n: await n() };
+  const server = http.createServer((_, res) => { res.statusCode = 404; res.end(); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/watch/gone`;
+  const report = { before, windows: pwsh('(Get-UICulture).Name').trim(), navigator: await page.evaluate(() => navigator.language) };
+  try {
+    await set('system');
+    report.system = await htmlLang();
+    await set('en');
+    await st((s) => s.setView('queue'));
+    await st((s, u) => s.addFromText(u), url);
+    const card = page.locator('article[data-status="failed"]').filter({ hasText: '127.0.0.1' });
+    await card.waitFor({ timeout: 60000 });
+    const line = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
+    report.cardEn = await line(card);
+    await shot(page, 'lang-en');
+    await set('zh-Hans');
+    report.cardZh = await line(card);
+    await shot(page, 'lang-zh');
+
+    await page.waitForTimeout(500);
+    report.db = await sql(page, 'select', 'SELECT id, error, error_msg FROM history WHERE url = $1', [url]);
+    await page.reload();
+    await page.waitForFunction(() => window.__dlp?.store.app.getState().boot === 'ready', null, { timeout: 60000 });
+    report.afterReload = await htmlLang();
+    await st((s) => s.setView('history'));
+    const row = page.locator('[data-history]').filter({ hasText: '127.0.0.1' });
+    await row.waitFor({ timeout: 10000 });
+    report.rowZh = await line(row);
+    await set('en');
+    report.rowEn = await line(row);
+    await shot(page, 'lang-history-en');
+  } finally {
+    server.close();
+    await st((s, u) => { for (const t of Object.values(s.tasks)) if (t.url === u) s.cancel(t.id); s.clearFinished(); }, url).catch(() => {});
+    await sql(page, 'execute', 'DELETE FROM history WHERE url = $1', [url]).catch((e) => log('row not deleted:', e));
+    await set(before.language);
+    report.left = { rows: (await n()) - before.n, language: await st((s) => s.settings.language), tools: tools() };
+    fs.writeFileSync(path.join(OUT, 'lang-report.json'), JSON.stringify(report, null, 2));
+    log(JSON.stringify(report, null, 2));
+  }
+}
+
+const COMMANDS = { lang, album, exit, playlist, setup, update, pick, paste, m3u8, cmd, persist, sysclose, cc, format, lists, history, presets, platforms, shot: (page) => shot(page, process.argv[3] || 'shot') };
 
 (async () => {
   const cmd = COMMANDS[process.argv[2]];
@@ -1805,7 +1855,16 @@ const COMMANDS = { album, exit, playlist, setup, update, pick, paste, m3u8, cmd,
   fs.mkdirSync(OUT, { recursive: true });
   const page = await connect();
   log('connected', page.url());
-  await cmd(page);
+  // The steps find buttons by their Chinese text.
+  const language = cmd === lang ? null : await appState(page, (s) => s.settings.language);
+  const setLanguage = (p, l) => p.evaluate((language) => window.__dlp.store.app.getState().updateSettings({ language }), l);
+  if (language) await setLanguage(page, 'zh-Hans');
+  try {
+    await cmd(page);
+  } finally {
+    // Some steps restart the app, so this page may be gone.
+    if (language) await setLanguage(page, language).catch(async () => setLanguage(await connect(), language));
+  }
   log('screenshots in', OUT);
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

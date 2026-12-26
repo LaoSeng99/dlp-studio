@@ -631,6 +631,8 @@
     "pickAll_other": "选中全部 {{count}} 条",
     "remove": "删除记录",
     "removeWithFile": "删除记录和文件",
+    "removeOne": "删除记录",
+    "removeOneWithFile": "删除记录和文件",
     "removeFilesTitle_other": "删除 {{count}} 条记录和它们的文件？",
     "removeFilesSub": "文件会移到回收站。列表里的视频不会因此重新下载",
     "clearAllTitle_other": "清空全部 {{count}} 条记录？",

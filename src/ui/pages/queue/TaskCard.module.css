@@ -1,5 +1,5 @@
 /* mock hybrid.html .card / .thumb / .info / .tl / .foot */
-.acts { display: flex; gap: 6px; padding: 0 13px 12px; margin-top: -4px }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 13px 12px; margin-top: -4px }
 .gapbar { display: flex; gap: 2px; padding: 0 13px 10px; margin-top: -4px }
 .gapbar i { flex: 1; height: 8px; border-radius: 2px; background: var(--ok); opacity: .7 }
 .gapbar i.miss { background: var(--warn); opacity: 1 }

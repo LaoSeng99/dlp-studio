@@ -512,7 +512,7 @@ function Foot({ t }: { t: Task }) {
       return (
         <>
           <span className={c.w}>
-            {n === null ? <Trans k="card.retrySome" components={{ clock }} /> : <Trans k="card.retryFragment" values={{ n }} components={{ clock }} />}
+            <span>{n === null ? <Trans k="card.retrySome" components={{ clock }} /> : <Trans k="card.retryFragment" values={{ n }} components={{ clock }} />}</span>
           </span>
           <span className={c.sp} />
           {cmd}

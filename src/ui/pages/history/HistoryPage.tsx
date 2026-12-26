@@ -347,8 +347,8 @@ function RowMenu({ h, can, listName, anchor, onClose }: { h: HistoryItem; can: R
     ...(can.has('reveal') ? [{ label: t('history.reveal'), onSelect: () => revealHistoryFile(h.id) }] : []),
     { label: t('common.copyLink'), onSelect: copy },
     'sep',
-    { label: t('history.remove'), sub: t(kept), onSelect: () => void removeHistory(h.id, 'record') },
-    ...(can.has('remove-file') ? [{ label: t('history.removeWithFile'), sub: t('history.removeWithFileSub'), danger: true, onSelect: () => void removeHistory(h.id, 'file') }] : []),
+    { label: t('history.removeOne'), sub: t(kept), onSelect: () => void removeHistory(h.id, 'record') },
+    ...(can.has('remove-file') ? [{ label: t('history.removeOneWithFile'), sub: t('history.removeWithFileSub'), danger: true, onSelect: () => void removeHistory(h.id, 'file') }] : []),
     ...(can.has('remove-resync')
       ? [{ label: t('history.removeResync'), sub: t('history.removeResyncSub', { list: listName ?? '' }), danger: true, onSelect: () => void removeHistory(h.id, 'resync') }]
       : []),

@@ -6,7 +6,8 @@ export type { Platform } from './types';
 export async function loadPlatform(): Promise<Platform> {
   if (import.meta.env.MODE === 'fake') {
     const { createFakePlatform } = await import('./fake');
-    return createFakePlatform({ scenario: new URLSearchParams(location.search).get('scenario') });
+    const query = new URLSearchParams(location.search);
+    return createFakePlatform({ scenario: query.get('scenario'), language: query.get('lang') ?? undefined });
   }
   const { createTauriPlatform } = await import('./tauri');
   return createTauriPlatform();

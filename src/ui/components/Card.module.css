@@ -10,7 +10,7 @@
 .t.url { font-family: var(--font-mono); font-weight: 400; font-size: 11.5px; color: var(--ink2); animation: none }
 .sub { color: var(--ink3); font-size: 11.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .foot { display: flex; align-items: center; gap: 7px; margin-top: auto; font-size: 11.5px; color: var(--ink2); min-height: 28px }
-.foot > span:not(.e):not(.sp) { white-space: nowrap }
+.foot > span:not(.e):not(.w):not(.sp) { white-space: nowrap }
 .e { color: var(--err); flex: 1; line-height: 1.35; min-width: 0 }
 .w { color: var(--warn); display: flex; align-items: center; gap: 5px; overflow: hidden; text-overflow: ellipsis }
 .w :global(.ico) { width: 13px; height: 13px }
