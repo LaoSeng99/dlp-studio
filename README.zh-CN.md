@@ -2,7 +2,7 @@
 
 ![dlp-studio：yt-dlp 的桌面界面](docs/images/hero.webp)
 
-<img src="docs/images/themes.webp" width="49%" alt="同一个窗口的三种皮肤"> <img src="docs/images/pages.webp" width="49%" alt="列表、选规格和下载页">
+<img src="docs/images/themes.webp" width="49%" alt="支持深色、浅色，也可以跟随 Windows"> <img src="docs/images/preset-to-command.webp" width="49%" alt="选一个预设，就能看到对应的命令">
 
 [![CI](https://github.com/LaoSeng99/dlp-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/LaoSeng99/dlp-studio/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/LaoSeng99/dlp-studio?color=ff6a3d)](https://github.com/LaoSeng99/dlp-studio/releases/latest)
