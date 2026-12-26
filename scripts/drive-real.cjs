@@ -20,7 +20,7 @@ async function connect() {
       for (let j = 0; j < 60; j++) {
         const page = b.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith('http://localhost:1420'));
         if (page) {
-          await page.waitForFunction(() => window.__dlp?.store, null, { timeout: 60000 });
+          await page.waitForFunction(() => window.__dlp && window.__dlp.store.app.getState().boot !== 'booting', null, { timeout: 60000 });
           return page;
         }
         await new Promise((r) => setTimeout(r, 500));
@@ -1830,7 +1830,7 @@ async function lang(page) {
     await page.waitForFunction(() => window.__dlp?.store.app.getState().boot === 'ready', null, { timeout: 60000 });
     report.afterReload = await htmlLang();
     await st((s) => s.setView('history'));
-    const row = page.locator('[data-history]').filter({ hasText: '127.0.0.1' });
+    const row = page.locator(`[data-history="${report.db[0].id}"]`);
     await row.waitFor({ timeout: 10000 });
     report.rowZh = await line(row);
     await set('en');
