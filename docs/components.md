@@ -571,12 +571,25 @@ mock 是 `docs/ui/round9/s-history-bulk.html` 的 S1 和 C1。勾选只存 id（
 
 mock 是 `docs/ui/round10/p-collection.html` 的 P1，实测的输出在 `docs/spikes/stage7-errors.md`。`core/collection.ts` 有两个入口：`collectionWatch` 逐行看下载的 stdout，`collectionFromJson` 看预取的 JSON。识别到后 store 先停掉进程，等它退出才进入 `awaiting-collection`，所以两个按钮按下时不会撞上旧进程。选了「全部下到这里」会在 `JobCtx` 记 `wholeCollection`，之后重试、重启都不再问。真实端到端是 `drive-real.cjs album`。
 
+### 多语言
+
+设计见 ADR-0007。
+
+1. 装 i18next 和 react-i18next，建 `src/i18n/`、`shared/msg.ts`、两份 JSON，设置加 `language`，`layering.test.ts` 加上 i18n 这一层。V。
+2. core 改成返回 `Msg`，迁移 006 给历史加一列存 `Msg`，`trash.rs` 改成返回错误代码。V、`cargo test --lib`。
+3. store 的提示和系统通知。V。
+4. 界面逐页改。F：Playwright 固定 `zh-CN`，中文截图应当不变，只有设置页多一行。
+5. 英文文案，逐页截英文图，用户看过再存成基线。F。
+6. 防漏测试：两份 JSON 的 key 和变量一致，`core`、`store`、`ui` 的字符串里没有汉字。T：切换语言、看历史、重启后语言还在。
+
 ### 阶段 8：发布
 
-1. NSIS 安装包、WebView2 引导、体积检查（dist 里没有 fake 代码）。
-2. GitHub Actions：`tsc`、vitest、`cargo test --lib`、`tauri build`。
-3. README 和截图：截图用 fake 场景加 CC 标题。
-4. App 自身的更新提醒。
+1. NSIS 安装包：装给当前用户，不需要管理员权限，安装界面有中英文，WebView2 缺失时由安装程序下载。先确认安装目录不和数据目录 `%LOCALAPPDATA%\dlp-studio` 重叠。检查 dist 里没有 fake 代码。不做 MSI，它面向企业批量部署。
+2. App 自身的更新提醒：只提醒并打开 Release 页，不自动安装。沿用 `store/slices/deps.ts` 的检查方式，一天最多一次。
+3. GitHub Actions：`ci.yml` 跑 `tsc`、vitest、`cargo test --lib`。`release.yml` 在推 `v*` 标签时打包，建草稿 Release，附 SHA-256。Playwright 不进 CI，截图基线跟机器的字体有关。
+4. README（英文和中文）和截图：截图用 fake 场景加 CC 标题，写明安装包没有代码签名。
+5. 公开前检查整个 git 历史：密钥、个人路径、有版权的标题和图片。用户看过结果再公开。
+6. 仓库改成公开，发 `v0.1.0`。T：干净环境安装、覆盖安装、卸载后用户数据还在。
 
 ## 7. 架构裁定
 
