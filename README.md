@@ -1,24 +1,43 @@
-# dlp-studio
+<div align="center">
 
-A desktop app for [yt-dlp](https://github.com/yt-dlp/yt-dlp) on Windows. Paste a link, pick a preset, and see the exact command it runs.
+![dlp-studio: a desktop app for yt-dlp](docs/images/hero.webp)
 
-[简体中文](README.zh-CN.md)
+[![CI](https://github.com/LaoSeng99/dlp-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/LaoSeng99/dlp-studio/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/LaoSeng99/dlp-studio?color=ff6a3d)](https://github.com/LaoSeng99/dlp-studio/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-8f7bff)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-4a5568)
 
-![Downloads page with three videos in progress](docs/images/queue.png)
+**[Download](https://github.com/LaoSeng99/dlp-studio/releases/latest)** · [Features](#features) · [How it works](#how-it-works) · [简体中文](README.zh-CN.md)
+
+</div>
+
+dlp-studio is a free, open-source Windows app that puts a clear interface on top of [yt-dlp](https://github.com/yt-dlp/yt-dlp). It sets up its own tools, keeps your downloads organised, and always shows you the exact command it runs.
+
+![Pasting three links and watching them finish](docs/images/demo.webp)
 
 ## Features
 
-- **Paste to download.** Presets cover the common cases: music or video, best quality or a file that plays in an old car stereo.
-- **Pick the format yourself.** Choose the video stream, audio stream and container. Each option says what it is good for, and combinations that don't work are disabled.
-- **Lists.** Group channels and playlists, then sync them. Only videos you don't have yet are downloaded.
-- **Failures you can act on.** Interrupted downloads resume, missing fragments are reported, and each error says what to do next.
-- **Live streams.** Wait for a scheduled stream, or stop a recording and keep the file.
-- **The command is always visible.** The preview and the process use the same argument array.
-- English and Simplified Chinese.
+| | |
+| --- | --- |
+| **Paste to download** | Presets cover the common cases: music or video, best quality or a file that plays in an old car stereo. |
+| **Pick the format yourself** | Choose the video, audio and container. Combinations that don't work are disabled. |
+| **Lists** | Group channels and playlists, then sync them. Only what you don't have yet is downloaded. |
+| **Failures you can act on** | Interrupted downloads resume, missing pieces are reported, and each error is explained in plain words. |
+| **Live streams** | Wait for a scheduled stream, or stop a recording and keep the file. |
+| **Nothing hidden** | The command preview and the process use the same argument array. |
 
-| Pick a format | Sync a list | See the command |
-| --- | --- | --- |
-| ![Format picker](docs/images/formats.png) | ![List page](docs/images/lists.png) | ![Command preview](docs/images/command.png) |
+Three themes, in English and Simplified Chinese.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/formats.webp" alt="Choosing the video, audio and container"><br><sub><b>Pick a format.</b> Each option says what it is good for.</sub></td>
+<td width="50%"><img src="docs/images/lists.webp" alt="A list of channels being synced"><br><sub><b>Sync a list.</b> One channel failing doesn't stop the others.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/command.webp" alt="The commands run for a list"><br><sub><b>See the command.</b> Copy it and run it yourself if you like.</sub></td>
+<td><img src="docs/images/presets.webp" alt="Editing a preset, with the matching yt-dlp arguments"><br><sub><b>Make your own preset.</b> Every switch shows its argument.</sub></td>
+</tr>
+</table>
 
 ## Install
 
@@ -46,10 +65,13 @@ Your history, lists and settings stay in `%LOCALAPPDATA%\dlp-studio`. Uninstalli
 
 ## How it works
 
-```text
-React UI  ->  Rust (Tauri 2)  ->  yt-dlp  ->  FFmpeg / deno
-                   |
-                SQLite
+```mermaid
+flowchart LR
+  UI[React UI] -->|string array| Rust[Rust, Tauri 2]
+  UI --> DB[(SQLite)]
+  Rust --> Y[yt-dlp]
+  Y --> F[FFmpeg]
+  Y --> D[deno]
 ```
 
 - **One argument array.** A pure TypeScript function turns a preset into a `string[]`. The preview shows that array and Rust runs it unchanged.
@@ -57,7 +79,11 @@ React UI  ->  Rust (Tauri 2)  ->  yt-dlp  ->  FFmpeg / deno
 - **Clean cancellation.** Each task runs in a Windows Job Object, so cancelling also stops the FFmpeg process that yt-dlp started.
 - **Layers.** `core` is pure logic, `store` holds state, `ui` renders, and `platform` is the only part that talks to Tauri. A test enforces the boundaries.
 
-The design documents are in [`docs/`](docs), in Chinese.
+## How it was made
+
+Built with [Claude Code](https://claude.com/product/claude-code), which wrote most of the code. The interface went through ten rounds of mockups along the way, and the decisions behind it are written down in [`docs/`](docs) (in Chinese).
+
+![Three early directions and the app they turned into](docs/images/rounds.webp)
 
 ## Development
 
@@ -70,6 +96,8 @@ npm run dev:fake       # run the UI in a browser with a fake backend
 npm test               # unit tests
 npm run tauri build    # build the installer
 ```
+
+Found a bug or have an idea? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Legal
 

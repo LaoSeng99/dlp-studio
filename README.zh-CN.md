@@ -1,24 +1,43 @@
-# dlp-studio
+<div align="center">
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) 的 Windows 桌面界面。粘贴链接，选一个预设，还能看到它实际执行的命令。
+![dlp-studio：yt-dlp 的桌面界面](docs/images/hero.webp)
 
-[English](README.md)
+[![CI](https://github.com/LaoSeng99/dlp-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/LaoSeng99/dlp-studio/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/LaoSeng99/dlp-studio?color=ff6a3d)](https://github.com/LaoSeng99/dlp-studio/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-8f7bff)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-4a5568)
 
-![下载页，三个视频正在处理](docs/images/queue.png)
+**[下载](https://github.com/LaoSeng99/dlp-studio/releases/latest)** · [功能](#功能) · [工作方式](#工作方式) · [English](README.md)
+
+</div>
+
+dlp-studio 是一个免费、开源的 Windows 应用，给 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 配上清楚的界面。它会自己装好需要的工具，帮你整理下载，并且一直显示实际执行的命令。
+
+![粘贴三个链接，等它们下载完成](docs/images/demo.webp)
 
 ## 功能
 
-- **粘贴就下载。** 预设覆盖常见的需求：要音乐还是视频，要最高画质还是老车机也能播的文件。
-- **自己选规格。** 可以分别选视频流、音频流和封装格式。每一项都写了适合什么场合，不能搭配的组合会禁用。
-- **列表。** 把频道和播放列表放在一起同步，只下载你还没有的视频。
-- **失败了知道怎么办。** 中断的下载可以接着下，缺了片段会告诉你，每种错误都写明下一步。
-- **直播。** 可以等预定的直播开始，也可以中途停止录制并保留文件。
-- **命令一直看得到。** 预览和实际执行用的是同一个参数数组。
-- 界面有英文和简体中文。
+| | |
+| --- | --- |
+| **粘贴就下载** | 预设覆盖常见的需求：要音乐还是视频，要最高画质还是老车机也能播的文件。 |
+| **自己选规格** | 分别选视频、音频和封装格式，不能搭配的组合会禁用。 |
+| **列表** | 把频道和播放列表放在一起同步，只下载你还没有的。 |
+| **失败了知道怎么办** | 中断的下载可以接着下，缺了片段会告诉你，每种错误都用平实的话说明。 |
+| **直播** | 可以等预定的直播开始，也可以中途停止录制并保留文件。 |
+| **什么都不藏** | 命令预览和实际执行用的是同一个参数数组。 |
 
-| 选规格 | 同步列表 | 查看命令 |
-| --- | --- | --- |
-| ![选规格的窗口](docs/images/formats.png) | ![列表页](docs/images/lists.png) | ![命令预览](docs/images/command.png) |
+有三种皮肤，界面有英文和简体中文。
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/formats.webp" alt="选视频、音频和封装格式"><br><sub><b>选规格。</b>每一项都写了适合什么场合。</sub></td>
+<td width="50%"><img src="docs/images/lists.webp" alt="正在同步的频道列表"><br><sub><b>同步列表。</b>一个频道失败不影响其他频道。</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/command.webp" alt="列表执行的命令"><br><sub><b>查看命令。</b>也可以复制出来自己运行。</sub></td>
+<td><img src="docs/images/presets.webp" alt="编辑预设，旁边显示对应的参数"><br><sub><b>自己做预设。</b>每个开关都显示对应的参数。</sub></td>
+</tr>
+</table>
 
 ## 安装
 
@@ -46,10 +65,13 @@ Get-FileHash .\dlp-studio_*_x64-setup.exe
 
 ## 工作方式
 
-```text
-React 界面  ->  Rust (Tauri 2)  ->  yt-dlp  ->  FFmpeg / deno
-                     |
-                  SQLite
+```mermaid
+flowchart LR
+  UI[React 界面] -->|参数数组| Rust[Rust, Tauri 2]
+  UI --> DB[(SQLite)]
+  Rust --> Y[yt-dlp]
+  Y --> F[FFmpeg]
+  Y --> D[deno]
 ```
 
 - **只有一个参数数组。** 一个 TypeScript 纯函数把预设变成 `string[]`。预览显示这个数组，Rust 原样执行它。
@@ -57,7 +79,11 @@ React 界面  ->  Rust (Tauri 2)  ->  yt-dlp  ->  FFmpeg / deno
 - **取消得干净。** 每个任务都在一个 Windows Job Object 里运行，取消时 yt-dlp 启动的 FFmpeg 也会一起停止。
 - **分层。** `core` 是纯逻辑，`store` 管状态，`ui` 负责显示，只有 `platform` 会调用 Tauri。有测试检查这些边界。
 
-设计文档在 [`docs/`](docs)。
+## 开发过程
+
+代码大部分由 [Claude Code](https://claude.com/product/claude-code) 编写。界面前后做了十轮 mockup，背后的决定都记在 [`docs/`](docs) 里。
+
+![早期的三个方向，和它们最后变成的样子](docs/images/rounds.webp)
 
 ## 开发
 
@@ -70,6 +96,8 @@ npm run dev:fake       # 在浏览器里运行界面，后端是假的
 npm test               # 单元测试
 npm run tauri build    # 打安装包
 ```
+
+发现问题或有想法，请看 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。
 
 ## 法律说明
 
