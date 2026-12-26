@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-type Layer = 'core' | 'platform' | 'store' | 'ui' | 'shared';
+type Layer = 'core' | 'platform' | 'store' | 'ui' | 'shared' | 'i18n';
 
 const FORBIDDEN_LAYERS: Record<Layer, Layer[]> = {
-  core: ['platform', 'store', 'ui'],
-  platform: ['core', 'store', 'ui'],
+  core: ['platform', 'store', 'ui', 'i18n'],
+  platform: ['core', 'store', 'ui', 'i18n'],
   store: ['ui'],
   ui: ['platform'],
-  shared: ['core', 'platform', 'store', 'ui'],
+  shared: ['core', 'platform', 'store', 'ui', 'i18n'],
+  i18n: ['core', 'platform', 'store', 'ui'],
 };
 
-const CORE_FORBIDDEN_PACKAGES = [/^react(-dom)?(\/|$)/, /^@tauri-apps\//, /^motion(\/|$)/, /^zustand(\/|$)/];
+const CORE_FORBIDDEN_PACKAGES = [/^react(-dom)?(\/|$)/, /^@tauri-apps\//, /^motion(\/|$)/, /^zustand(\/|$)/, /^(react-)?i18next(\/|$)/];
 
 const IMPORT_RE =
   /(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s+['"]([^'"]+)['"]/g;
@@ -31,7 +32,7 @@ function resolve(fromFile: string, spec: string): string {
 function layerOf(path: string): Layer | null {
   const m = /^\/src\/([^/]+)\//.exec(path);
   const top = m?.[1];
-  return top === 'core' || top === 'platform' || top === 'store' || top === 'ui' || top === 'shared' ? top : null;
+  return top === 'core' || top === 'platform' || top === 'store' || top === 'ui' || top === 'shared' || top === 'i18n' ? top : null;
 }
 
 function violations(files: Record<string, string>): string[] {
@@ -72,6 +73,7 @@ describe('layering', () => {
       '/src/ui/d.tsx': "const m = import('../platform/tauri/deps');\nimport s from './d.module.css';",
       '/src/shared/e.ts': "import type { Segment } from '../core/args/types';",
       '/src/store/f.ts': "export { App } from '../ui/App';\nimport { Pool } from '../core/runner/pool';",
+      '/src/core/g.ts': "import { t } from '../i18n';\nimport i18next from 'i18next';",
       '/src/main.tsx': "import App from './ui/App';\nimport { runJob } from './platform/tauri/runner';",
     };
     expect(violations(fake)).toEqual([
@@ -82,6 +84,8 @@ describe('layering', () => {
       '/src/ui/d.tsx -> ../platform/tauri/deps',
       '/src/shared/e.ts -> ../core/args/types',
       '/src/store/f.ts -> ../ui/App',
+      '/src/core/g.ts -> ../i18n',
+      '/src/core/g.ts -> i18next',
     ]);
   });
 });

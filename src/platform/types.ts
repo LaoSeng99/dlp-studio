@@ -72,6 +72,8 @@ export interface WindowApi {
   /** Closes without raising close-requested again. */
   destroy(): Promise<void>;
   theme(): Promise<Theme>;
+  /** The system's display language as a BCP 47 tag, such as `zh-CN`. */
+  language(): string;
   /** Returns an unsubscribe function. */
   onThemeChange(h: (t: Theme) => void): () => void;
   /** Alt+F4, the taskbar and the like. The window stays open; `h` must destroy it. Returns an unsubscribe function. */

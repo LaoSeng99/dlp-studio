@@ -1,3 +1,4 @@
+import { type Lang, LANGS } from '../shared/msg';
 import { DEFAULT_PRESET_ID } from './args/presets';
 
 export type Skin = 'dark' | 'warm' | 'neutral';
@@ -9,6 +10,7 @@ export interface Settings {
   musicDir: string;
   notifyOnDone: boolean;
   skin: Skin | 'system';
+  language: Lang | 'system';
   prefetch: boolean;
   pickFirst: boolean;
   /** Skip unavailable fragments from the start instead of aborting and auto-resuming (round6 N2). */
@@ -42,6 +44,7 @@ const CHECKS: { [K in keyof Settings]: Check<Settings[K]> } = {
   musicDir: nonEmpty,
   notifyOnDone: isBool,
   skin: oneOf('dark', 'warm', 'neutral', 'system'),
+  language: oneOf(...LANGS, 'system'),
   prefetch: isBool,
   pickFirst: isBool,
   autoSkipFragments: isBool,
@@ -59,6 +62,7 @@ export const defaultSettings = (dirs: { videoDir: string; musicDir: string }): S
   musicDir: dirs.musicDir,
   notifyOnDone: true,
   skin: 'system',
+  language: 'system',
   prefetch: true,
   pickFirst: false,
   autoSkipFragments: true,
@@ -71,6 +75,10 @@ export type SystemTheme = 'light' | 'dark';
 /** components.md §7.3: following the system maps light to warm. */
 export const resolveSkin = (skin: Settings['skin'], system: SystemTheme): Skin =>
   skin !== 'system' ? skin : system === 'dark' ? 'dark' : 'warm';
+
+/** `system` is a BCP 47 tag. Any Chinese gets Simplified, every other language English. */
+export const resolveLang = (language: Settings['language'], system: string): Lang =>
+  language !== 'system' ? language : /^zh\b/i.test(system) ? 'zh-Hans' : 'en';
 
 function decode(raw: string | undefined): unknown {
   if (raw === undefined) return undefined;

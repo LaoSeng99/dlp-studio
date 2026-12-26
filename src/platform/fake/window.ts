@@ -10,7 +10,7 @@ export interface FakeWindow extends WindowApi {
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 /** Without a fixed theme it follows the browser's color scheme, so Playwright's emulateMedia drives it. */
-export function createFakeWindow(fixed?: Theme): FakeWindow {
+export function createFakeWindow(fixed?: Theme, language = 'zh-CN'): FakeWindow {
   const calls: string[] = [];
   const handlers = new Set<(t: Theme) => void>();
   const mq = !fixed && typeof matchMedia === 'function' ? matchMedia(DARK_QUERY) : null;
@@ -37,6 +37,7 @@ export function createFakeWindow(fixed?: Theme): FakeWindow {
     focus: record('focus'),
     destroy: record('destroy'),
     theme: async () => current,
+    language: () => language,
     onThemeChange(h) {
       handlers.add(h);
       return () => handlers.delete(h);

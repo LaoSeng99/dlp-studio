@@ -13,6 +13,7 @@ export function tauriWindow(): WindowApi {
     },
     destroy: () => w.destroy(),
     theme: async () => ((await w.theme()) === 'dark' ? 'dark' : 'light'),
+    language: () => navigator.language,
     onThemeChange: (h) => unlistenLater(w.onThemeChanged(({ payload }) => h(payload === 'dark' ? 'dark' : 'light'))),
     onCloseRequested: (h) =>
       unlistenLater(

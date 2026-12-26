@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { type TileState, tileProgress } from '../../../core/deps';
 import { LIMITS, type Settings } from '../../../core/settings';
 import type { Dep } from '../../../shared/events';
+import { useT } from '../../../i18n/react';
 import { useActions, useApp } from '../../../store/context';
 import { DEPS, UPDATE_DEP } from '../../../store/slices/deps';
 import { Button, OptRow, Seg, Stepper, Toggle } from '../../components/controls';
@@ -10,12 +11,16 @@ import s from './SettingsPage.module.css';
 
 const SKINS = [['warm', '暖色'], ['neutral', '中性'], ['dark', '深色'], ['system', '跟随系统']] as const;
 
+/** Each language in its own words, so it can be found from any other. */
+const LANGUAGES = [['zh-Hans', '简体中文'], ['en', 'English']] as const;
+
 const DEP_NOTE: Partial<Record<Dep, string>> = {
   'yt-dlp': '有新版本时提醒。下载进行中不能更新，队列空闲后才替换',
 };
 
 export function SettingsPage() {
   const st = useApp((a) => a.settings);
+  const { t } = useT();
   const anchor = useApp((a) => a.anchor);
   const { updateSettings, clearAnchor } = useActions();
   const depsCard = useRef<HTMLElement>(null);
@@ -60,6 +65,9 @@ export function SettingsPage() {
           <h4>外观</h4>
           <OptRow label="皮肤">
             <Seg label="皮肤" value={st.skin} options={SKINS} onChange={(v) => set({ skin: v })} />
+          </OptRow>
+          <OptRow label={t('settings.language')}>
+            <Seg label={t('settings.language')} value={st.language} options={[...LANGUAGES, ['system', t('settings.languageSystem')] as const]} onChange={(v) => set({ language: v })} />
           </OptRow>
         </section>
       </Enter>

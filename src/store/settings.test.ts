@@ -1,5 +1,6 @@
 import initSqlJs from 'sql.js';
 import { describe, expect, it, vi } from 'vitest';
+import { currentLang } from '../i18n';
 import { createFakePlatform } from '../platform/fake';
 import { createAppStore } from '.';
 
@@ -81,6 +82,32 @@ describe('updateSettings', () => {
     const { s } = await booted();
     await s().updateSettings({ skin: 'dark', bogus: 1 } as never);
     expect(s().settings).not.toHaveProperty('bogus');
+  });
+});
+
+describe('language', () => {
+  const open = async (language: string, saved?: string) => {
+    const platform = createFakePlatform({ sqlJs: () => initSqlJs(), theme: 'light', language });
+    await platform.db.settings.set('lastDepsCheck', JSON.stringify(Date.now()));
+    if (saved) await platform.db.settings.set('language', JSON.stringify(saved));
+    const store = createAppStore(platform);
+    return store.app.getState();
+  };
+
+  it('follows the system before the settings are read, then the saved choice', async () => {
+    const s = await open('en-US', 'zh-Hans');
+    expect(currentLang()).toBe('en');
+    await s.bootstrap();
+    expect(currentLang()).toBe('zh-Hans');
+  });
+
+  it('changes at once, and goes back to the system', async () => {
+    const s = await open('zh-CN');
+    await s.bootstrap();
+    void s.updateSettings({ language: 'en' });
+    expect(currentLang()).toBe('en');
+    void s.updateSettings({ language: 'system' });
+    expect(currentLang()).toBe('zh-Hans');
   });
 });
 

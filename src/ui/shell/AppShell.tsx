@@ -1,5 +1,6 @@
 import { MotionConfig } from 'motion/react';
 import { useEffect, useLayoutEffect } from 'react';
+import { useT } from '../../i18n/react';
 import { useActions, useApp } from '../../store/context';
 import { Enter } from '../motion/Enter';
 import s from './AppShell.module.css';
@@ -15,12 +16,17 @@ export function AppShell() {
   const boot = useApp((st) => st.boot);
   const view = useApp((st) => st.view);
   const skin = useApp((st) => st.resolvedSkin);
+  const { lang } = useT();
   const { reveal } = useActions();
 
   // On <html> so anything portaled to body still gets the skin variables.
   useLayoutEffect(() => {
     document.documentElement.dataset.skin = skin;
   }, [skin]);
+
+  useLayoutEffect(() => {
+    document.documentElement.lang = lang === 'zh-Hans' ? 'zh-CN' : lang;
+  }, [lang]);
 
   // Show even on error, otherwise a failed boot leaves an invisible window.
   useEffect(() => {

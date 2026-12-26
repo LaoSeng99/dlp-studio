@@ -1,7 +1,8 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { flatten } from '../core/args/build';
-import { resolveSkin } from '../core/settings';
+import { resolveLang, resolveSkin } from '../core/settings';
 import { DOWNLOAD_LIMIT, PREFETCH_LIMIT, Pool, type RunFn } from '../core/runner/pool';
+import { setLanguage } from '../i18n';
 import type { Platform } from '../platform/types';
 import { type ProgressSink, type ProgressState, createProgress } from './progress';
 import { createAppSlice } from './slices/app';
@@ -69,6 +70,11 @@ export function createAppStore(platform: Platform): AppStore {
     ...createPlatformsSlice(set, get, ctx),
   }));
   platform.win.onThemeChange((t) => app.setState((s) => ({ systemTheme: t, resolvedSkin: resolveSkin(s.settings.skin, t) })));
+  const applyLang = (s: AppState) => setLanguage(resolveLang(s.settings.language, platform.win.language()));
+  applyLang(app.getState());
+  app.subscribe((s, prev) => {
+    if (s.settings.language !== prev.settings.language) applyLang(s);
+  });
   platform.win.onCloseRequested(() => void app.getState().requestClose());
   return { app, progress, pools, waitIdle };
 }

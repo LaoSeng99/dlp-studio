@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSettings, encodeSettings, parseSettings, resolveSkin } from './settings';
+import { defaultSettings, encodeSettings, parseSettings, resolveLang, resolveSkin } from './settings';
 
 const BASE = defaultSettings({ videoDir: 'C:\\Users\\u\\Videos', musicDir: 'C:\\Users\\u\\Music' });
 
@@ -19,6 +19,7 @@ describe('settings', () => {
       prefetchLimit: 1,
       videoDir: 'D:\\视频',
       skin: 'warm' as const,
+      language: 'en' as const,
       queuePresetId: 'video-recode',
       lastDepsCheck: 1765550000000,
     };
@@ -34,6 +35,7 @@ describe('settings', () => {
     ['fraction', 'downloadLimit', '2.5'],
     ['wrong type', 'notifyOnDone', '"yes"'],
     ['unknown enum value', 'skin', '"pink"'],
+    ['unknown language', 'language', '"fr"'],
     ['blank folder', 'videoDir', '"  "'],
     ['blank preset id', 'queuePresetId', '""'],
     ['negative timestamp', 'lastDepsCheck', '-1'],
@@ -62,6 +64,21 @@ describe('settings', () => {
   it('refuses to encode an invalid value', () => {
     expect(() => encodeSettings({ downloadLimit: 0 })).toThrow('downloadLimit');
     expect(() => encodeSettings({ videoDir: '' })).toThrow('videoDir');
+  });
+});
+
+describe('resolveLang', () => {
+  it.each([
+    ['system', 'zh-CN', 'zh-Hans'],
+    ['system', 'zh-TW', 'zh-Hans'],
+    ['system', 'zh', 'zh-Hans'],
+    ['system', 'en-US', 'en'],
+    ['system', 'ms-MY', 'en'],
+    ['system', '', 'en'],
+    ['zh-Hans', 'en-US', 'zh-Hans'],
+    ['en', 'zh-CN', 'en'],
+  ] as const)('%s on a %s system gives %s', (language, system, out) => {
+    expect(resolveLang(language, system)).toBe(out);
   });
 });
 

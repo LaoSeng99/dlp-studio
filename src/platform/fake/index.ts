@@ -31,6 +31,8 @@ export interface FakeOptions {
   sqlJs?: () => Promise<SqlJsStatic>;
   /** Fixes the system theme instead of following prefers-color-scheme. */
   theme?: Theme;
+  /** The system language; Chinese by default, whatever the machine running the tests uses. */
+  language?: string;
 }
 
 export interface FakePlatform extends Platform {
@@ -56,7 +58,7 @@ export function createFakePlatform(opts: FakeOptions = {}): FakePlatform {
     archive,
     deps: createFakeDeps(opts.scenario ?? null, clock),
     db: createRepos(lazyExecutor(async () => openSqlJsDb(await sqlJs()))),
-    win: createFakeWindow(opts.theme),
+    win: createFakeWindow(opts.theme, opts.language),
     dialog: createFakeDialog(),
     shell: createFakeShell(files),
     notify: createFakeNotify(),
