@@ -2,6 +2,8 @@
 
 ![dlp-studio: a desktop app for yt-dlp](docs/images/hero.webp)
 
+<img src="docs/images/themes.webp" width="49%" alt="One window in three themes"> <img src="docs/images/pages.webp" width="49%" alt="Lists, the format picker and downloads">
+
 [![CI](https://github.com/LaoSeng99/dlp-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/LaoSeng99/dlp-studio/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/LaoSeng99/dlp-studio?color=ff6a3d)](https://github.com/LaoSeng99/dlp-studio/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-8f7bff)](LICENSE)
